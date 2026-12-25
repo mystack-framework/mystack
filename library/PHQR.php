@@ -224,7 +224,7 @@ class QRCode {
         return $pattern;
     }
 
-    function createNullArray($length) {
+    static function createNullArray($length) {
         $nullArray = array();
         for ($i = 0; $i < $length; $i++) {
             $nullArray[] = null;
@@ -407,7 +407,7 @@ class QRCode {
         $this->modules[$this->moduleCount - 8][8] = !$test;
     }
 
-    function createData($typeNumber, $errorCorrectLevel, $dataArray) {
+    static function createData($typeNumber, $errorCorrectLevel, $dataArray) {
 
         $rsBlocks = QRRSBlock::getRSBlocks($typeNumber, $errorCorrectLevel);
 
@@ -467,7 +467,7 @@ class QRCode {
      *
      * @return array
      */
-    function createBytes(&$buffer, &$rsBlocks) {
+    static function createBytes(&$buffer, &$rsBlocks) {
 
         $offset = 0;
 
@@ -546,11 +546,17 @@ class QRCode {
         $qrData = $qr->getData(0);
         $length = $qrData->getLength();
 
+        $fitted = false;
         for ($typeNumber = 1; $typeNumber <= 40; $typeNumber++) {
             if ($length <= QRUtil::getMaxLength($typeNumber, $mode, $errorCorrectLevel) ) {
                 $qr->setTypeNumber($typeNumber);
+                $fitted = true;
                 break;
             }
+        }
+
+        if (!$fitted) {
+            throw new \LengthException('PHQR data exceeds maximum QR Code capacity.');
         }
 
         $qr->make();
@@ -575,6 +581,9 @@ class QRCode {
         $image_size = $this->getModuleCount() * $size + $margin * 2;
 
         $image = imagecreatetruecolor($image_size, $image_size);
+        if ($image === false) {
+            throw new \RuntimeException('Unable to allocate QR image canvas.');
+        }
 
         // fg/bg EC
         if ($fg < 0 || $fg > 0xFFFFFF) $fg = 0x0;
@@ -611,6 +620,13 @@ class QRCode {
     }
 
     function printHTML($size = "2px") {
+        $sizeStr = trim((string) $size);
+        if (!preg_match('/^\d+(?:\.\d+)?(?:px|rem|em|pt|%)?$/i', $sizeStr)) {
+            $sizeStr = '2px';
+        } elseif (is_numeric($sizeStr)) {
+            $sizeStr .= 'px';
+        }
+        $sizeEsc = htmlspecialchars($sizeStr, ENT_QUOTES, 'UTF-8');
 
         $style = "border-style:none;border-collapse:collapse;margin:0px;padding:0px;";
 
@@ -622,7 +638,7 @@ class QRCode {
 
             for ($c = 0; $c < $this->getModuleCount(); $c++) {
                 $color = $this->isDark($r, $c)? "#000000" : "#ffffff";
-                print("<td style='$style;width:$size;height:$size;background-color:$color'></td>");
+                print("<td style='$style;width:$sizeEsc;height:$sizeEsc;background-color:$color'></td>");
             }
 
             print("</tr>");
@@ -633,6 +649,7 @@ class QRCode {
 
     public function printSVG($size = 2)
     {
+        $size = max(1, (int) $size);
         $width = $this->getModuleCount() * $size;
         $height = $width;
         print('<svg width="' . $width . '" height="' . $height . '" viewBox="0 0 ' . $width . ' ' . $height . '" xmlns="http://www.w3.org/2000/svg">');
@@ -747,7 +764,27 @@ class QRUtil {
             trigger_error("m:$mode", E_USER_ERROR);
         }
 
-        return self::$QR_MAX_LENGTH[$t][$e][$m];
+        if (isset(self::$QR_MAX_LENGTH[$t][$e][$m])) {
+            return self::$QR_MAX_LENGTH[$t][$e][$m];
+        }
+
+        $rsBlocks = QRRSBlock::getRSBlocks($typeNumber, $errorCorrectLevel);
+        $totalBytes = 0;
+        foreach ($rsBlocks as $block) {
+            $totalBytes += $block->getDataCount();
+        }
+        $lenBits = match (true) {
+            $typeNumber < 10 => [10, 9, 8, 8][$m],
+            $typeNumber < 27 => [12, 11, 16, 10][$m],
+            default => [14, 13, 16, 12][$m],
+        };
+        $availBits = max(0, ($totalBytes * 8) - 4 - $lenBits);
+        return match ($m) {
+            0 => intdiv($availBits, 10) * 3 + (($availBits % 10 >= 7) ? 2 : (($availBits % 10 >= 4) ? 1 : 0)),
+            1 => intdiv($availBits, 11) * 2 + (($availBits % 11 >= 6) ? 1 : 0),
+            2 => intdiv($availBits, 8),
+            3 => intdiv($availBits, 13),
+        };
     }
 
     static function getErrorCorrectPolynomial($errorCorrectLength) {

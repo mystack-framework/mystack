@@ -1,7 +1,7 @@
 # PHRQ API
 
 Source: `library/PHRQ.php`  
-SHA-256: `85f4309b355eeaa5b30c997c0c0b244e770d8b031a53f91d82c11768c517dfe2`
+SHA-256: `e4a212e7a9bc79fb116c04fba466ac95035c807612562c315bf7e2a5bc9b42f4`
 
 Classes: `PHRQ`
 
@@ -31,7 +31,11 @@ Set HTTP response headers for API responses.
 
 Set HTTP response headers for file downloads.
 
-### `static livemap($url = '/livemap', $skipList = [], $limit = 10, $time = 60 * 24)`
+### `static liveMapHostInfo(): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static livemap(string $type = "ui")`
 
 Handle live map data collection and processing based on the request.
 

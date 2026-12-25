@@ -40,57 +40,771 @@ class PHCD {
     // Remote access must be explicitly authorized by the application.
     private static $authorize = null;
 
-    /**
-     * Initializes the PHCD class with custom paths and state.
-     *
-     * @param string $state The base path where CDN actions will be handled.
-     * @param string $css The directory path where CSS files will be stored.
-     * @param string $js The directory path where JS files will be stored.
-     */
-    public static function initialize($state = '/cdn', $css = __DIR__ . '/../src/css/', $js = __DIR__ . '/../src/js/', ?callable $authorize = null) {
-        self::$state = $state;
-        self::$cssPath = $css;
-        self::$jsPath = $js;
-        self::$authorize = $authorize;
-
-        PHRO::get(self::$state, function() {
-            if (!self::requireAccess(false)) {
-                return;
-            }
-            self::webUI();
-        });
-
-        PHRO::post(self::$state, function() {
-            if (!self::requireAccess(true)) {
-                return;
-            }
-            PHDE::debug(false);
-            self::handleRequest();
-        });
+    public static function setAuthorize(?callable $callback): void {
+        self::$authorize = $callback;
     }
 
     /**
      * Renders the web UI for interacting with the CDN.
-     * This is currently a placeholder method.
      */
-    private static function webUI() {
-        $encodedText1 = "PCFET0NUWVBFIGh0bWw+CjxodG1sIGxhbmc9ImVuIj4KCjxoZWFkPgogICAgPG1ldGEgY2hhcnNldD0iVVRGLTgiPgogICAgPG1ldGEgbmFtZT0idmlld3BvcnQiIGNvbnRlbnQ9IndpZHRoPWRldmljZS13aWR0aCwgaW5pdGlhbC1zY2FsZT0xLjAiPgogICAgPHRpdGxlPkNETiBQYWNrYWdlIE1hbmFnZXI8L3RpdGxlPgogICAgPHN0eWxlPgogICAgICAgIC8qIEJhc2ljIHJlc2V0ICovCiAgICAgICAgKiB7CiAgICAgICAgICAgIG1hcmdpbjogMDsKICAgICAgICAgICAgcGFkZGluZzogMDsKICAgICAgICAgICAgYm94LXNpemluZzogYm9yZGVyLWJveDsKICAgICAgICB9CgogICAgICAgIC8qIERhcmsgdGhlbWUgYW5kIHJlc3BvbnNpdmUgc3R5bGluZyAqLwogICAgICAgIGJvZHkgewogICAgICAgICAgICBmb250LWZhbWlseTogJ1NlZ29lIFVJJywgVGFob21hLCBHZW5ldmEsIFZlcmRhbmEsIHNhbnMtc2VyaWY7CiAgICAgICAgICAgIGJhY2tncm91bmQtY29sb3I6ICMxZTFlMmU7CiAgICAgICAgICAgIGNvbG9yOiAjYzlkMWQ5OwogICAgICAgICAgICBwYWRkaW5nOiAyMHB4OwogICAgICAgICAgICBtYXgtd2lkdGg6IDEyMDBweDsKICAgICAgICAgICAgbWFyZ2luOiAwIGF1dG87CiAgICAgICAgICAgIG92ZXJmbG93LXg6IGhpZGRlbjsKICAgICAgICAgICAgcG9zaXRpb246IHJlbGF0aXZlOwogICAgICAgIH0KICAgICAgICAKICAgICAgICBoMSB7CiAgICAgICAgICAgIHRleHQtYWxpZ246IGNlbnRlcjsKICAgICAgICAgICAgbWFyZ2luLWJvdHRvbTogMjBweDsKICAgICAgICAgICAgY29sb3I6ICNmZmZmZmY7CiAgICAgICAgfQoKICAgICAgICAudGFicyB7CiAgICAgICAgICAgIGRpc3BsYXk6IGZsZXg7CiAgICAgICAgICAgIGp1c3RpZnktY29udGVudDogc3BhY2UtYXJvdW5kOwogICAgICAgICAgICBiYWNrZ3JvdW5kLWNvbG9yOiByZ2JhKDQxLCA0MywgNjEsIDAuOCk7CiAgICAgICAgICAgIGJvcmRlci1yYWRpdXM6IDEwcHg7CiAgICAgICAgICAgIG92ZXJmbG93OiBoaWRkZW47CiAgICAgICAgICAgIG1hcmdpbi1ib3R0b206IDIwcHg7CiAgICAgICAgICAgIGJhY2tkcm9wLWZpbHRlcjogYmx1cigxMHB4KTsKICAgICAgICB9CgogICAgICAgIC50YWIgewogICAgICAgICAgICBmbGV4OiAxOwogICAgICAgICAgICBwYWRkaW5nOiAxNXB4OwogICAgICAgICAgICB0ZXh0LWFsaWduOiBjZW50ZXI7CiAgICAgICAgICAgIGN1cnNvcjogcG9pbnRlcjsKICAgICAgICAgICAgYmFja2dyb3VuZC1jb2xvcjogcmdiYSg0MSwgNDMsIDYxLCAwLjgpOwogICAgICAgICAgICB0cmFuc2l0aW9uOiBiYWNrZ3JvdW5kLWNvbG9yIDAuM3MgZWFzZTsKICAgICAgICAgICAgYm9yZGVyLWJvdHRvbTogM3B4IHNvbGlkIHRyYW5zcGFyZW50OwogICAgICAgICAgICBiYWNrZHJvcC1maWx0ZXI6IGJsdXIoMTBweCk7CiAgICAgICAgfQoKICAgICAgICAudGFiLmFjdGl2ZSB7CiAgICAgICAgICAgIGJhY2tncm91bmQtY29sb3I6IHJnYmEoNTcsIDY1LCA3OSwgMC44KTsKICAgICAgICAgICAgYm9yZGVyLWJvdHRvbTogM3B4IHNvbGlkICM0YThjZmQ7CiAgICAgICAgfQoKICAgICAgICAudGFiOmhvdmVyIHsKICAgICAgICAgICAgYmFja2dyb3VuZC1jb2xvcjogcmdiYSg1NywgNjUsIDc5LCAwLjgpOwogICAgICAgIH0KCiAgICAgICAgLnRhYi1jb250ZW50IHsKICAgICAgICAgICAgZGlzcGxheTogbm9uZTsKICAgICAgICAgICAgYW5pbWF0aW9uOiBmYWRlSW4gMC41czsKICAgICAgICAgICAgYmFja2Ryb3AtZmlsdGVyOiBibHVyKDEwcHgpOwogICAgICAgIH0KCiAgICAgICAgLnRhYi1jb250ZW50LmFjdGl2ZSB7CiAgICAgICAgICAgIGRpc3BsYXk6IGJsb2NrOwogICAgICAgIH0KCiAgICAgICAgQGtleWZyYW1lcyBmYWRlSW4gewogICAgICAgICAgICBmcm9tIHsKICAgICAgICAgICAgICAgIG9wYWNpdHk6IDA7CiAgICAgICAgICAgIH0KICAgICAgICAgICAgdG8gewogICAgICAgICAgICAgICAgb3BhY2l0eTogMTsKICAgICAgICAgICAgfQogICAgICAgIH0KCiAgICAgICAgLnNlYXJjaC1ib3ggewogICAgICAgICAgICBtYXJnaW4tYm90dG9tOiAyMHB4OwogICAgICAgICAgICB0ZXh0LWFsaWduOiBjZW50ZXI7CiAgICAgICAgfQoKICAgICAgICAuc2VhcmNoLWJveCBpbnB1dCB7CiAgICAgICAgICAgIHdpZHRoOiAxMDAlOwogICAgICAgICAgICBtYXgtd2lkdGg6IDYwMHB4OwogICAgICAgICAgICBwYWRkaW5nOiAxMHB4OwogICAgICAgICAgICBib3JkZXI6IG5vbmU7CiAgICAgICAgICAgIGJvcmRlci1yYWRpdXM6IDVweDsKICAgICAgICAgICAgYmFja2dyb3VuZC1jb2xvcjogcmdiYSg0MSwgNDMsIDYxLCAwLjgpOwogICAgICAgICAgICBjb2xvcjogI2ZmZmZmZjsKICAgICAgICAgICAgZm9udC1zaXplOiAxNnB4OwogICAgICAgICAgICBvdXRsaW5lOiBub25lOwogICAgICAgICAgICB0cmFuc2l0aW9uOiBhbGwgMC4zcyBlYXNlOwogICAgICAgICAgICBiYWNrZHJvcC1maWx0ZXI6IGJsdXIoMTBweCk7CiAgICAgICAgfQoKICAgICAgICAuc2VhcmNoLWJveCBpbnB1dDpmb2N1cyB7CiAgICAgICAgICAgIGJvcmRlcjogMnB4IHNvbGlkICM0YThjZmQ7CiAgICAgICAgfQoKICAgICAgICAucmVzdWx0cywKICAgICAgICAuaW5zdGFsbGVkLXBhY2thZ2VzLAogICAgICAgIC51cGRhdGUtcGFja2FnZXMgewogICAgICAgICAgICBtYXJnaW4tdG9wOiAyMHB4OwogICAgICAgICAgICBkaXNwbGF5OiBmbGV4OwogICAgICAgICAgICBmbGV4LWRpcmVjdGlvbjogY29sdW1uOwogICAgICAgICAgICBnYXA6IDEwcHg7CiAgICAgICAgfQoKICAgICAgICAucmVzdWx0LWl0ZW0sCiAgICAgICAgLmluc3RhbGxlZC1pdGVtLAogICAgICAgIC51cGRhdGUtaXRlbSB7CiAgICAgICAgICAgIGJhY2tncm91bmQtY29sb3I6IHJnYmEoNDEsIDQzLCA2MSwgMC44KTsKICAgICAgICAgICAgcGFkZGluZzogMTVweDsKICAgICAgICAgICAgYm9yZGVyLXJhZGl1czogMTBweDsKICAgICAgICAgICAgZGlzcGxheTogZmxleDsKICAgICAgICAgICAganVzdGlmeS1jb250ZW50OiBzcGFjZS1iZXR3ZWVuOwogICAgICAgICAgICBhbGlnbi1pdGVtczogY2VudGVyOwogICAgICAgICAgICB0cmFuc2l0aW9uOiB0cmFuc2Zvcm0gMC4zcyBlYXNlOwogICAgICAgICAgICBiYWNrZHJvcC1maWx0ZXI6IGJsdXIoMTBweCk7CiAgICAgICAgfQoKICAgICAgICAucmVzdWx0LWl0ZW06aG92ZXIsCiAgICAgICAgLmluc3RhbGxlZC1pdGVtOmhvdmVyLAogICAgICAgIC51cGRhdGUtaXRlbTpob3ZlciB7CiAgICAgICAgICAgIHRyYW5zZm9ybTogdHJhbnNsYXRlWSgtNXB4KTsKICAgICAgICB9CgogICAgICAgIC5yZXN1bHQtaXRlbSBzdHJvbmcsCiAgICAgICAgLmluc3RhbGxlZC1pdGVtIHN0cm9uZywKICAgICAgICAudXBkYXRlLWl0ZW0gc3Ryb25nIHsKICAgICAgICAgICAgY29sb3I6ICM0YThjZmQ7CiAgICAgICAgfQoKICAgICAgICAucmVzdWx0LWl0ZW0gYnV0dG9uLAogICAgICAgIC5pbnN0YWxsZWQtaXRlbSBidXR0b24sCiAgICAgICAgLnVwZGF0ZS1pdGVtIGJ1dHRvbiB7CiAgICAgICAgICAgIHBhZGRpbmc6IDhweCAxNXB4OwogICAgICAgICAgICBib3JkZXI6IG5vbmU7CiAgICAgICAgICAgIGJvcmRlci1yYWRpdXM6IDVweDsKICAgICAgICAgICAgYmFja2dyb3VuZC1jb2xvcjogIzRhOGNmZDsKICAgICAgICAgICAgY29sb3I6ICNmZmZmZmY7CiAgICAgICAgICAgIGN1cnNvcjogcG9pbnRlcjsKICAgICAgICAgICAgdHJhbnNpdGlvbjogYmFja2dyb3VuZC1jb2xvciAwLjNzIGVhc2U7CiAgICAgICAgICAgIG1hcmdpbi1sZWZ0OiAxMHB4OwogICAgICAgICAgICBiYWNrZHJvcC1maWx0ZXI6IGJsdXIoMTBweCk7CiAgICAgICAgfQoKICAgICAgICAucmVzdWx0LWl0ZW0gYnV0dG9uOmhvdmVyLAogICAgICAgIC5pbnN0YWxsZWQtaXRlbSBidXR0b246aG92ZXIsCiAgICAgICAgLnVwZGF0ZS1pdGVtIGJ1dHRvbjpob3ZlciB7CiAgICAgICAgICAgIGJhY2tncm91bmQtY29sb3I6ICMzNzZmZDY7CiAgICAgICAgfQoKICAgICAgICAucmVzdWx0LWl0ZW0tYnV0dG9ucywKICAgICAgICAuaW5zdGFsbGVkLWl0ZW0tYnV0dG9ucywKICAgICAgICAudXBkYXRlLWl0ZW0tYnV0dG9ucyB7CiAgICAgICAgICAgIGRpc3BsYXk6IGZsZXg7CiAgICAgICAgICAgIGp1c3RpZnktY29udGVudDogZmxleC1lbmQ7CiAgICAgICAgICAgIGFsaWduLWl0ZW1zOiBjZW50ZXI7CiAgICAgICAgICAgIGdhcDogMTBweDsKICAgICAgICAgICAgZmxleC13cmFwOiB3cmFwOwogICAgICAgIH0KCiAgICAgICAgLyogUmVzcG9uc2l2ZSBkZXNpZ24gKi8KICAgICAgICBAbWVkaWEgKG1heC13aWR0aDogNzY4cHgpIHsKICAgICAgICAgICAgLnNlYXJjaC1ib3ggaW5wdXQgewogICAgICAgICAgICAgICAgd2lkdGg6IDEwMCU7CiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIC50YWJzIHsKICAgICAgICAgICAgICAgIGZsZXgtZGlyZWN0aW9uOiBjb2x1bW47CiAgICAgICAgICAgIH0KCiAgICAgICAgICAgIC5yZXN1bHQtaXRlbSwKICAgICAgICAgICAgLmluc3RhbGxlZC1pdGVtLAogICAgICAgICAgICAudXBkYXRlLWl0ZW0gewogICAgICAgICAgICAgICAgZmxleC1kaXJlY3Rpb246IGNvbHVtbjsKICAgICAgICAgICAgICAgIGFsaWduLWl0ZW1zOiBmbGV4LXN0YXJ0OwogICAgICAgICAgICB9CgogICAgICAgICAgICAucmVzdWx0LWl0ZW0gYnV0dG9uLAogICAgICAgICAgICAuaW5zdGFsbGVkLWl0ZW0gYnV0dG9uLAogICAgICAgICAgICAudXBkYXRlLWl0ZW0gYnV0dG9uIHsKICAgICAgICAgICAgICAgIG1hcmdpbi10b3A6IDEwcHg7CiAgICAgICAgICAgICAgICB3aWR0aDogMTAwJTsKICAgICAgICAgICAgICAgIHRleHQtYWxpZ246IGNlbnRlcjsKICAgICAgICAgICAgfQogICAgICAgIH0KCiAgICAgICAgLyogRm9vdGVyICovCiAgICAgICAgLmZvb3RlciB7CiAgICAgICAgICAgIHBvc2l0aW9uOiBmaXhlZDsKICAgICAgICAgICAgYm90dG9tOiAwOwogICAgICAgICAgICBsZWZ0OiAwOwogICAgICAgICAgICB3aWR0aDogMTAwJTsKICAgICAgICAgICAgYmFja2dyb3VuZC1jb2xvcjogcmdiYSg0MSwgNDMsIDYxLCAwLjgpOwogICAgICAgICAgICBjb2xvcjogI2M5ZDFkOTsKICAgICAgICAgICAgdGV4dC1hbGlnbjogY2VudGVyOwogICAgICAgICAgICBwYWRkaW5nOiAxMHB4OwogICAgICAgICAgICBiYWNrZHJvcC1maWx0ZXI6IGJsdXIoMTBweCk7CiAgICAgICAgfQoKICAgICAgICAvKiBNb2RhbHMgKi8KICAgICAgICAubW9kYWwgewogICAgICAgICAgICBkaXNwbGF5OiBub25lOwogICAgICAgICAgICBwb3NpdGlvbjogZml4ZWQ7CiAgICAgICAgICAgIHRvcDogMDsKICAgICAgICAgICAgbGVmdDogMDsKICAgICAgICAgICAgd2lkdGg6IDEwMCU7CiAgICAgICAgICAgIGhlaWdodDogMTAwJTsKICAgICAgICAgICAgYmFja2dyb3VuZDogcmdiYSgwLCAwLCAwLCAwLjUpOwogICAgICAgICAgICBqdXN0aWZ5LWNvbnRlbnQ6IGNlbnRlcjsKICAgICAgICAgICAgYWxpZ24taXRlbXM6IGNlbnRlcjsKICAgICAgICAgICAgYmFja2Ryb3AtZmlsdGVyOiBibHVyKDEwcHgpOwogICAgICAgICAgICBvdmVyZmxvdy15OiBhdXRvOwogICAgICAgICAgICB6LWluZGV4OiAxMDAwOwogICAgICAgIH0KCiAgICAgICAgLm1vZGFsLWNvbnRlbnQgewogICAgICAgICAgICBiYWNrZ3JvdW5kOiByZ2JhKDQxLCA0MywgNjEsIDAuOSk7CiAgICAgICAgICAgIGJvcmRlci1yYWRpdXM6IDEwcHg7CiAgICAgICAgICAgIHBhZGRpbmc6IDIwcHg7CiAgICAgICAgICAgIG1heC13aWR0aDogNTAwcHg7CiAgICAgICAgICAgIHdpZHRoOiAxMDAlOwogICAgICAgICAgICB0ZXh0LWFsaWduOiBjZW50ZXI7CiAgICAgICAgICAgIG1heC1oZWlnaHQ6IDgwdmg7IC8qIFJlc3RyaWN0IG1vZGFsIGhlaWdodCAqLwogICAgICAgICAgICBvdmVyZmxvdy15OiBhdXRvOyAvKiBFbmFibGUgc2Nyb2xsaW5nIGlmIGNvbnRlbnQgaXMgdG9vIGxvbmcgKi8KICAgICAgICB9CgogICAgICAgIC5tb2RhbC1mb290ZXIgewogICAgICAgICAgICBwYWRkaW5nOiAycHg7CiAgICAgICAgICAgIGJhY2tncm91bmQtY29sb3I6IHJnYmEoNDEsIDQzLCA2MSwgMC44KTsKICAgICAgICAgICAgYm9yZGVyLXRvcDogMXB4IHNvbGlkICM0YThjZmQ7CiAgICAgICAgfQoKICAgICAgICAubW9kYWwtaGVhZGVyIHsKICAgICAgICAgICAgcGFkZGluZzogMnB4OwogICAgICAgICAgICBiYWNrZ3JvdW5kLWNvbG9yOiByZ2JhKDQxLCA0MywgNjEsIDAuOCk7CiAgICAgICAgICAgIGJvcmRlci1ib3R0b206IDFweCBzb2xpZCAjNGE4Y2ZkOwogICAgICAgICAgICBwb3NpdGlvbjogc3RpY2t5OwogICAgICAgICAgICB0b3A6IDA7CiAgICAgICAgICAgIHotaW5kZXg6IDE7CiAgICAgICAgfQoKICAgICAgICAubW9kYWwtY29udGVudCBoMiB7CiAgICAgICAgICAgIG1hcmdpbi1ib3R0b206IDEwcHg7CiAgICAgICAgICAgIGNvbG9yOiAjZmZmZmZmOwogICAgICAgIH0KICAgICAgICAjbW9kYWwtZGV0YWlscy1tb2RhbC1jb250ZW50IHsKICAgICAgICAgICAgbWFyZ2luLXRvcDogMTBweDsKICAgICAgICAgICAgbWFyZ2luLWJvdHRvbTogMTBweDsKICAgICAgICB9CgogICAgICAgIC5tb2RhbC1jb250ZW50IGJ1dHRvbiB7CiAgICAgICAgICAgIGJhY2tncm91bmQtY29sb3I6ICM0YThjZmQ7CiAgICAgICAgICAgIGNvbG9yOiAjZmZmZmZmOwogICAgICAgICAgICBib3JkZXI6IG5vbmU7CiAgICAgICAgICAgIHBhZGRpbmc6IDEwcHggMjBweDsKICAgICAgICAgICAgYm9yZGVyLXJhZGl1czogNXB4OwogICAgICAgICAgICBjdXJzb3I6IHBvaW50ZXI7CiAgICAgICAgICAgIG1hcmdpbi10b3A6IDEwcHg7CiAgICAgICAgfQoKICAgICAgICAubW9kYWwtY29udGVudCBidXR0b246aG92ZXIgewogICAgICAgICAgICBiYWNrZ3JvdW5kLWNvbG9yOiAjMzc2ZmQ2OwogICAgICAgIH0KCiAgICAgICAgLnRvYXN0IHsKICAgICAgICAgICAgcG9zaXRpb246IGZpeGVkOwogICAgICAgICAgICBib3R0b206IDIwcHg7CiAgICAgICAgICAgIHJpZ2h0OiAyMHB4OwogICAgICAgICAgICBiYWNrZ3JvdW5kOiByZ2JhKDQxLCA0MywgNjEsIDAuOSk7CiAgICAgICAgICAgIGNvbG9yOiAjZmZmZmZmOwogICAgICAgICAgICBwYWRkaW5nOiAxMHB4IDIwcHg7CiAgICAgICAgICAgIGJvcmRlci1yYWRpdXM6IDVweDsKICAgICAgICAgICAgZGlzcGxheTogbm9uZTsKICAgICAgICB9CiAgICA8L3N0eWxlPgo8L2hlYWQ+Cgo8Ym9keT4KICAgIDxoMT5DRE4gUGFja2FnZSBNYW5hZ2VyPC9oMT4KICAgIDwhLS0gVGFiIG5hdmlnYXRpb24gLS0+CiAgICA8ZGl2IGNsYXNzPSJ0YWJzIj4KICAgICAgICA8ZGl2IGNsYXNzPSJ0YWIgYWN0aXZlIiBkYXRhLXRhYj0ic2VhcmNoLXRhYiI+U2VhcmNoPC9kaXY+CiAgICAgICAgPGRpdiBjbGFzcz0idGFiIiBkYXRhLXRhYj0iaW5zdGFsbGVkLXRhYiI+SW5zdGFsbGVkPC9kaXY+CiAgICAgICAgPGRpdiBjbGFzcz0idGFiIiBkYXRhLXRhYj0idXBkYXRlLXRhYiI+VXBkYXRlPC9kaXY+CiAgICA8L2Rpdj4KICAgIDwhLS0gVGFiIGNvbnRlbnRzIC0tPgogICAgPGRpdiBpZD0ic2VhcmNoLXRhYiIgY2xhc3M9InRhYi1jb250ZW50IGFjdGl2ZSI+CiAgICAgICAgPGRpdiBjbGFzcz0ic2VhcmNoLWJveCI+CiAgICAgICAgICAgIDxpbnB1dCB0eXBlPSJ0ZXh0IiBpZD0ic2VhcmNoLWlucHV0IiBwbGFjZWhvbGRlcj0iU2VhcmNoIGZvciBhIHBhY2thZ2UuLi4iPgogICAgICAgIDwvZGl2PgogICAgICAgIDxkaXYgY2xhc3M9InJlc3VsdHMiIGlkPSJyZXN1bHRzIj48L2Rpdj4KICAgIDwvZGl2PgogICAgPGRpdiBpZD0iaW5zdGFsbGVkLXRhYiIgY2xhc3M9InRhYi1jb250ZW50Ij4KICAgICAgICA8ZGl2IGNsYXNzPSJpbnN0YWxsZWQtcGFja2FnZXMiIGlkPSJpbnN0YWxsZWQtcGFja2FnZXMiPgogICAgICAgICAgICA8IS0tIEluc3RhbGxlZCBwYWNrYWdlcyB3aWxsIGJlIGxpc3RlZCBoZXJlIC0tPgogICAgICAgIDwvZGl2PgogICAgPC9kaXY+CiAgICA8ZGl2IGlkPSJ1cGRhdGUtdGFiIiBjbGFzcz0idGFiLWNvbnRlbnQiPgogICAgICAgIDxkaXYgY2xhc3M9InVwZGF0ZS1wYWNrYWdlcyIgaWQ9InVwZGF0ZS1wYWNrYWdlcyI+CiAgICAgICAgICAgIDwhLS0gUGFja2FnZXMgbmVlZGluZyB1cGRhdGVzIHdpbGwgYmUgbGlzdGVkIGhlcmUgLS0+CiAgICAgICAgPC9kaXY+CiAgICA8L2Rpdj4KICAgIDwhLS0gRm9vdGVyIC0tPgogICAgPGRpdiBjbGFzcz0iZm9vdGVyIj4KICAgICAgICAmY29weTsgMjAyNCBDRE4gUGFja2FnZSBNYW5hZ2VyCiAgICA8L2Rpdj4KICAgIDwhLS0gTW9kYWxzIC0tPgogICAgPGRpdiBpZD0iZGV0YWlscy1tb2RhbCIgY2xhc3M9Im1vZGFsIj4KICAgICAgICA8ZGl2IGNsYXNzPSJtb2RhbC1jb250ZW50Ij4KICAgICAgICAgICAgPGRpdiBjbGFzcz0ibW9kYWwtaGVhZGVyIj4KICAgICAgICAgICAgICAgIDxoMj5QYWNrYWdlIERldGFpbHM8L2gyPgogICAgICAgICAgICA8L2Rpdj4KICAgICAgICAgICAgPGRpdiBpZD0ibW9kYWwtZGV0YWlscy1tb2RhbC1jb250ZW50Ij4KICAgICAgICAgICAgICAgIDwhLS0gQ29udGVudCB3aWxsIGJlIGR5bmFtaWNhbGx5IGluc2VydGVkIGhlcmUgLS0+CiAgICAgICAgICAgIDwvZGl2PgogICAgICAgICAgICA8ZGl2IGNsYXNzPSJtb2RhbC1mb290ZXIiPgogICAgICAgICAgICAgICAgPGJ1dHRvbiBvbmNsaWNrPSJjbG9zZU1vZGFsKCdkZXRhaWxzLW1vZGFsJykiPkNsb3NlPC9idXR0b24+CiAgICAgICAgICAgIDwvZGl2PgogICAgICAgIDwvZGl2PgogICAgPC9kaXY+CiAgICA8ZGl2IGlkPSJ2ZXJzaW9ucy1tb2RhbCIgY2xhc3M9Im1vZGFsIj4KICAgICAgICA8ZGl2IGNsYXNzPSJtb2RhbC1jb250ZW50Ij4KICAgICAgICAgICAgPGRpdiBjbGFzcz0ibW9kYWwtaGVhZGVyIj4KICAgICAgICAgICAgICAgIDxoMj5BdmFpbGFibGUgVmVyc2lvbnM8L2gyPgogICAgICAgICAgICA8L2Rpdj4KICAgICAgICAgICAgPGRpdiBpZD0ibW9kYWwtdmVyc2lvbnMtbW9kYWwtY29udGVudCI+CiAgICAgICAgICAgICAgICA8IS0tIENvbnRlbnQgd2lsbCBiZSBkeW5hbWljYWxseSBpbnNlcnRlZCBoZXJlIC0tPgogICAgICAgICAgICA8L2Rpdj4KICAgICAgICAgICAgPGRpdiBjbGFzcz0ibW9kYWwtZm9vdGVyIj4KICAgICAgICAgICAgICAgIDxidXR0b24gb25jbGljaz0iY2xvc2VNb2RhbCgndmVyc2lvbnMtbW9kYWwnKSI+Q2xvc2U8L2J1dHRvbj4KICAgICAgICAgICAgPC9kaXY+CiAgICAgICAgPC9kaXY+CiAgICA8L2Rpdj4KICAgIDxkaXYgaWQ9InRvYXN0IiBjbGFzcz0idG9hc3QiPjwvZGl2PgogICAgPHNjcmlwdD4KICAgICAgICBjb25zdCBhcGlCYXNlID0gJw==";
-        $decodedText1 = base64_decode($encodedText1);
-        $encodedText2 = "JzsKICAgICAgICBjb25zdCB0YWJzID0gZG9jdW1lbnQucXVlcnlTZWxlY3RvckFsbCgnLnRhYicpOwogICAgICAgIGNvbnN0IHRhYkNvbnRlbnRzID0gZG9jdW1lbnQucXVlcnlTZWxlY3RvckFsbCgnLnRhYi1jb250ZW50Jyk7CiAgICAKICAgICAgICBmdW5jdGlvbiBzaG93VGFiKHRhYklkKSB7CiAgICAgICAgICAgIHRhYnMuZm9yRWFjaCh0YWIgPT4gdGFiLmNsYXNzTGlzdC5yZW1vdmUoJ2FjdGl2ZScpKTsKICAgICAgICAgICAgdGFiQ29udGVudHMuZm9yRWFjaChjb250ZW50ID0+IGNvbnRlbnQuY2xhc3NMaXN0LnJlbW92ZSgnYWN0aXZlJykpOwogICAgICAgICAgICBkb2N1bWVudC5xdWVyeVNlbGVjdG9yKGBbZGF0YS10YWI9IiR7dGFiSWR9Il1gKS5jbGFzc0xpc3QuYWRkKCdhY3RpdmUnKTsKICAgICAgICAgICAgZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQodGFiSWQpLmNsYXNzTGlzdC5hZGQoJ2FjdGl2ZScpOwogICAgICAgIH0KICAgIAogICAgICAgIGZ1bmN0aW9uIHNob3dUb2FzdChtZXNzYWdlKSB7CiAgICAgICAgICAgIGNvbnN0IHRvYXN0ID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3RvYXN0Jyk7CiAgICAgICAgICAgIHRvYXN0LnRleHRDb250ZW50ID0gbWVzc2FnZTsKICAgICAgICAgICAgdG9hc3Quc3R5bGUuZGlzcGxheSA9ICdibG9jayc7CiAgICAgICAgICAgIHNldFRpbWVvdXQoKCkgPT4gewogICAgICAgICAgICAgICAgdG9hc3Quc3R5bGUuZGlzcGxheSA9ICdub25lJzsKICAgICAgICAgICAgfSwgMzAwMCk7CiAgICAgICAgfQogICAgCiAgICAJZnVuY3Rpb24gc2hvd01vZGFsKG1vZGFsSWQsIGNvbnRlbnQpIHsKICAgIAkJY29uc3QgbW9kYWwgPSBkb2N1bWVudC5nZXRFbGVtZW50QnlJZChtb2RhbElkKTsKICAgIAkJY29uc3QgbW9kYWxDb250ZW50ID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoYG1vZGFsLSR7bW9kYWxJZH0tY29udGVudGApOwoKICAgIAkJaWYgKG1vZGFsICYmIG1vZGFsQ29udGVudCkgewogICAgCQkJbW9kYWxDb250ZW50LmlubmVySFRNTCA9IGNvbnRlbnQ7CiAgICAJCQltb2RhbC5zdHlsZS5kaXNwbGF5ID0gJ2ZsZXgnOwogICAgICAgICAgICAgICAgZG9jdW1lbnQuYm9keS5zdHlsZS5vdmVyZmxvdyA9ICdoaWRkZW4nOwogICAgCQl9IGVsc2UgewogICAgCQkJY29uc29sZS5lcnJvcihgTW9kYWwgb3IgbW9kYWwgY29udGVudCBub3QgZm91bmQgZm9yIElEOiAke21vZGFsSWR9YCk7CiAgICAJCX0KICAgIAl9CiAgICAKICAgIAlmdW5jdGlvbiBjbG9zZU1vZGFsKG1vZGFsSWQpIHsKICAgIAkJY29uc3QgbW9kYWwgPSBkb2N1bWVudC5nZXRFbGVtZW50QnlJZChtb2RhbElkKTsKICAgIAkJaWYgKG1vZGFsKSB7CiAgICAgICAgICAgICAgICBkb2N1bWVudC5ib2R5LnN0eWxlLm92ZXJmbG93ID0gJ2F1dG8nOwogICAgCQkJbW9kYWwuc3R5bGUuZGlzcGxheSA9ICdub25lJzsKICAgIAkJfQogICAgCX0KICAgIAogICAgICAgIGZ1bmN0aW9uIGZldGNoUmVzdWx0cyhxdWVyeSkgewogICAgICAgICAgICBpZiAocXVlcnkubGVuZ3RoID4gMikgewogICAgICAgICAgICAgICAgZmV0Y2goYXBpQmFzZSwgewogICAgICAgICAgICAgICAgICAgIG1ldGhvZDogJ1BPU1QnLAogICAgICAgICAgICAgICAgICAgIGhlYWRlcnM6IHsKICAgICAgICAgICAgICAgICAgICAgICAgJ0NvbnRlbnQtVHlwZSc6ICdhcHBsaWNhdGlvbi94LXd3dy1mb3JtLXVybGVuY29kZWQnCiAgICAgICAgICAgICAgICAgICAgfSwKICAgICAgICAgICAgICAgICAgICBib2R5OiBgYWN0aW9uPXNlYXJjaCZxdWVyeT0ke2VuY29kZVVSSUNvbXBvbmVudChxdWVyeSl9YAogICAgICAgICAgICAgICAgfSkKICAgICAgICAgICAgICAgIC50aGVuKHJlc3BvbnNlID0+IHJlc3BvbnNlLmpzb24oKSkKICAgICAgICAgICAgICAgIC50aGVuKGRhdGEgPT4gewogICAgICAgICAgICAgICAgICAgIGNvbnN0IHJlc3VsdHNDb250YWluZXIgPSBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgncmVzdWx0cycpOwogICAgICAgICAgICAgICAgICAgIHJlc3VsdHNDb250YWluZXIuaW5uZXJIVE1MID0gJyc7CiAgICAgICAgICAgICAgICAgICAgZGF0YS5yZXN1bHRzLmZvckVhY2goaXRlbSA9PiB7CiAgICAgICAgICAgICAgICAgICAgICAgIGNvbnN0IGl0ZW1FbGVtZW50ID0gZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgnZGl2Jyk7CiAgICAgICAgICAgICAgICAgICAgICAgIGl0ZW1FbGVtZW50LmNsYXNzTGlzdC5hZGQoJ3Jlc3VsdC1pdGVtJyk7CiAgICAgICAgICAgICAgICAgICAgICAgIGl0ZW1FbGVtZW50LmlubmVySFRNTCA9IGAKICAgICAgICAgICAgICAgICAgICAgICAgICAgIDxzdHJvbmc+JHtpdGVtLm5hbWV9QCR7aXRlbS5sYXRlc3RfdmVyc2lvbn08L3N0cm9uZz5gOwogICAgICAgICAgICAgICAgICAgICAgICBsZXQgaW5uZXJIVE1MID0gJyc7CiAgICAgICAgICAgICAgICAgICAgICAgIGlubmVySFRNTCA9IGAKICAgICAgICAgICAgICAgICAgICAgICAgICAgIDxkaXYgY2xhc3M9InJlc3VsdC1pdGVtLWJ1dHRvbnMiPgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDxidXR0b24gb25jbGljaz0ic2hvd0RldGFpbHMoJyR7aXRlbS5uYW1lfScsJyR7aXRlbS5sYXRlc3RfdmVyc2lvbn0nLCcke2l0ZW0uZGVzY3JpcHRpb259JykiPkRldGFpbHM8L2J1dHRvbj5gOwogICAgCQkJCQlpZiAoaXRlbS5pc19pbnN0YWxsZWQpIHsKICAgIAkJCQkJCWlubmVySFRNTCArPSBgPGJ1dHRvbiBvbmNsaWNrPSJpbnN0YWxsUGFja2FnZSgnJHtpdGVtLm5hbWV9JywgJyR7aXRlbS5sYXRlc3RfdmVyc2lvbn0nLCB0cnVlKSI+UmVpbnN0YWxsPC9idXR0b24+YDsKICAgIAkJCQkJfSBlbHNlIHsKICAgIAkJCQkJCWlubmVySFRNTCArPSBgPGJ1dHRvbiBvbmNsaWNrPSJpbnN0YWxsUGFja2FnZSgnJHtpdGVtLm5hbWV9JywgJyR7aXRlbS5sYXRlc3RfdmVyc2lvbn0nLCBmYWxzZSkiPkluc3RhbGw8L2J1dHRvbj5gOwogICAgCQkJCQl9CiAgICAJCQkJCS8vIGlubmVySFRNTCArPSBgPGJ1dHRvbiBvbmNsaWNrPSJzaG93QXZhaWxhYmxlVmVyc2lvbnMoJyR7aXRlbS5uYW1lfScpIj5JbnN0YWxsIEFub3RoZXIgVmVyc2lvbjwvYnV0dG9uPmA7CiAgICAJCQkJCWlubmVySFRNTCArPSBgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICA8L2Rpdj4KICAgICAgICAgICAgICAgICAgICAgICAgYDsKICAgICAgICAgICAgICAgICAgICAgICAgaXRlbUVsZW1lbnQuaW5uZXJIVE1MICs9IGlubmVySFRNTDsKICAgICAgICAgICAgICAgICAgICAgICAgcmVzdWx0c0NvbnRhaW5lci5hcHBlbmRDaGlsZChpdGVtRWxlbWVudCk7CiAgICAgICAgICAgICAgICAgICAgfSk7CiAgICAgICAgICAgICAgICB9KQogICAgICAgICAgICAgICAgLmNhdGNoKCgpID0+IHsKICAgICAgICAgICAgICAgICAgICBzaG93VG9hc3QoJ0ZhaWxlZCB0byBmZXRjaCByZXN1bHRzLicpOwogICAgICAgICAgICAgICAgfSk7CiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICAKICAgICAgICBmdW5jdGlvbiBmZXRjaERlZnVsdCgpIHsKICAgIAkJZmV0Y2goYXBpQmFzZSwgewogICAgCQkJbWV0aG9kOiAnUE9TVCcsCiAgICAJCQloZWFkZXJzOiB7CiAgICAJCQkJJ0NvbnRlbnQtVHlwZSc6ICdhcHBsaWNhdGlvbi94LXd3dy1mb3JtLXVybGVuY29kZWQnCiAgICAJCQl9LAogICAgCQkJYm9keTogYGFjdGlvbj1zZWFyY2gmcXVlcnk9MGAKICAgIAkJfSkKICAgIAkJLnRoZW4ocmVzcG9uc2UgPT4gcmVzcG9uc2UuanNvbigpKQogICAgCQkudGhlbihkYXRhID0+IHsKICAgIAkJCWNvbnN0IHJlc3VsdHNDb250YWluZXIgPSBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgncmVzdWx0cycpOwogICAgCQkJcmVzdWx0c0NvbnRhaW5lci5pbm5lckhUTUwgPSAnJzsKICAgIAkJCWRhdGEucmVzdWx0cy5mb3JFYWNoKGl0ZW0gPT4gewogICAgCQkJCWNvbnN0IGl0ZW1FbGVtZW50ID0gZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgnZGl2Jyk7CiAgICAJCQkJaXRlbUVsZW1lbnQuY2xhc3NMaXN0LmFkZCgncmVzdWx0LWl0ZW0nKTsKICAgIAkJCQlpdGVtRWxlbWVudC5pbm5lckhUTUwgPSBgCiAgICAJCQkJCTxzdHJvbmc+JHtpdGVtLm5hbWV9QCR7aXRlbS5sYXRlc3RfdmVyc2lvbn08L3N0cm9uZz5gOwogICAgICAgICAgICAgICAgICAgIGxldCBpbm5lckhUTUwgPSAnJzsKICAgIAkJCQlpbm5lckhUTUwgPSBgCiAgICAgICAgICAgICAgICAgICAgICAgIDxkaXYgY2xhc3M9InJlc3VsdC1pdGVtLWJ1dHRvbnMiPgogICAgCQkJCQkJPGJ1dHRvbiBvbmNsaWNrPSJzaG93RGV0YWlscygnJHtpdGVtLm5hbWV9JywnJHtpdGVtLmxhdGVzdF92ZXJzaW9ufScsJyR7aXRlbS5kZXNjcmlwdGlvbn0nKSI+RGV0YWlsczwvYnV0dG9uPmA7CiAgICAJCQkJaWYgKGl0ZW0uaXNfaW5zdGFsbGVkKSB7CiAgICAJCQkJCWlubmVySFRNTCArPSBgPGJ1dHRvbiBvbmNsaWNrPSJpbnN0YWxsUGFja2FnZSgnJHtpdGVtLm5hbWV9JywgJyR7aXRlbS5sYXRlc3RfdmVyc2lvbn0nLCB0cnVlKSI+UmVpbnN0YWxsPC9idXR0b24+YDsKICAgIAkJCQl9IGVsc2UgewogICAgCQkJCQlpbm5lckhUTUwgKz0gYDxidXR0b24gb25jbGljaz0iaW5zdGFsbFBhY2thZ2UoJyR7aXRlbS5uYW1lfScsICcke2l0ZW0ubGF0ZXN0X3ZlcnNpb259JywgZmFsc2UpIj5JbnN0YWxsPC9idXR0b24+YDsKICAgIAkJCQl9CiAgICAJCQkJLy8gaW5uZXJIVE1MICs9IGA8YnV0dG9uIG9uY2xpY2s9InNob3dBdmFpbGFibGVWZXJzaW9ucygnJHtpdGVtLm5hbWV9JykiPkluc3RhbGwgQW5vdGhlciBWZXJzaW9uPC9idXR0b24+YDsKICAgIAkJCQlpbm5lckhUTUwgKz0gYAogICAgCQkJCQk8L2Rpdj4KICAgIAkJCQlgOwogICAgICAgICAgICAgICAgICAgIGl0ZW1FbGVtZW50LmlubmVySFRNTCArPSBpbm5lckhUTUw7CiAgICAJCQkJcmVzdWx0c0NvbnRhaW5lci5hcHBlbmRDaGlsZChpdGVtRWxlbWVudCk7CiAgICAJCQl9KTsKICAgIAkJfSkKICAgIAkJLmNhdGNoKCgpID0+IHsKICAgIAkJCXNob3dUb2FzdCgnRmFpbGVkIHRvIGZldGNoIHJlc3VsdHMuJyk7CiAgICAJCX0pOwogICAgICAgIH0KICAgIAogICAgICAgIGZ1bmN0aW9uIGZldGNoSW5zdGFsbGVkUGFja2FnZXMoKSB7CiAgICAgICAgICAgIGZldGNoKGFwaUJhc2UsIHsKICAgICAgICAgICAgICAgIG1ldGhvZDogJ1BPU1QnLAogICAgICAgICAgICAgICAgaGVhZGVyczogewogICAgICAgICAgICAgICAgICAgICdDb250ZW50LVR5cGUnOiAnYXBwbGljYXRpb24veC13d3ctZm9ybS11cmxlbmNvZGVkJwogICAgICAgICAgICAgICAgfSwKICAgICAgICAgICAgICAgIGJvZHk6ICdhY3Rpb249aW5zdGFsbGVkJwogICAgICAgICAgICB9KQogICAgICAgICAgICAudGhlbihyZXNwb25zZSA9PiByZXNwb25zZS5qc29uKCkpCiAgICAgICAgICAgIC50aGVuKGRhdGEgPT4gewogICAgICAgICAgICAgICAgY29uc3QgaW5zdGFsbGVkQ29udGFpbmVyID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2luc3RhbGxlZC1wYWNrYWdlcycpOwogICAgICAgICAgICAgICAgaW5zdGFsbGVkQ29udGFpbmVyLmlubmVySFRNTCA9ICcnOwogICAgICAgICAgICAgICAgZGF0YS5pbnN0YWxsZWQuZm9yRWFjaChpdGVtID0+IHsKICAgICAgICAgICAgICAgICAgICBjb25zdCBpdGVtRWxlbWVudCA9IGRvY3VtZW50LmNyZWF0ZUVsZW1lbnQoJ2RpdicpOwogICAgICAgICAgICAgICAgICAgIGl0ZW1FbGVtZW50LmNsYXNzTGlzdC5hZGQoJ2luc3RhbGxlZC1pdGVtJyk7CiAgICAgICAgICAgICAgICAgICAgaXRlbUVsZW1lbnQuaW5uZXJIVE1MID0gYAogICAgICAgICAgICAgICAgICAgICAgICA8c3Ryb25nPiR7aXRlbS5uYW1lfUAke2l0ZW0udmVyc2lvbn08L3N0cm9uZz4KICAgICAgICAgICAgICAgICAgICAgICAgPGRpdiBjbGFzcz0iaW5zdGFsbGVkLWl0ZW0tYnV0dG9ucyI+CiAgICAgICAgICAgICAgICAgICAgICAgICAgICA8YnV0dG9uIG9uY2xpY2s9Imluc3RhbGxQYWNrYWdlKCcke2l0ZW0ubmFtZX0nLCAnJHtpdGVtLnZlcnNpb259JywgdHJ1ZSkiPlJlaW5zdGFsbDwvYnV0dG9uPgogICAgICAgICAgICAgICAgICAgICAgICAgICAgPGJ1dHRvbiBvbmNsaWNrPSJ1bmluc3RhbGxQYWNrYWdlKCcke2l0ZW0ubmFtZX0nKSI+VW5pbnN0YWxsPC9idXR0b24+CiAgICAgICAgICAgICAgICAgICAgICAgIDwvZGl2PgogICAgICAgICAgICAgICAgICAgIGA7CiAgICAgICAgICAgICAgICAgICAgaW5zdGFsbGVkQ29udGFpbmVyLmFwcGVuZENoaWxkKGl0ZW1FbGVtZW50KTsKICAgICAgICAgICAgICAgIH0pOwogICAgICAgICAgICB9KQogICAgICAgICAgICAuY2F0Y2goKCkgPT4gewogICAgICAgICAgICAgICAgc2hvd1RvYXN0KCdGYWlsZWQgdG8gZmV0Y2ggaW5zdGFsbGVkIHBhY2thZ2VzLicpOwogICAgICAgICAgICB9KTsKICAgICAgICB9CiAgICAKICAgICAgICBmdW5jdGlvbiBmZXRjaFVwZGF0ZVBhY2thZ2VzKCkgewogICAgICAgICAgICBmZXRjaChhcGlCYXNlLCB7CiAgICAgICAgICAgICAgICBtZXRob2Q6ICdQT1NUJywKICAgICAgICAgICAgICAgIGhlYWRlcnM6IHsKICAgICAgICAgICAgICAgICAgICAnQ29udGVudC1UeXBlJzogJ2FwcGxpY2F0aW9uL3gtd3d3LWZvcm0tdXJsZW5jb2RlZCcKICAgICAgICAgICAgICAgIH0sCiAgICAgICAgICAgICAgICBib2R5OiAnYWN0aW9uPXVwZGF0ZScKICAgICAgICAgICAgfSkKICAgICAgICAgICAgLnRoZW4ocmVzcG9uc2UgPT4gcmVzcG9uc2UuanNvbigpKQogICAgICAgICAgICAudGhlbihkYXRhID0+IHsKICAgICAgICAgICAgICAgIGNvbnN0IHVwZGF0ZUNvbnRhaW5lciA9IGRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCd1cGRhdGUtcGFja2FnZXMnKTsKICAgICAgICAgICAgICAgIHVwZGF0ZUNvbnRhaW5lci5pbm5lckhUTUwgPSAnJzsKICAgICAgICAgICAgICAgIGRhdGEudXBkYXRlcy5mb3JFYWNoKGl0ZW0gPT4gewogICAgICAgICAgICAgICAgICAgIGNvbnN0IGl0ZW1FbGVtZW50ID0gZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgnZGl2Jyk7CiAgICAgICAgICAgICAgICAgICAgaXRlbUVsZW1lbnQuY2xhc3NMaXN0LmFkZCgndXBkYXRlLWl0ZW0nKTsKICAgICAgICAgICAgICAgICAgICBpdGVtRWxlbWVudC5pbm5lckhUTUwgPSBgCiAgICAgICAgICAgICAgICAgICAgICAgIDxzdHJvbmc+JHtpdGVtLm5hbWV9QCR7aXRlbS5jdXJyZW50X3ZlcnNpb259IOKGkiAke2l0ZW0ubGF0ZXN0X3ZlcnNpb259PC9zdHJvbmc+CiAgICAgICAgICAgICAgICAgICAgICAgIDxkaXYgY2xhc3M9InVwZGF0ZS1pdGVtLWJ1dHRvbnMiPgogICAgICAgICAgICAgICAgICAgICAgICAgICAgPGJ1dHRvbiBvbmNsaWNrPSJpbnN0YWxsUGFja2FnZSgnJHtpdGVtLm5hbWV9JywgJyR7aXRlbS5sYXRlc3RfdmVyc2lvbn0nLCB0cnVlKSI+VXBkYXRlPC9idXR0b24+CiAgICAJCQkJCQk8YnV0dG9uIG9uY2xpY2s9Imluc3RhbGxQYWNrYWdlKCcke2l0ZW0ubmFtZX0nLCAnJHtpdGVtLmxhdGVzdF92ZXJzaW9ufScsIHRydWUpIj5SZWluc3RhbGw8L2J1dHRvbj4KICAgIAkJCQkJCTxidXR0b24gb25jbGljaz0idW5pbnN0YWxsUGFja2FnZSgnJHtpdGVtLm5hbWV9JykiPlVuaW5zdGFsbDwvYnV0dG9uPgogICAgICAgICAgICAgICAgICAgICAgICA8L2Rpdj4KICAgICAgICAgICAgICAgICAgICBgOwogICAgICAgICAgICAgICAgICAgIHVwZGF0ZUNvbnRhaW5lci5hcHBlbmRDaGlsZChpdGVtRWxlbWVudCk7CiAgICAgICAgICAgICAgICB9KTsKICAgICAgICAgICAgfSkKICAgICAgICAgICAgLmNhdGNoKCgpID0+IHsKICAgICAgICAgICAgICAgIHNob3dUb2FzdCgnRmFpbGVkIHRvIGZldGNoIHVwZGF0ZSBwYWNrYWdlcy4nKTsKICAgICAgICAgICAgfSk7CiAgICAgICAgfQogICAgCiAgICAgICAgZnVuY3Rpb24gc2hvd0RldGFpbHMobmFtZSwgdmVyc2lvbiwgZGVzY3JpcHRpb24pIHsKICAgIAkJc2hvd01vZGFsKCdkZXRhaWxzLW1vZGFsJywgYAogICAgCQkJPHA+PHN0cm9uZz5OYW1lOjwvc3Ryb25nPiAke25hbWV9PC9wPgogICAgCQkJPHA+PHN0cm9uZz5EZXNjcmlwdGlvbjo8L3N0cm9uZz4gJHtkZXNjcmlwdGlvbn08L3A+CiAgICAJCQk8cD48c3Ryb25nPlZlcnNpb246PC9zdHJvbmc+ICR7dmVyc2lvbn08L3A+CiAgICAJCWApOwogICAgICAgIH0KICAgIAogICAgICAgIGZ1bmN0aW9uIGluc3RhbGxQYWNrYWdlKG5hbWUsIHZlcnNpb24sIHJlaW5zdGFsbCA9IGZhbHNlKSB7CiAgICAJCWNvbnN0IGFjdGlvbiA9IHJlaW5zdGFsbCA/ICdyZWluc3RhbGwnIDogJ2luc3RhbGwnOwogICAgICAgICAgICBmZXRjaChhcGlCYXNlLCB7CiAgICAgICAgICAgICAgICBtZXRob2Q6ICdQT1NUJywKICAgICAgICAgICAgICAgIGhlYWRlcnM6IHsKICAgICAgICAgICAgICAgICAgICAnQ29udGVudC1UeXBlJzogJ2FwcGxpY2F0aW9uL3gtd3d3LWZvcm0tdXJsZW5jb2RlZCcKICAgICAgICAgICAgICAgIH0sCiAgICAgICAgICAgICAgICBib2R5OiBgYWN0aW9uPSR7YWN0aW9ufSZuYW1lPSR7ZW5jb2RlVVJJQ29tcG9uZW50KG5hbWUpfSZ2ZXJzaW9uPSR7ZW5jb2RlVVJJQ29tcG9uZW50KHZlcnNpb24pfWAKICAgICAgICAgICAgfSkKICAgICAgICAgICAgLnRoZW4ocmVzcG9uc2UgPT4gcmVzcG9uc2UuanNvbigpKQogICAgICAgICAgICAudGhlbihkYXRhID0+IHsKICAgICAgICAgICAgICAgIGlmIChkYXRhLnN1Y2Nlc3MpIHsKICAgICAgICAgICAgICAgICAgICBzaG93VG9hc3QoJ1BhY2thZ2UgaW5zdGFsbGVkIHN1Y2Nlc3NmdWxseS4nKTsKICAgICAgICAgICAgICAgICAgICBmZXRjaEluc3RhbGxlZFBhY2thZ2VzKCk7CiAgICAgICAgICAgICAgICB9IGVsc2UgewogICAgICAgICAgICAgICAgICAgIHNob3dUb2FzdCgnRmFpbGVkIHRvIGluc3RhbGwgcGFja2FnZS4nKTsKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgfSkKICAgICAgICAgICAgLmNhdGNoKCgpID0+IHsKICAgICAgICAgICAgICAgIHNob3dUb2FzdCgnRmFpbGVkIHRvIGluc3RhbGwgcGFja2FnZS4nKTsKICAgICAgICAgICAgfSk7CiAgICAgICAgfQogICAgCiAgICAJZnVuY3Rpb24gc2hvd0F2YWlsYWJsZVZlcnNpb25zKHBhY2thZ2VOYW1lKSB7CiAgICAJCWZldGNoKGFwaUJhc2UsIHsKICAgIAkJCW1ldGhvZDogJ1BPU1QnLAogICAgCQkJaGVhZGVyczogewogICAgCQkJCSdDb250ZW50LVR5cGUnOiAnYXBwbGljYXRpb24veC13d3ctZm9ybS11cmxlbmNvZGVkJwogICAgCQkJfSwKICAgIAkJCWJvZHk6IGBhY3Rpb249dmVyc2lvbnMmbmFtZT0ke2VuY29kZVVSSUNvbXBvbmVudChwYWNrYWdlTmFtZSl9YAogICAgCQl9KQogICAgCQkudGhlbihyZXNwb25zZSA9PiByZXNwb25zZS5qc29uKCkpCiAgICAJCS50aGVuKGRhdGEgPT4gewogICAgCQkJaWYgKGRhdGEudmVyc2lvbnMpIHsKICAgIAkJCQljb25zdCB2ZXJzaW9uQ29udGVudCA9IGRhdGEudmVyc2lvbnMubWFwKHZlcnNpb24gPT4gYAogICAgCQkJCQk8ZGl2PgogICAgCQkJCQkJPHNwYW4+JHt2ZXJzaW9ufTwvc3Bhbj4KICAgIAkJCQkJCTxidXR0b24gb25jbGljaz0iaW5zdGFsbFBhY2thZ2UoJyR7cGFja2FnZU5hbWV9JywgJyR7dmVyc2lvbn0nLCB0cnVlKSI+SW5zdGFsbDwvYnV0dG9uPgogICAgCQkJCQk8L2Rpdj4KICAgIAkJCQlgKS5qb2luKCcnKTsKICAgIAogICAgCQkJCXNob3dNb2RhbCgndmVyc2lvbnMtbW9kYWwnLCBgCiAgICAJCQkJCTxoMj5BdmFpbGFibGUgVmVyc2lvbnMgZm9yICR7cGFja2FnZU5hbWV9PC9oMj4KICAgIAkJCQkJJHt2ZXJzaW9uQ29udGVudH0KICAgIAkJCQkJPGJ1dHRvbiBvbmNsaWNrPSJjbG9zZU1vZGFsKCd2ZXJzaW9ucy1tb2RhbCcpIj5DbG9zZTwvYnV0dG9uPgogICAgCQkJCWApOwogICAgCQkJfSBlbHNlIHsKICAgIAkJCQlzaG93VG9hc3QoJ05vIHZlcnNpb25zIGF2YWlsYWJsZSBmb3IgdGhpcyBwYWNrYWdlLicpOwogICAgCQkJfQogICAgCQl9KQogICAgCQkuY2F0Y2goKCkgPT4gewogICAgCQkJc2hvd1RvYXN0KCdGYWlsZWQgdG8gZmV0Y2ggYXZhaWxhYmxlIHZlcnNpb25zLicpOwogICAgCQl9KTsKICAgIAl9CiAgICAKICAgICAgICBmdW5jdGlvbiB1bmluc3RhbGxQYWNrYWdlKG5hbWUpIHsKICAgICAgICAgICAgZmV0Y2goYXBpQmFzZSwgewogICAgICAgICAgICAgICAgbWV0aG9kOiAnUE9TVCcsCiAgICAgICAgICAgICAgICBoZWFkZXJzOiB7CiAgICAgICAgICAgICAgICAgICAgJ0NvbnRlbnQtVHlwZSc6ICdhcHBsaWNhdGlvbi94LXd3dy1mb3JtLXVybGVuY29kZWQnCiAgICAgICAgICAgICAgICB9LAogICAgICAgICAgICAgICAgYm9keTogYGFjdGlvbj11bmluc3RhbGwmbmFtZT0ke2VuY29kZVVSSUNvbXBvbmVudChuYW1lKX1gCiAgICAgICAgICAgIH0pCiAgICAgICAgICAgIC50aGVuKHJlc3BvbnNlID0+IHJlc3BvbnNlLmpzb24oKSkKICAgICAgICAgICAgLnRoZW4oZGF0YSA9PiB7CiAgICAgICAgICAgICAgICBpZiAoZGF0YSkgewogICAgICAgICAgICAgICAgICAgIHNob3dUb2FzdCgnUGFja2FnZSB1bmluc3RhbGxlZCBzdWNjZXNzZnVsbHkuJyk7CiAgICAgICAgICAgICAgICAgICAgZmV0Y2hJbnN0YWxsZWRQYWNrYWdlcygpOwogICAgICAgICAgICAgICAgfSBlbHNlIHsKICAgICAgICAgICAgICAgICAgICBzaG93VG9hc3QoJ0ZhaWxlZCB0byB1bmluc3RhbGwgcGFja2FnZS4nKTsKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgfSkKICAgICAgICAgICAgLmNhdGNoKCgpID0+IHsKICAgICAgICAgICAgICAgIHNob3dUb2FzdCgnRmFpbGVkIHRvIHVuaW5zdGFsbCBwYWNrYWdlLicpOwogICAgICAgICAgICB9KTsKICAgICAgICB9CiAgICAKICAgICAgICBmdW5jdGlvbiBpbml0aWFsaXplKCkgewogICAgICAgICAgICB0YWJzLmZvckVhY2godGFiID0+IHsKICAgICAgICAgICAgICAgIHRhYi5hZGRFdmVudExpc3RlbmVyKCdjbGljaycsICgpID0+IHsKICAgICAgICAgICAgICAgICAgICBzaG93VGFiKHRhYi5nZXRBdHRyaWJ1dGUoJ2RhdGEtdGFiJykpOwogICAgICAgICAgICAgICAgfSk7CiAgICAgICAgICAgIH0pOwogICAgCiAgICAgICAgICAgIGRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdzZWFyY2gtaW5wdXQnKS5hZGRFdmVudExpc3RlbmVyKCdpbnB1dCcsIChlKSA9PiB7CiAgICAgICAgICAgICAgICBmZXRjaFJlc3VsdHMoZS50YXJnZXQudmFsdWUpOwogICAgICAgICAgICB9KTsKICAgIAogICAgCQlmZXRjaERlZnVsdCgpOwogICAgICAgICAgICBmZXRjaEluc3RhbGxlZFBhY2thZ2VzKCk7CiAgICAgICAgICAgIGZldGNoVXBkYXRlUGFja2FnZXMoKTsKICAgICAgICB9CiAgICAKICAgICAgICBpbml0aWFsaXplKCk7CiAgICA8L3NjcmlwdD4KPC9ib2R5PgoKPC9odG1sPg==";
-        $decodedText2 = base64_decode($encodedText2);
+    public static function renderWebUI(string $apiBase = ''): string {
+        ob_start();
+        self::webUI($apiBase);
+        return (string) ob_get_clean();
+    }
+
+    public static function webUI(string $apiBase = '') {
+        if (!self::requireAccess(false)) return;
+        $decodedText1 = <<<'HTML'
+    <style>
+        h1 {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #ffffff;
+        }
+
+        .tabs {
+            display: flex;
+            justify-content: space-around;
+            background-color: rgba(41, 43, 61, 0.8);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .tab {
+            flex: 1;
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            background-color: rgba(41, 43, 61, 0.8);
+            transition: background-color 0.3s ease;
+            border-bottom: 3px solid transparent;
+            backdrop-filter: blur(10px);
+        }
+
+        .tab.active {
+            background-color: rgba(57, 65, 79, 0.8);
+            border-bottom: 3px solid #4a8cfd;
+        }
+
+        .tab:hover {
+            background-color: rgba(57, 65, 79, 0.8);
+        }
+
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.5s;
+            backdrop-filter: blur(10px);
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+            to {
+                opacity: 1;
+            }
+        }
+
+        .search-box {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .search-box input {
+            width: 100%;
+            max-width: 600px;
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            background-color: rgba(41, 43, 61, 0.8);
+            color: #ffffff;
+            font-size: 16px;
+            outline: none;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+
+        .search-box input:focus {
+            border: 2px solid #4a8cfd;
+        }
+
+        .results,
+        .installed-packages,
+        .update-packages {
+            margin-top: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .result-item,
+        .installed-item,
+        .update-item {
+            background-color: rgba(41, 43, 61, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: transform 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+
+        .result-item:hover,
+        .installed-item:hover,
+        .update-item:hover {
+            transform: translateY(-5px);
+        }
+
+        .result-item strong,
+        .installed-item strong,
+        .update-item strong {
+            color: #4a8cfd;
+        }
+
+        .result-item button,
+        .installed-item button,
+        .update-item button {
+            padding: 8px 15px;
+            border: none;
+            border-radius: 5px;
+            background-color: #4a8cfd;
+            color: #ffffff;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+            margin-left: 10px;
+            backdrop-filter: blur(10px);
+        }
+
+        .result-item button:hover,
+        .installed-item button:hover,
+        .update-item button:hover {
+            background-color: #376fd6;
+        }
+
+        .result-item-buttons,
+        .installed-item-buttons,
+        .update-item-buttons {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        /* Responsive design */
+        @media (max-width: 768px) {
+            .search-box input {
+                width: 100%;
+            }
+
+            .tabs {
+                flex-direction: column;
+            }
+
+            .result-item,
+            .installed-item,
+            .update-item {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .result-item button,
+            .installed-item button,
+            .update-item button {
+                margin-top: 10px;
+                width: 100%;
+                text-align: center;
+            }
+        }
+
+        /* Footer */
+        .footer {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background-color: rgba(41, 43, 61, 0.8);
+            color: #c9d1d9;
+            text-align: center;
+            padding: 10px;
+            backdrop-filter: blur(10px);
+        }
+
+        /* Modals */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(10px);
+            overflow-y: auto;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: rgba(41, 43, 61, 0.9);
+            border-radius: 10px;
+            padding: 20px;
+            max-width: 500px;
+            width: 100%;
+            text-align: center;
+            max-height: 80vh; /* Restrict modal height */
+            overflow-y: auto; /* Enable scrolling if content is too long */
+        }
+
+        .modal-footer {
+            padding: 2px;
+            background-color: rgba(41, 43, 61, 0.8);
+            border-top: 1px solid #4a8cfd;
+        }
+
+        .modal-header {
+            padding: 2px;
+            background-color: rgba(41, 43, 61, 0.8);
+            border-bottom: 1px solid #4a8cfd;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+
+        .modal-content h2 {
+            margin-bottom: 10px;
+            color: #ffffff;
+        }
+        #modal-details-modal-content {
+            margin-top: 10px;
+            margin-bottom: 10px;
+        }
+
+        .modal-content button {
+            background-color: #4a8cfd;
+            color: #ffffff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        .modal-content button:hover {
+            background-color: #376fd6;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(41, 43, 61, 0.9);
+            color: #ffffff;
+            padding: 10px 20px;
+            border-radius: 5px;
+            display: none;
+        }
+    </style>
+    <h1>CDN Package Manager</h1>
+    <!-- Tab navigation -->
+    <div class="tabs">
+        <div class="tab active" data-tab="search-tab">Search</div>
+        <div class="tab" data-tab="installed-tab">Installed</div>
+        <div class="tab" data-tab="update-tab">Update</div>
+    </div>
+    <!-- Tab contents -->
+    <div id="search-tab" class="tab-content active">
+        <div class="search-box">
+            <input type="text" id="search-input" placeholder="Search for a package...">
+        </div>
+        <div class="results" id="results"></div>
+    </div>
+    <div id="installed-tab" class="tab-content">
+        <div class="installed-packages" id="installed-packages">
+            <!-- Installed packages will be listed here -->
+        </div>
+    </div>
+    <div id="update-tab" class="tab-content">
+        <div class="update-packages" id="update-packages">
+            <!-- Packages needing updates will be listed here -->
+        </div>
+    </div>
+    <!-- Footer -->
+    <div class="footer">
+        &copy; <span id="phcd-year">2026</span> CDN Package Manager
+    </div>
+    <!-- Modals -->
+    <div id="details-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Package Details</h2>
+            </div>
+            <div id="modal-details-modal-content">
+                <!-- Content will be dynamically inserted here -->
+            </div>
+            <div class="modal-footer">
+                <button onclick="closeModal('details-modal')">Close</button>
+            </div>
+        </div>
+    </div>
+    <div id="versions-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Available Versions</h2>
+            </div>
+            <div id="modal-versions-modal-content">
+                <!-- Content will be dynamically inserted here -->
+            </div>
+            <div class="modal-footer">
+                <button onclick="closeModal('versions-modal')">Close</button>
+            </div>
+        </div>
+    </div>
+    <div id="toast" class="toast"></div>
+    <script>
+        function phcdEscHtml(v) {
+            return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        const apiBase = __PHCD_API_BASE__;
+        __PHCD_CSRF_SETUP__
+        const tabs = document.querySelectorAll('.tab[data-tab]');
+        const tabContents = document.querySelectorAll('.tab-content');
+    
+        function showTab(tabId) {
+            if (!tabId) return;
+            tabs.forEach(tab => tab.classList.remove('active'));
+            tabContents.forEach(content => content.classList.remove('active'));
+            const activeTab = document.querySelector(`.tab[data-tab="${tabId}"]`);
+            const activePane = document.getElementById(tabId);
+            if (activeTab) activeTab.classList.add('active');
+            if (activePane) activePane.classList.add('active');
+            if (tabId === 'search-tab') {
+                const q = (document.getElementById('search-input')?.value || '').trim();
+                if (q.length > 2) fetchResults(q);
+                else fetchDefult();
+            } else if (tabId === 'installed-tab') {
+                fetchInstalledPackages();
+            } else if (tabId === 'update-tab') {
+                fetchUpdatePackages();
+            }
+        }
+    
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.style.display = 'block';
+            setTimeout(() => {
+                toast.style.display = 'none';
+            }, 3000);
+        }
+    
+    	function showModal(modalId, content) {
+    		const modal = document.getElementById(modalId);
+    		const modalContent = document.getElementById(`modal-${modalId}-content`);
+
+    		if (modal && modalContent) {
+    			modalContent.innerHTML = content;
+    			modal.style.display = 'flex';
+                document.body.style.overflow = 'hidden';
+    		} else {
+    			console.error(`Modal or modal content not found for ID: ${modalId}`);
+    		}
+    	}
+    
+    	function closeModal(modalId) {
+    		const modal = document.getElementById(modalId);
+    		if (modal) {
+                document.body.style.overflow = 'auto';
+    			modal.style.display = 'none';
+    		}
+    	}
+    
+        function escapeHtmlText(str) {
+            return String(str ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        }
+
+        function renderSearchItems(items, emptyMessage) {
+            const resultsContainer = document.getElementById('results');
+            if (!resultsContainer) return;
+            resultsContainer.innerHTML = '';
+            if (!Array.isArray(items) || items.length === 0) {
+                const emptyEl = document.createElement('div');
+                emptyEl.className = 'result-item phcd-empty';
+                emptyEl.textContent = emptyMessage || 'No packages found.';
+                resultsContainer.appendChild(emptyEl);
+                return;
+            }
+            items.forEach(item => {
+                const itemElement = document.createElement('div');
+                itemElement.classList.add('result-item');
+                const titleEl = document.createElement('strong');
+                titleEl.textContent = `${item.name}@${item.latest_version}`;
+                const btns = document.createElement('div');
+                btns.className = 'result-item-buttons';
+
+                const detailsBtn = document.createElement('button');
+                detailsBtn.type = 'button';
+                detailsBtn.textContent = 'Details';
+                detailsBtn.addEventListener('click', () => showDetails(item.name, item.latest_version, item.description || 'No description available.'));
+
+                const installBtn = document.createElement('button');
+                installBtn.type = 'button';
+                const isReinstall = Boolean(item.is_installed);
+                installBtn.textContent = isReinstall ? 'Reinstall' : 'Install';
+                installBtn.addEventListener('click', () => installPackage(item.name, item.latest_version, isReinstall, installBtn));
+
+                btns.appendChild(detailsBtn);
+                btns.appendChild(installBtn);
+                itemElement.appendChild(titleEl);
+                itemElement.appendChild(btns);
+                resultsContainer.appendChild(itemElement);
+            });
+        }
+
+        function fetchResults(query) {
+            const trimmed = String(query || '').trim();
+            if (trimmed.length === 0) {
+                fetchDefult();
+                return;
+            }
+            if (trimmed.length > 2) {
+                const resultsContainer = document.getElementById('results');
+                if (resultsContainer) {
+                    resultsContainer.innerHTML = '<div class="result-item phcd-empty">Searching packages...</div>';
+                }
+                fetch(apiBase, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: `action=search&query=${encodeURIComponent(trimmed)}`
+                })
+                .then(response => response.json())
+                .then(data => {
+                    renderSearchItems(data.results || [], 'No matching packages found.');
+                })
+                .catch(() => {
+                    showToast('Failed to fetch results.');
+                });
+            }
+        }
+    
+        function fetchDefult() {
+            const resultsContainer = document.getElementById('results');
+            if (resultsContainer && !resultsContainer.children.length) {
+                resultsContainer.innerHTML = '<div class="result-item phcd-empty">Loading popular packages...</div>';
+            }
+            fetch(apiBase, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: `action=search&query=0`
+            })
+            .then(response => response.json())
+            .then(data => {
+                renderSearchItems(data.results || [], 'No packages available.');
+            })
+            .catch(() => {
+                showToast('Failed to fetch results.');
+            });
+        }
+    
+        function fetchInstalledPackages() {
+            const installedContainer = document.getElementById('installed-packages');
+            if (installedContainer) {
+                installedContainer.innerHTML = '<div class="installed-item phcd-empty">Loading installed packages...</div>';
+            }
+            fetch(apiBase, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: 'action=installed'
+            })
+            .then(response => response.json())
+            .then(data => {
+                installedContainer.innerHTML = '';
+                const list = Array.isArray(data.installed) ? data.installed : [];
+                if (list.length === 0) {
+                    const emptyEl = document.createElement('div');
+                    emptyEl.className = 'installed-item phcd-empty';
+                    emptyEl.textContent = 'No packages installed yet.';
+                    installedContainer.appendChild(emptyEl);
+                    return;
+                }
+                list.forEach(item => {
+                    const itemElement = document.createElement('div');
+                    itemElement.classList.add('installed-item');
+                    const titleEl = document.createElement('strong');
+                    titleEl.textContent = `${item.name}@${item.version}`;
+                    const btns = document.createElement('div');
+                    btns.className = 'installed-item-buttons';
+
+                    const reinstallBtn = document.createElement('button');
+                    reinstallBtn.type = 'button';
+                    reinstallBtn.textContent = 'Reinstall';
+                    reinstallBtn.addEventListener('click', () => installPackage(item.name, item.version, true, reinstallBtn));
+
+                    const uninstallBtn = document.createElement('button');
+                    uninstallBtn.type = 'button';
+                    uninstallBtn.textContent = 'Uninstall';
+                    uninstallBtn.addEventListener('click', () => uninstallPackage(item.name, uninstallBtn));
+
+                    btns.appendChild(reinstallBtn);
+                    btns.appendChild(uninstallBtn);
+                    itemElement.appendChild(titleEl);
+                    itemElement.appendChild(btns);
+                    installedContainer.appendChild(itemElement);
+                });
+            })
+            .catch(() => {
+                if (installedContainer) {
+                    installedContainer.innerHTML = '<div class="installed-item phcd-empty">Failed to fetch installed packages.</div>';
+                }
+                showToast('Failed to fetch installed packages.');
+            });
+        }
+    
+        function fetchUpdatePackages() {
+            const updateContainer = document.getElementById('update-packages');
+            if (updateContainer) {
+                updateContainer.innerHTML = '<div class="update-item phcd-empty">Checking for updates...</div>';
+            }
+            fetch(apiBase, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: 'action=update'
+            })
+            .then(response => response.json())
+            .then(data => {
+                updateContainer.innerHTML = '';
+                const list = Array.isArray(data.updates) ? data.updates : [];
+                if (list.length === 0) {
+                    const emptyEl = document.createElement('div');
+                    emptyEl.className = 'update-item phcd-empty';
+                    emptyEl.textContent = 'All installed packages are up to date.';
+                    updateContainer.appendChild(emptyEl);
+                    return;
+                }
+                list.forEach(item => {
+                    const itemElement = document.createElement('div');
+                    itemElement.classList.add('update-item');
+                    const titleEl = document.createElement('strong');
+                    titleEl.textContent = `${item.name}@${item.current_version} → ${item.latest_version}`;
+                    const btns = document.createElement('div');
+                    btns.className = 'update-item-buttons';
+
+                    const updateBtn = document.createElement('button');
+                    updateBtn.type = 'button';
+                    updateBtn.textContent = 'Update';
+                    updateBtn.addEventListener('click', () => installPackage(item.name, item.latest_version, true, updateBtn));
+
+                    const reinstallBtn = document.createElement('button');
+                    reinstallBtn.type = 'button';
+                    reinstallBtn.textContent = 'Reinstall';
+                    reinstallBtn.addEventListener('click', () => installPackage(item.name, item.latest_version, true, reinstallBtn));
+
+                    const uninstallBtn = document.createElement('button');
+                    uninstallBtn.type = 'button';
+                    uninstallBtn.textContent = 'Uninstall';
+                    uninstallBtn.addEventListener('click', () => uninstallPackage(item.name, uninstallBtn));
+
+                    btns.appendChild(updateBtn);
+                    btns.appendChild(reinstallBtn);
+                    btns.appendChild(uninstallBtn);
+                    itemElement.appendChild(titleEl);
+                    itemElement.appendChild(btns);
+                    updateContainer.appendChild(itemElement);
+                });
+            })
+            .catch(() => {
+                if (updateContainer) {
+                    updateContainer.innerHTML = '<div class="update-item phcd-empty">Failed to fetch update packages.</div>';
+                }
+                showToast('Failed to fetch update packages.');
+            });
+        }
+    
+        function showDetails(name, version, description) {
+            showModal('details-modal', `
+                <p><strong>Name:</strong> ${escapeHtmlText(name)}</p>
+                <p><strong>Description:</strong> ${escapeHtmlText(description || 'No description available.')}</p>
+                <p><strong>Version:</strong> ${escapeHtmlText(version)}</p>
+            `);
+        }
+    
+        function installPackage(name, version, reinstall = false, triggerBtn = null) {
+            const action = reinstall ? 'reinstall' : 'install';
+            const prevText = triggerBtn ? triggerBtn.textContent : '';
+            if (triggerBtn) {
+                triggerBtn.disabled = true;
+                triggerBtn.textContent = reinstall ? 'Updating...' : 'Installing...';
+            }
+            fetch(apiBase, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: `action=${action}&name=${encodeURIComponent(name)}&version=${encodeURIComponent(version)}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                const ok = Boolean(data && !data.error && (data.success || data.message));
+                if (ok) {
+                    showToast(data.message || 'Package installed successfully.');
+                    fetchInstalledPackages();
+                    fetchUpdatePackages();
+                    const q = (document.getElementById('search-input')?.value || '').trim();
+                    if (q.length > 2) fetchResults(q);
+                    else fetchDefult();
+                } else {
+                    showToast((data && data.error) ? data.error : 'Failed to install package.');
+                }
+            })
+            .catch(() => {
+                showToast('Failed to install package.');
+            })
+            .finally(() => {
+                if (triggerBtn) {
+                    triggerBtn.disabled = false;
+                    triggerBtn.textContent = prevText;
+                }
+            });
+        }
+    
+    	function showAvailableVersions(packageName) {
+    		fetch(apiBase, {
+    			method: 'POST',
+    			headers: {
+    				'Content-Type': 'application/x-www-form-urlencoded'
+    			},
+    			body: `action=versions&name=${encodeURIComponent(packageName)}`
+    		})
+    		.then(response => response.json())
+    		.then(data => {
+    			if (Array.isArray(data.versions)) {
+    				const versionContent = data.versions.map(version => `
+    					<div>
+    						<span>${phcdEscHtml(version)}</span>
+    						<button type="button" class="phcd-ver-btn" data-pkg="${phcdEscHtml(packageName)}" data-ver="${phcdEscHtml(version)}">Install</button>
+    					</div>
+    				`).join('');
+    
+    				showModal('versions-modal', `
+    					<h2>Available Versions for ${phcdEscHtml(packageName)}</h2>
+    					${versionContent}
+    					<button type="button" onclick="closeModal('versions-modal')">Close</button>
+    				`);
+    				const modalContent = document.getElementById('modal-versions-modal-content');
+    				if (modalContent) {
+    					modalContent.querySelectorAll('.phcd-ver-btn').forEach(btn => {
+    						btn.addEventListener('click', () => installPackage(btn.dataset.pkg || '', btn.dataset.ver || '', true, btn));
+    					});
+    				}
+    			} else {
+    				showToast('No versions available for this package.');
+    			}
+    		})
+    		.catch(() => {
+    			showToast('Failed to fetch available versions.');
+    		});
+    	}
+    
+        function uninstallPackage(name, triggerBtn = null) {
+            const prevText = triggerBtn ? triggerBtn.textContent : '';
+            if (triggerBtn) {
+                triggerBtn.disabled = true;
+                triggerBtn.textContent = 'Removing...';
+            }
+            fetch(apiBase, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: `action=uninstall&name=${encodeURIComponent(name)}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                const ok = Boolean(data && !data.error && (data.success || data.message));
+                if (ok) {
+                    showToast(data.message || 'Package uninstalled successfully.');
+                    fetchInstalledPackages();
+                    fetchUpdatePackages();
+                    const q = (document.getElementById('search-input')?.value || '').trim();
+                    if (q.length > 2) fetchResults(q);
+                    else fetchDefult();
+                } else {
+                    showToast((data && data.error) ? data.error : 'Failed to uninstall package.');
+                }
+            })
+            .catch(() => {
+                showToast('Failed to uninstall package.');
+            })
+            .finally(() => {
+                if (triggerBtn) {
+                    triggerBtn.disabled = false;
+                    triggerBtn.textContent = prevText;
+                }
+            });
+        }
+    
+        function initialize() {
+            const yrEl = document.getElementById('phcd-year');
+            if (yrEl) yrEl.textContent = String(new Date().getFullYear());
+
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    showTab(tab.getAttribute('data-tab'));
+                });
+            });
+    
+            document.getElementById('search-input').addEventListener('input', (e) => {
+                fetchResults(e.target.value);
+            });
+
+            window.addEventListener('phcd:refresh', () => {
+                const activeTab = document.querySelector('.tab.active[data-tab]');
+                if (activeTab) showTab(activeTab.getAttribute('data-tab'));
+            });
+    
+            fetchDefult();
+            fetchInstalledPackages();
+            fetchUpdatePackages();
+        }
+    
+        initialize();
+    </script>
+HTML;
+
+        
+        $csrfBootstrap = '';
         if (class_exists('PHRO') && is_callable(['PHRO', 'getToken'])) {
             $csrfToken = json_encode(
                 PHRO::getToken(),
                 JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
             );
-            $csrfBootstrap = "';\n"
-                . "        const phcdNativeFetch = window.fetch.bind(window);\n"
+            $csrfBootstrap = "const phcdNativeFetch = window.fetch.bind(window);\n"
                 . "        window.fetch = (input, init = {}) => {\n"
+                . "            const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');\n"
+                . "            if (/^https?:\\/\\//i.test(url) && !url.startsWith(window.location.origin)) {\n"
+                . "                return phcdNativeFetch(input, init);\n"
+                . "            }\n"
                 . "            const headers = new Headers(init.headers || {});\n"
                 . "            headers.set('X-CSRF-Token', {$csrfToken});\n"
                 . "            return phcdNativeFetch(input, { ...init, headers });\n"
-                . "        };\n";
-            $decodedText2 = $csrfBootstrap . substr($decodedText2, 2);
+                . "        };";
         }
         $uiEnhancement = <<<'HTML'
 <style id="phcd-enhancements">
@@ -105,7 +819,7 @@ class PHCD {
 </style>
 <script>
 (() => {
-    const heading = document.querySelector('body > h1');
+    const heading = document.querySelector('#pane-cdn > h1, body > h1');
     if (!heading || document.querySelector('.phcd-toolbar')) return;
     const toolbar = document.createElement('div');
     toolbar.className = 'phcd-toolbar';
@@ -128,18 +842,34 @@ class PHCD {
         window.setTimeout(() => { button.disabled = false; if (status.dataset.state !== 'error') setStatus('Ready'); }, 900);
     });
     const search = document.getElementById('search-input');
-    if (search) search.addEventListener('keydown', event => {
-        if (event.key === 'Enter' && typeof fetchResults === 'function') fetchResults(search.value.trim());
-    });
+    if (search) {
+        let searchTimer = null;
+        search.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && typeof fetchResults === 'function') fetchResults(search.value.trim());
+        });
+        search.addEventListener('input', () => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                if (typeof fetchResults === 'function' && search.value.trim().length >= 2) {
+                    fetchResults(search.value.trim());
+                }
+            }, 300);
+        });
+    }
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape') document.querySelectorAll('.modal').forEach(modal => { modal.style.display = 'none'; });
+        if (event.key === 'Escape') document.querySelectorAll('.modal').forEach(modal => { modal.style.display = 'none'; document.body.style.overflow = ''; });
     });
     window.addEventListener('unhandledrejection', () => setStatus('A background request failed.', 'error'));
 })();
 </script>
 HTML;
-        $decodedText2 = str_replace('</body>', $uiEnhancement . '</body>', $decodedText2);
-        print $decodedText1.PHRO::root().self::$state.$decodedText2;
+        $decodedText1 = str_contains($decodedText1, '</body>')
+            ? str_replace('</body>', $uiEnhancement . '</body>', $decodedText1)
+            : ($decodedText1 . "\n" . $uiEnhancement);
+        $targetApi = $apiBase !== '' ? $apiBase : self::$state;
+        $apiBaseUrl = (class_exists('PHRO', false) && method_exists('PHRO', 'root') ? PHRO::root() : '') . $targetApi;
+        $apiBaseJson = json_encode($apiBaseUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) ?: '""';
+        print str_replace(['__PHCD_API_BASE__', '__PHCD_CSRF_SETUP__'], [$apiBaseJson, $csrfBootstrap], $decodedText1);
     }
 
     /**
@@ -147,6 +877,7 @@ HTML;
      * It processes actions such as searching, installing, uninstalling, and listing packages.
      */
     public static function handleRequest() {
+        if (!self::requireAccess(true)) return;
         if (!headers_sent()) {
             header('Content-Type: application/json; charset=utf-8');
             header('Cache-Control: no-store, max-age=0');
@@ -346,8 +1077,8 @@ HTML;
                     if (is_dir($backups[$type])) self::deleteDir($backups[$type], $roots[$type]);
                 }
                 return $reinstall
-                    ? ["message" => "Reinstalled package: $name@$version"]
-                    : ["message" => "Installed package: $name@$version"];
+                    ? ["success" => true, "message" => "Reinstalled package: $name@$version"]
+                    : ["success" => true, "message" => "Installed package: $name@$version"];
             } catch (\Throwable $error) {
                 foreach (array_keys($roots) as $type) {
                     if (isset($stages[$type]) && is_dir($stages[$type])) self::deleteDir($stages[$type], $roots[$type]);
@@ -465,7 +1196,7 @@ HTML;
             $ch = curl_init($url);
             if ($ch === false) return false;
             $body = '';
-            curl_setopt_array($ch, [
+            $curlOpts = [
                 CURLOPT_RETURNTRANSFER => false,
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_MAXREDIRS => 3,
@@ -479,7 +1210,12 @@ HTML;
                     $body .= $chunk;
                     return strlen($chunk);
                 },
-            ]);
+            ];
+            if (defined('CURLPROTO_HTTPS')) {
+                $curlOpts[CURLOPT_PROTOCOLS] = CURLPROTO_HTTPS;
+                $curlOpts[CURLOPT_REDIR_PROTOCOLS] = CURLPROTO_HTTPS;
+            }
+            curl_setopt_array($ch, $curlOpts);
             $ok = curl_exec($ch);
             $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $error = curl_error($ch);
@@ -509,18 +1245,18 @@ HTML;
         }
 
         $targetDirJs = rtrim(self::$jsPath, '/\\') . DIRECTORY_SEPARATOR . strtolower($name) . '@*';
-        $jsDirs = glob($targetDirJs, GLOB_ONLYDIR);
+        $jsDirs = glob($targetDirJs, GLOB_ONLYDIR) ?: [];
         foreach ($jsDirs as $dir) {
             self::deleteDir($dir, self::$jsPath);
         }
 
         $targetDirCss = rtrim(self::$cssPath, '/\\') . DIRECTORY_SEPARATOR . strtolower($name) . '@*';
-        $cssDirs = glob($targetDirCss, GLOB_ONLYDIR);
+        $cssDirs = glob($targetDirCss, GLOB_ONLYDIR) ?: [];
         foreach ($cssDirs as $dir) {
             self::deleteDir($dir, self::$cssPath);
         }
 
-        return ['message' => "Uninstalled package: $name"];
+        return ['success' => true, 'message' => "Uninstalled package: $name"];
     }
 
     /**
@@ -568,15 +1304,33 @@ HTML;
 
     private static function requireAccess(bool $json): bool {
         $allowed = false;
-        if (is_callable(self::$authorize)) {
+        if (PHP_SAPI === 'cli') {
+            $allowed = true;
+        } elseif (is_callable(self::$authorize)) {
             try {
                 $allowed = (bool) call_user_func(self::$authorize);
             } catch (\Throwable $error) {
                 $allowed = false;
             }
+        } elseif (class_exists('PHDE', false) && PHDE::isDebug()) {
+            $allowed = true;
         } else {
-            $remoteAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
-            $allowed = in_array($remoteAddress, ['127.0.0.1', '::1'], true);
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                if (!empty($_SESSION['phmo_devtools_unlocked'])) {
+                    $allowed = true;
+                } else {
+                    foreach ($_SESSION as $k => $v) {
+                        if (is_string($k) && str_starts_with($k, 'phmo_devtools_auth_') && !empty($v)) {
+                            $allowed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!$allowed && class_exists('PHDE', false) && PHDE::isDebug()) {
+                $remoteAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+                $allowed = in_array($remoteAddress, ['127.0.0.1', '::1'], true);
+            }
         }
 
         if ($allowed) {
@@ -648,7 +1402,7 @@ HTML;
         $skipFILES = $normalize($skipFILE);
 
         if ($packages === null || $types === null || $skipPKGs === null || $skipFILES === null) {
-            return json_encode(['files' => $results]);
+            return [];
         }
 
         $installedPackages = self::listInstalledPackages()['installed'];
@@ -681,7 +1435,7 @@ HTML;
                     $dirPath = ($ext === 'css') ? self::$cssPath . $folderName : self::$jsPath . $folderName;
 
                     if (is_dir($dirPath)) {
-                        $files = glob($dirPath . '/*.' . $ext);
+                        $files = glob($dirPath . '/*.' . $ext) ?: [];
                         foreach ($files as $file) {
                             $fileName = basename($file);
                             if (!in_array($fileName, $skipFILES)) {
@@ -739,9 +1493,12 @@ HTML;
             $files = is_array($decoded['files'] ?? null) ? $decoded['files'] : [];
         }
         $html = '';
+        $docRoot = rtrim(str_replace('\\', '/', (string) ($_SERVER['DOCUMENT_ROOT'] ?? '')), '/');
         foreach ($files as $filePath) {
             $ext = pathinfo($filePath, PATHINFO_EXTENSION);
-            $filePath = str_replace($_SERVER['DOCUMENT_ROOT'], '', $filePath);
+            if ($docRoot !== '') {
+                $filePath = str_replace($docRoot, '', str_replace('\\', '/', $filePath));
+            }
             if ($ext === 'css') {
                 $html .= '<link rel="stylesheet" href="' . htmlspecialchars($filePath) . '">' . PHP_EOL;
             } elseif ($ext === 'js') {

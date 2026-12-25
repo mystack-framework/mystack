@@ -1,11 +1,27 @@
 # PHLS API
 
 Source: `library/PHLS.php`  
-SHA-256: `6c8d9901522182951be23b0476957f29fd7a3050f8d76e18481306ebb7b85926`
+SHA-256: `c8f765c397cb050023e52184bcd64ac8e687a85b3e3c8403a837dbdfad3a74f7`
 
-Classes: `PHLS`
+Classes: `PHLS`, `PHLS_DatabaseBackend`, `PHLS_RedisBackend`
 
 ## Public methods
+
+### `static useSqlite(): void`
+
+Switch PHLS back to default single-host SQLite storage.
+
+### `static useDatabase(string $table = '_phls_store', string $tagTable = '_phls_tags'): void`
+
+Use a shared SQL database via PHDB for multi-server cluster state, locks & rate limits.
+
+### `static useRedis(string $host = '127.0.0.1', int $port = 6379, string $password = '', string $prefix = 'mystack:phls:', int $db = 0, float $timeout = 1.5): void`
+
+Use Redis (zero-extension RESP2 TCP client) for multi-server shared cluster state.
+
+### `static clusterDriver(): string`
+
+Return active storage driver ('sqlite' | 'database' | 'redis').
 
 ### `static disconnect()`
 
@@ -30,6 +46,10 @@ Stores a value only when the key does not already exist.
 ### `static update(string $key, $value, ?int $expiration = null, array $tags = []): bool`
 
 Alias for add(). Included for API completeness.
+
+### `static set(string $key, $value, ?int $expiration = null, array $tags = []): bool`
+
+Alias for add(). Stores or updates a key-value pair with optional TTL (minutes) and tags.
 
 ### `static remove(string $key)`
 
@@ -83,9 +103,133 @@ Atomically decrements a numeric value.
 
 Flushes (removes) all cache entries associated with a given tag.
 
+### `static flushTag(string $tag)`
+
+Alias for flushByTag(). Removes all cache entries associated with a given tag.
+
 ### `static removeAll(bool $shrink = true)`
 
 Removes all entries from the database. Use with caution!
+
+### `__construct(string $table = '_phls_store', string $tagTable = '_phls_tags')`
+
+See executable source and call sites for the behavioral contract.
+
+### `checker(bool $writeTest = false): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `add(string $key, mixed $value, ?int $expiration = null, array $tags = []): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `addIfAbsent(string $key, mixed $value, ?int $expiration = null, array $tags = []): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `get(string $key): mixed`
+
+See executable source and call sites for the behavioral contract.
+
+### `remove(string $key): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `increment(string $key, int $amount = 1, ?int $expiration = null): int`
+
+See executable source and call sites for the behavioral contract.
+
+### `limitizer(string $key, mixed $value, int $limit = 20, ?int $expiration = null): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `isExpired(string $key): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `cleanup(): void`
+
+See executable source and call sites for the behavioral contract.
+
+### `getExpiredDetails(): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `getActiveDetails(): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `getAll(): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `flushByTag(string $tag): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `removeAll(): void`
+
+See executable source and call sites for the behavioral contract.
+
+### `__construct(string $host, int $port, string $password, string $prefix, int $db, float $timeout)`
+
+See executable source and call sites for the behavioral contract.
+
+### `checker(bool $writeTest = false): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `add(string $key, mixed $value, ?int $expiration = null, array $tags = []): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `addIfAbsent(string $key, mixed $value, ?int $expiration = null, array $tags = []): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `get(string $key): mixed`
+
+See executable source and call sites for the behavioral contract.
+
+### `remove(string $key): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `increment(string $key, int $amount = 1, ?int $expiration = null): int`
+
+See executable source and call sites for the behavioral contract.
+
+### `limitizer(string $key, mixed $value, int $limit = 20, ?int $expiration = null): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `isExpired(string $key): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `cleanup(): void`
+
+See executable source and call sites for the behavioral contract.
+
+### `getExpiredDetails(): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `getActiveDetails(): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `getAll(): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `flushByTag(string $tag): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `removeAll(): void`
+
+See executable source and call sites for the behavioral contract.
 
 
 Generated by `mystack docs:build`; do not hand-edit.

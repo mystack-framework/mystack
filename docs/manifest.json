@@ -7,10 +7,10 @@
     "source_branch": "main",
     "generator": "mystack docs:build",
     "deterministic": true,
-    "libraries": 31,
-    "classes": 103,
-    "public_methods": 918,
+    "libraries": 33,
+    "classes": 126,
+    "public_methods": 1464,
     "public_functions": 6,
-    "source_sha256": "5cc81185863ef980bdbf71fcb4b0de95f75c04986dcb8fb367484074b41e37da",
-    "knowledge_sha256": "4438e4842dc5f20fcdeb816f6a11fc83be2fe17fdd5627a55349e15224ce2425"
+    "source_sha256": "6757fd21f6099032280d903d7ba316d4030baa44aacbac33c2fe721002e5a2d9",
+    "knowledge_sha256": "6c54b824fcf57a89ce162db642cd7eb0dc459f5520b58e1c9acd1616a50664b6"
 }

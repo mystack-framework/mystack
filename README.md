@@ -54,7 +54,7 @@ No Composer or NPM installation is required.
 ├── mystack                   CLI, diagnostics and updater
 ├── mystack.cmd               Windows CMD/PowerShell launcher; `php mystack` remains supported
 ├── mystack.sh                Linux/macOS shell launcher (works without the executable bit)
-├── library/                  30 framework libraries + loader
+├── library/                  32 framework libraries + loader
 ├── app/                      Flat backend/controller/model directory
 ├── component/                Flat view/component directory
 ├── src/
@@ -204,7 +204,7 @@ echo PHUI::element('button:primary', [
 
 Components render three equivalent ways — `PHUI::ui('ui:button-primary', ['slot' => 'Save'])`, `@component('ui:button-primary')Save@endcomponent`, or `<x-ui-button-primary>Save</x-ui-button-primary>`. Slugs follow `type:name` (`ui:`, `form:`, `data:`, `section:`, `shell:`, `auth:`, `payment:`, `courier:`) with tone variants (`ui:badge-success`, `ui:alert-danger`, …). All variants use semantic theme tokens (`bg-primary`, `bg-success`, `text-muted-foreground`, `border-border`), so they follow `data-theme="light|dark"` or a custom theme automatically. Missing values render the key name as an inline hint (`{{key|key}}`).
 
-PHCS processes utility classes without a Node build. PHJS is served by PHRO as `/app.js`; `src/js/PHJS-min.php` is its canonical PHP-aware source. PHJS provides directives, state, components, requests, SPA navigation, forms, keymaps, accessibility, storage, UI helpers, OAuth/2FA/payment bridges, devtools, prefetch, cache and Service Worker integration without requiring Alpine, HTMX, React, or Vue.
+PHCS processes utility classes without a Node build. PHJS is served by PHRO as `/app.js`; `src/js/PHJS.php` is its canonical PHP-aware source. PHJS provides directives, state, components, requests, SPA navigation, forms, keymaps, accessibility, storage, UI helpers, OAuth/2FA/payment bridges, devtools, prefetch, cache and Service Worker integration without requiring Alpine, HTMX, React, or Vue.
 
 For full PHJS/PHUI usage patterns and examples, see the *PHJS usage guide* and *PHUI usage guide* in `MANUAL_BN.md`.
 

@@ -1,7 +1,7 @@
 # PHTP API
 
 Source: `library/PHTP.php`  
-SHA-256: `f988c258e6905046f1fb5a22f323717576c41a1547b4a348c6a06a3bb3e6ee6c`
+SHA-256: `d8ac5c4bbe136e6d864ab2793b4dd555a5eacdcb76435654d17da1d225dd004f`
 
 Classes: `PHTP`
 

@@ -403,12 +403,12 @@ class PHJC {
                     return !isset($sections[trim($m[1])]) ? $m[2] : ($m[3] ?? '');
                 }, $layoutContent);
                 foreach ($sections as $name => $body) {
-                    $layoutContent = preg_replace('/@(yield|render|insert|show|content)\s*\(\s*[\'"]?' . preg_quote($name, '/') . '[\'"]?\s*\)/i', $body, $layoutContent);
+                    $layoutContent = preg_replace_callback('/@(yield|render|insert|show|content)\s*\(\s*[\'"]?' . preg_quote($name, '/') . '[\'"]?\s*\)/i', static fn () => $body, $layoutContent);
                 }
                 $layoutContent = preg_replace('/@(yield|render|insert|show|content)\s*\(\s*[\'"]?(.*?)[\'"]?\s*\)/i', '', $layoutContent);
                 
                 foreach ($stacks as $name => $body) {
-                    $layoutContent = preg_replace('/@(stack|pusharea)\s*\(\s*[\'"]?' . preg_quote($name, '/') . '[\'"]?\s*\)/i', $body, $layoutContent);
+                    $layoutContent = preg_replace_callback('/@(stack|pusharea)\s*\(\s*[\'"]?' . preg_quote($name, '/') . '[\'"]?\s*\)/i', static fn () => $body, $layoutContent);
                 }
                 $layoutContent = preg_replace('/@(stack|pusharea)\s*\(\s*[\'"]?(.*?)[\'"]?\s*\)/i', '', $layoutContent);
 
@@ -484,14 +484,18 @@ class PHJC {
         }
     }
 
-    private static function injectComponentsAndIncludes($content) {
+    private static function injectComponentsAndIncludes($content, int $depth = 0) {
+        if ($depth > 16) {
+            throw new \RuntimeException('PHJC include/component recursion depth limit exceeded.');
+        }
+
         // @component('name', [data]) ... @endcomponent  -> alias of <x-name>
-        $content = preg_replace_callback('/@component\s*\(\s*([\'"][^\'"]+[\'"])\s*(?:,\s*(\[.*?\]))?\s*\)(.*?)@endcomponent/s', function ($m) {
-            return self::parseComponentDirective($m[1], $m[2] ?? '', $m[3]);
+        $content = preg_replace_callback('/@component\s*\(\s*([\'"][^\'"]+[\'"])\s*(?:,\s*(\[.*?\]))?\s*\)(.*?)@endcomponent/s', function ($m) use ($depth) {
+            return self::parseComponentDirective($m[1], $m[2] ?? '', $m[3], $depth + 1);
         }, $content);
 
         // @include | @partial | @import
-        $content = preg_replace_callback('/@(include|partial|import)\s*\(\s*[\'"]?(.*?)[\'"]?\s*(?:,\s*(\[.*?\]))?\s*\)/i', function($m) {
+        $content = preg_replace_callback('/@(include|partial|import)\s*\(\s*[\'"]?(.*?)[\'"]?\s*(?:,\s*(\[.*?\]))?\s*\)/i', function($m) use ($depth) {
             $viewPath = self::resolveViewPath($m[2]);
             if (!$viewPath || !is_readable($viewPath)) {
                 throw new \InvalidArgumentException("Included view not found or unreadable: {$m[2]}");
@@ -500,24 +504,25 @@ class PHJC {
             if ($includedHtml === false) {
                 throw new \RuntimeException("Unable to read included view: {$m[2]}");
             }
+            $includedHtml = preg_replace('/\{\{--.*?--\}\}/s', '', $includedHtml);
             $dataCode = !empty($m[3]) ? "<?php extract({$m[3]}); ?>" : "";
-            return $dataCode . self::injectComponentsAndIncludes($includedHtml);
+            return $dataCode . self::injectComponentsAndIncludes($includedHtml, $depth + 1);
         }, $content);
 
         // <x-component />
-        $content = preg_replace_callback('/<x-([\w\.\-]+)([^>]*)\/>/s', function($m) {
-            return self::parseComponentTag($m[1], $m[2], '');
+        $content = preg_replace_callback('/<x-([\w\.\-]+)([^>]*)\/>/s', function($m) use ($depth) {
+            return self::parseComponentTag($m[1], $m[2], '', $depth + 1);
         }, $content);
         
         // <x-component> ... </x-component>
-        $content = preg_replace_callback('/<x-([\w\.\-]+)([^>]*)>(.*?)<\/x-\1>/s', function($m) {
-            return self::parseComponentTag($m[1], $m[2], $m[3]);
+        $content = preg_replace_callback('/<x-([\w\.\-]+)([^>]*)>(.*?)<\/x-\1>/s', function($m) use ($depth) {
+            return self::parseComponentTag($m[1], $m[2], $m[3], $depth + 1);
         }, $content);
 
         return $content;
     }
 
-    private static function parseComponentTag($name, $attributeString, $slotContent) {
+    private static function parseComponentTag($name, $attributeString, $slotContent, int $depth = 0) {
         $cleanName = str_replace('-', '.', $name);
         $viewFile = self::resolveViewPath($cleanName);
 
@@ -555,6 +560,7 @@ class PHJC {
         }
 
         $componentHtml = file_get_contents($viewFile);
+        $componentHtml = preg_replace('/\{\{--.*?--\}\}/s', '', $componentHtml);
         $componentHtml = str_ireplace('{{ $slot }}', $slotContent, $componentHtml);
 
         $attributes = [];
@@ -575,7 +581,7 @@ class PHJC {
         $phpCodeStart = "<?php (function() use (\$__phjc_data) { extract(\$__phjc_data); extract({$attrArrayStr}); ?>";
         $phpCodeEnd = "<?php })(); ?>";
 
-        return $phpCodeStart . self::injectComponentsAndIncludes($componentHtml) . $phpCodeEnd;
+        return $phpCodeStart . self::injectComponentsAndIncludes($componentHtml, $depth) . $phpCodeEnd;
     }
 
     /**
@@ -584,7 +590,7 @@ class PHJC {
      * the captured body as the default {{ $slot }}. Named slots are provided by
      * @slot/@endslot through the existing PHJC::slot() store.
      */
-    private static function parseComponentDirective(string $nameRaw, string $dataCode, string $slotContent): string {
+    private static function parseComponentDirective(string $nameRaw, string $dataCode, string $slotContent, int $depth = 0): string {
         $name = trim($nameRaw, "'\"");
         $cleanName = str_replace('-', '.', $name);
         $viewFile = self::resolveViewPath($cleanName);
@@ -600,11 +606,12 @@ class PHJC {
         if ($componentHtml === false) {
             throw new \RuntimeException("Unable to read component: {$cleanName}");
         }
+        $componentHtml = preg_replace('/\{\{--.*?--\}\}/s', '', $componentHtml);
         $componentHtml = str_ireplace('{{ $slot }}', $slotContent, $componentHtml);
         $data = trim($dataCode) !== '' ? trim($dataCode) : '[]';
         $phpCodeStart = "<?php (function() use (\$__phjc_data) { extract(\$__phjc_data); extract({$data}); ?>";
         $phpCodeEnd = "<?php })(); ?>";
-        return $phpCodeStart . self::injectComponentsAndIncludes($componentHtml) . $phpCodeEnd;
+        return $phpCodeStart . self::injectComponentsAndIncludes($componentHtml, $depth) . $phpCodeEnd;
     }
 
     private static function compileDirectives($content) {
@@ -618,7 +625,9 @@ class PHJC {
 
         // <script> {{ }} interpolation
         $content = preg_replace_callback('/<script\b[^>]*>(.*?)<\/script>/is', function ($m) {
-            $scriptBody = preg_replace('/\{\{\s*(.+?)\s*\}\}/', '<?php echo json_encode($1); ?>', $m[1]);
+            $scriptBody = preg_replace_callback('/\{\{\s*(.+?)\s*\}\}/', static function ($em) {
+                return self::compileEchoWithFilters($em[1], true);
+            }, $m[1]);
             return str_replace($m[1], $scriptBody, $m[0]);
         }, $content);
 
@@ -701,7 +710,14 @@ class PHJC {
 
         // @js / @json (JS-context safe JSON)
         $content = preg_replace('/@js\s*\(' . $bp . '\)/', '<?php echo json_encode($1, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>', $content);
-        $content = preg_replace('/@json\s*\(' . $bp . '\)/', '<?php echo json_encode($1, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>', $content);
+        $content = preg_replace_callback('/@json\s*\(' . $bp . '\)/', static function ($m) {
+            $parts = self::splitTopLevel($m[1]);
+            $expr = trim($parts[0] ?? 'null');
+            $flags = isset($parts[1]) && trim($parts[1]) !== ''
+                ? '((' . trim($parts[1]) . ') | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)'
+                : '(JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)';
+            return '<?php echo json_encode(' . $expr . ', ' . $flags . '); ?>';
+        }, $content);
 
         // @asset('path') -> base-path-safe URL
         $content = preg_replace('/@asset\s*\(\s*[\'"](.*?)[\'"]\s*\)/', '<?php echo \\DIR::link("$1"); ?>', $content);
@@ -730,24 +746,24 @@ class PHJC {
 
         // No-paren / simple directives
         $compilers = [
-            '/@else/' => '<?php else: ?>',
-            '/@endif/' => '<?php endif; ?>',
-            '/@endisset/' => '<?php endif; ?>',
-            '/@endempty/' => '<?php endif; ?>',
-            '/@endunless/' => '<?php endif; ?>',
-            '/@endfor/' => '<?php endfor; ?>',
-            '/@endwhile/' => '<?php endwhile; ?>',
-            '/@default/' => '<?php default: ?>',
-            '/@break/' => '<?php break; ?>',
-            '/@continue/' => '<?php continue; ?>',
-            '/@endswitch/' => '<?php endswitch; ?>',
-            '/@auth/' => '<?php if(!empty($_SESSION[\'user\'])): ?>',
-            '/@endauth/' => '<?php endif; ?>',
-            '/@guest/' => '<?php if(empty($_SESSION[\'user\'])): ?>',
-            '/@endguest/' => '<?php endif; ?>',
+            '/@else\b/' => '<?php else: ?>',
+            '/@endif\b/' => '<?php endif; ?>',
+            '/@endisset\b/' => '<?php endif; ?>',
+            '/@endempty\b/' => '<?php endif; ?>',
+            '/@endunless\b/' => '<?php endif; ?>',
+            '/@endfor\b/' => '<?php endfor; ?>',
+            '/@endwhile\b/' => '<?php endwhile; ?>',
+            '/@default\b/' => '<?php default: ?>',
+            '/@break\b/' => '<?php break; ?>',
+            '/@continue\b/' => '<?php continue; ?>',
+            '/@endswitch\b/' => '<?php endswitch; ?>',
+            '/@auth\b/' => '<?php if(!empty($_SESSION[\'user\'])): ?>',
+            '/@endauth\b/' => '<?php endif; ?>',
+            '/@guest\b/' => '<?php if(empty($_SESSION[\'user\'])): ?>',
+            '/@endguest\b/' => '<?php endif; ?>',
             '/@error\s*\(\s*[\'"](.*?)[\'"]\s*\)/' => '<?php if(isset($_SESSION[\'errors\'][\'$1\'])): ?>',
-            '/@enderror/' => '<?php endif; ?>',
-            '/@csrf/' => '<?php echo \'<input type="hidden" name="csrf_token" value="\'.(class_exists(\'PHRO\') ? \PHRO::getToken() : ($_SESSION[\'csrf_token\'] ?? \'\')).\'">\'; ?>',
+            '/@enderror\b/' => '<?php endif; ?>',
+            '/@csrf\b/' => '<?php echo \'<input type="hidden" name="csrf_token" value="\'.(class_exists(\'PHRO\') ? \PHRO::getToken() : ($_SESSION[\'csrf_token\'] ?? \'\')).\'">\'; ?>',
         ];
         $content = preg_replace(array_keys($compilers), array_values($compilers), $content);
 
@@ -787,7 +803,7 @@ class PHJC {
         return $parts;
     }
 
-    private static function compileEchoWithFilters(string $expression): string {
+    private static function compileEchoWithFilters(string $expression, bool $asJson = false): string {
         $parts = self::splitFilters($expression);
         $var = trim(array_shift($parts));
         $raw = false;
@@ -817,6 +833,7 @@ class PHJC {
                 case 'words': $var = "implode(' ', array_slice(preg_split('/\\s+/', trim((string)$var)), 0, " . ($arg !== null ? $arg : '50') . "))"; break;
             }
         }
+        if ($asJson) return "<?php echo json_encode((" . $var . " ?? null), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?>";
         if ($raw) return "<?php echo ($var ?? ''); ?>";
         return "<?php echo htmlspecialchars((string) ($var ?? ''), ENT_QUOTES, 'UTF-8'); ?>";
     }
@@ -929,7 +946,7 @@ class PHJC {
             "@context" => "https://schema.org",
             "@type" => "BreadcrumbList",
             "itemListElement" => $items
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
         self::header("<script type=\"application/ld+json\">$json</script>");
     }
     // ==========================================
@@ -1322,7 +1339,7 @@ class PHJC {
                 "@type" => "WebPage",
                 "@id" => self::$head['url']
             ],
-        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
         $html_head .= PHP_EOL . "</script>" . PHP_EOL;
 
 
@@ -1499,17 +1516,16 @@ class PHJC {
     ];
 
     public static function newHTML($tag = null, $attributes = [], $content = '') {
-        if (is_array($tag) && (empty($attributes) && empty($content)) ) {
+        if (is_array($tag) && empty($attributes) && empty($content)) {
+            if (array_is_list($tag) && count($tag) <= 3 && !is_array($tag[0] ?? null)) {
+                return self::singleHTML($tag);
+            }
             return self::singleHTML($tag);
-        } elseif (is_string($tag) && !is_array($tag) && empty($attributes) && empty($content)) {
+        } elseif (is_string($tag) && empty($attributes) && empty($content)) {
             $decoded = @json_decode($tag, true);
             if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
                 return self::singleHTML($decoded);
             }
-        } elseif (is_array($tag) && empty($attributes) && empty($content)) {
-            $tag = $tag[0];
-            $attributes = $tag[1] ?? [];
-            $content = $tag[2] ?? '';
         } elseif ($tag === null) {
             return new self();
         }
@@ -1736,10 +1752,13 @@ class PHJC {
             case 's':
             case 'js':
             case 'j':
+            case 'module':
+            case 'm':
                 if ($isCode) {
-                    $tag = "<script>\n    " . trim($source) . "\n</script>";
+                    $tag = "<script" . (($type === 'module' || $type === 'm') ? " type=\"module\"" : "") . ">\n    " . trim($source) . "\n</script>";
                 } else {
-                    $tag = "<script src=\"$source\"";
+                    $safeSrc = htmlspecialchars($source, ENT_QUOTES, 'UTF-8');
+                    $tag = "<script src=\"{$safeSrc}\"";
                     if ($type === 'module' || $type === 'm') {
                         $tag .= " type=\"module\"";
                     }
@@ -2059,9 +2078,13 @@ function cleanupGlobals() {
     // console.log('Cleanup completed successfully.');
 }
 JS;
-        $streamJS = str_replace('__ROOTPLACEHOLDER__', $rootPath, $streamJS);
-        $streamJS = str_replace('__PATHPLACEHOLDER__', $thisPath, $streamJS);
-        $streamJS = str_replace('__STREAMPLACEHOLDER__', $stream, $streamJS);
+        $jsEsc = static function (string $s): string {
+            $encoded = json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+            return is_string($encoded) ? substr($encoded, 1, -1) : addslashes($s);
+        };
+        $streamJS = str_replace('__ROOTPLACEHOLDER__', $jsEsc((string) $rootPath), $streamJS);
+        $streamJS = str_replace('__PATHPLACEHOLDER__', $jsEsc((string) $thisPath), $streamJS);
+        $streamJS = str_replace('__STREAMPLACEHOLDER__', $jsEsc((string) $stream), $streamJS);
         return $streamJS;
     }
 
@@ -2189,10 +2212,15 @@ JS;
             }
         }
         
-        $docRoot = str_replace(['\\', '//'], '/', rtrim($_SERVER['DOCUMENT_ROOT'] ?? '', '/'));
-        $cachePathNormalized = str_replace(['\\', '//'], '/', rtrim($cacheDir, '/'));
-        $publicUrl = str_replace($docRoot, '', $cachePathNormalized);
-        $publicUrl = '/' . ltrim($publicUrl, '/');
+        if (class_exists('DIR') && method_exists('DIR', 'link')) {
+            $publicUrl = rtrim(DIR::link('cache'), '/');
+        } else {
+            $docRoot = str_replace(['\\', '//'], '/', rtrim($_SERVER['DOCUMENT_ROOT'] ?? '', '/'));
+            $cachePathNormalized = str_replace(['\\', '//'], '/', rtrim($cacheDir, '/'));
+            $publicUrl = str_replace($docRoot, '', $cachePathNormalized);
+            $publicUrl = '/' . ltrim($publicUrl, '/');
+        }
+        $publicUrl = htmlspecialchars($publicUrl, ENT_QUOTES, 'UTF-8');
 
         $cssFile = $cssCacheDir . '/' . $routeName . '.css';
         $jsFile = $jsCacheDir . '/' . $routeName . '.js';
@@ -2386,7 +2414,7 @@ JS;
             unset($arguments[$key]);
             $end = ";". PHP_EOL;
         }
-        $args = implode('. ', array_map(fn($arg) => is_numeric($arg) ? $arg : $gape . addslashes($arg) . $gape, $arguments));
+        $args = implode(', ', array_map(fn($arg) => is_numeric($arg) ? $arg : $gape . addslashes((string)$arg) . $gape, $arguments));
         return "$function($args)".$end;
     }
 
@@ -2404,8 +2432,9 @@ JS;
             unset($arguments[$key]);
             $end = "";
         }
+        $arguments = array_values($arguments);
         [$element, $value] = $arguments;
-        return "$element.$property = " . (is_numeric($value) ? $value : $gape . addslashes($value) . $gape) . "$end";
+        return "$element.$property = " . (is_numeric($value) ? $value : $gape . addslashes((string)$value) . $gape) . "$end";
     }
 
     private static function generateEventListener(string $event, array $arguments): string {

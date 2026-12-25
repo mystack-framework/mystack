@@ -440,7 +440,7 @@ class PHML {
      * @return string The rendered HTML.
      */
     public static function render(string $dsl, array $localData = []): string {
-        $context = array_merge($GLOBALS, self::$sharedData, $localData);
+        $context = array_merge(self::$sharedData, $localData);
         $dsl = self::cleanInput($dsl);
         
         $hash = md5($dsl);
@@ -549,13 +549,6 @@ class PHML {
             $str = str_replace($m[0], '', $str);
         }
 
-        if (preg_match_all('/\[(.*?)\]/', $str, $matches)) {
-            foreach ($matches[1] as $attrStr) {
-                $node['attrs'] = array_merge($node['attrs'], self::parseAttributes($attrStr));
-            }
-            $str = preg_replace('/\[.*?\]/', '', $str);
-        }
-
         if (preg_match('/@\[(.*?)\]/', $str, $m)) {
             if (class_exists('PHJS')) {
                 $dslResult = PHJS::parse($m[1]); 
@@ -563,6 +556,13 @@ class PHML {
                 foreach ($res as $r) $node['attrs'][$r[1]] = $r[2] ?? true;
             }
             $str = str_replace($m[0], '', $str);
+        }
+
+        if (preg_match_all('/\[(.*?)\]/', $str, $matches)) {
+            foreach ($matches[1] as $attrStr) {
+                $node['attrs'] = array_merge($node['attrs'], self::parseAttributes($attrStr));
+            }
+            $str = preg_replace('/\[.*?\]/', '', $str);
         }
 
         if (preg_match('/^([a-zA-Z0-9]+)/', $str, $m)) {
@@ -596,8 +596,12 @@ class PHML {
      * @return string The canonical tag name.
      */
     private static function resolveTagAlias($tag) {
+        $lower = strtolower((string) $tag);
+        if (in_array($lower, self::VALID_TAGS, true)) {
+            return $lower;
+        }
         foreach (self::$tagAliases as $realTag => $aliases) {
-            if ($tag === $realTag || in_array($tag, $aliases)) return $realTag;
+            if ($tag === $realTag || in_array($tag, $aliases, true)) return $realTag;
         }
         return $tag; 
     }
@@ -609,33 +613,17 @@ class PHML {
      * @return string The canonical attribute name.
      */
     private static function resolveAttrAlias($key) {
-        $key = strtolower($key);
+        $key = strtolower((string) $key);
 
         if (isset(self::$attrAliases[$key])) return $key;
-        
-        $bestMatch = null;
-        $shortestDistance = -1;
 
         foreach (self::$attrAliases as $canonical => $aliases) {
-            $allNames = array_merge([$canonical], $aliases);
-            
-            if (in_array($key, $allNames)) {
+            if (in_array($key, $aliases, true)) {
                 return $canonical;
-            }
-
-            foreach ($allNames as $name) {
-                $lev = levenshtein($key, $name);
-                
-                if (strlen($key) > 3 && $lev <= 2) {
-                    if ($shortestDistance < 0 || $lev < $shortestDistance) {
-                        $bestMatch = $canonical;
-                        $shortestDistance = $lev;
-                    }
-                }
             }
         }
 
-        return $bestMatch ?? $key;
+        return $key;
     }
 
     /**
@@ -646,13 +634,49 @@ class PHML {
      */
     private static function parseAttributes($str) {
         $attrs = [];
-        $pairs = explode(',', $str);
+        $pairs = [];
+        $buf = '';
+        $inQuote = null;
+        $len = strlen($str);
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $str[$i];
+            if (($ch === '"' || $ch === "'") && ($i === 0 || $str[$i - 1] !== '\\')) {
+                if ($inQuote === null) {
+                    $inQuote = $ch;
+                } elseif ($inQuote === $ch) {
+                    $inQuote = null;
+                }
+            }
+            if ($ch === ',' && $inQuote === null) {
+                if (trim($buf) !== '') {
+                    $pairs[] = $buf;
+                }
+                $buf = '';
+                continue;
+            }
+            $buf .= $ch;
+        }
+        if (trim($buf) !== '') {
+            $pairs[] = $buf;
+        }
+
         foreach ($pairs as $pair) {
             $parts = explode('=', trim($pair), 2);
-            $key = self::resolveAttrAlias(trim($parts[0])); 
-            $val = isset($parts[1]) ? trim($parts[1], " '\"") : true;
+            $rawKey = trim($parts[0]);
+            if ($rawKey === '') {
+                continue;
+            }
+            $key = self::resolveAttrAlias($rawKey);
+            if (isset($parts[1])) {
+                $val = trim($parts[1]);
+                if (strlen($val) >= 2 && (($val[0] === '"' && $val[strlen($val) - 1] === '"') || ($val[0] === "'" && $val[strlen($val) - 1] === "'"))) {
+                    $val = substr($val, 1, -1);
+                }
+            } else {
+                $val = true;
+            }
             
-            if ($key === 'class' && isset($attrs['class'])) $attrs['class'] .= ' ' . $val;
+            if ($key === 'class' && isset($attrs['class']) && is_string($val)) $attrs['class'] .= ' ' . $val;
             else $attrs[$key] = $val;
         }
         return $attrs;
@@ -691,14 +715,16 @@ class PHML {
                     $count = count($items);
                 }
             } else {
-                $count = (int)$repeat;
-                $items = range(1, $count);
+                $count = max(0, (int)$repeat);
+                $items = $count > 0 ? range(1, $count) : [];
             }
 
+            $iter = 0;
             foreach ($items as $index => $item) {
+                $iter++;
                 $loopContext = array_merge($context, [
                     'index' => $index,
-                    'iteration' => $index + 1,
+                    'iteration' => $iter,
                     'item' => $item
                 ]);
                 if (is_array($item)) {
@@ -824,8 +850,15 @@ class PHML {
                 else $content .= $arg;
             }
             $compData['slot'] = $content;
-            $template = self::$components[$name];
-            return is_callable($template) ? $template($compData) : self::render($template, $compData);
+            $compInfo = self::$components[$name];
+            if (is_array($compInfo) && isset($compInfo['template'])) {
+                if (!empty($compInfo['css'])) self::css($compInfo['css']);
+                if (!empty($compInfo['js'])) self::js($compInfo['js']);
+                $template = $compInfo['template'];
+            } else {
+                $template = $compInfo;
+            }
+            return is_callable($template) ? $template($compData) : self::render((string) $template, $compData);
         }
 
         // A standard HTML/SVG element name always renders literally, taking precedence
@@ -1322,11 +1355,12 @@ class PHML {
         ) . '</script>';
         if (self::$autoAssets) {
             $root = $escape(rtrim(PHRO::root(), '/'));
-            $appSource = dirname(__DIR__) . '/src/js/PHJS-min.php';
+            $appSource = dirname(__DIR__) . '/src/js/PHJS.php';
             $appVersion = is_file($appSource) ? (string) filemtime($appSource) : '11.0.0';
             // Keep the parser moving so the following render-blocking stylesheet
             // is discovered immediately. PHJS initializes after HTML parsing.
-            $html[] = '<script src="' . $root . '/app.js?v=' . rawurlencode($appVersion) . '" defer></script>';
+            $appSrc = $root . '/app.js' . (PHDE::isDebug() ? '?v=' . rawurlencode($appVersion) : '');
+            $html[] = '<script src="' . $appSrc . '" defer></script>';
         }
         
         return implode("\n    ", $html);
@@ -1400,6 +1434,10 @@ class PHML {
         $isHtmx = isset($_SERVER['HTTP_HX_REQUEST']) && $_SERVER['HTTP_HX_REQUEST'] === 'true';
         if ($isHtmx) {
             $fileId .= '-hx-' . md5($_SERVER['REQUEST_URI'] ?? '');
+        }
+
+        if (class_exists('PHJS')) {
+            $htmlContent = PHJS::render($htmlContent);
         }
 
         $htmlAttrStr = self::buildAttributes(self::$htmlAttrs);
@@ -1523,7 +1561,8 @@ class PHML {
         $cssLinkTag = "";
         if (file_exists($cssFilePath) && filesize($cssFilePath) > 0) {
             $ver = md5_file($cssFilePath);
-            $cssLinkTag = "<link rel='stylesheet' href='{$publicUrl}/css/{$fileId}.css?v={$ver}'>";
+            $cssQuery = PHDE::isDebug() ? "?v={$ver}" : '';
+            $cssLinkTag = "<link rel='stylesheet' href='{$publicUrl}/css/{$fileId}.css{$cssQuery}'>";
         }
 
         $autoScriptTag = "";
@@ -1541,8 +1580,8 @@ class PHML {
                 $dom = new DOMDocument();
                 libxml_use_internal_errors(true); 
                 
-                $encodedHtml = function_exists('mb_convert_encoding')
-                    ? mb_convert_encoding($htmlContent, 'HTML-ENTITIES', 'UTF-8')
+                $encodedHtml = function_exists('mb_encode_numericentity')
+                    ? mb_encode_numericentity($htmlContent, [0x80, 0x10FFFF, 0, ~0], 'UTF-8')
                     : '<?xml encoding="UTF-8">' . $htmlContent;
                 $dom->loadHTML($encodedHtml, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
                 libxml_clear_errors();
@@ -1559,33 +1598,34 @@ class PHML {
                 }
             }
             
-            if (class_exists('PHJS')) {
-                $htmlContent = PHJS::render($htmlContent);
-            }
             return $htmlContent . "\n" . $cssLinkTag . "\n" . $autoScriptTag;
         }
 
         $metaTags = self::buildMetaTags();
+        $themeBootstrap = str_contains($htmlContent, 'data-phml-theme-bootstrap') ? '' : self::buildThemeBootstrap();
         $customHead = implode("\n", self::$headStack);
         $customFooter = implode("\n", self::$footerStack);
         $debugOutput = implode("\n", self::$debugLog);
 
-        if (class_exists('PHJS')) {
-            $htmlContent = PHJS::render($htmlContent);
-        }
-
         if (stripos($htmlContent, '<html') !== false && stripos($htmlContent, '</head>') !== false) {
-            
-            $headInjections = "{$metaTags}\n{$cssLinkTag}\n{$customHead}\n{$debugOutput}";
-            if (trim($headInjections) !== "") {
-                $htmlContent = str_ireplace('</head>', $headInjections . "\n</head>", $htmlContent);
+            $bodyPos = stripos($htmlContent, '<body');
+            $headPrefix = ($bodyPos !== false) ? substr($htmlContent, 0, $bodyPos) : $htmlContent;
+            $headClosePos = strripos($headPrefix, '</head>');
+            if ($headClosePos === false) {
+                $headClosePos = stripos($htmlContent, '</head>');
             }
-            
+
+            $headInjections = "{$metaTags}\n{$themeBootstrap}\n{$cssLinkTag}\n{$customHead}\n{$debugOutput}";
+            if (trim($headInjections) !== "" && $headClosePos !== false) {
+                $htmlContent = substr_replace($htmlContent, $headInjections . "\n</head>", $headClosePos, 7);
+            }
+
             $bodyInjections = "{$autoScriptTag}\n{$customFooter}";
-            if (trim($bodyInjections) !== "") {
-                $htmlContent = str_ireplace('</body>', $bodyInjections . "\n</body>", $htmlContent);
+            $bodyClosePos = strripos($htmlContent, '</body>');
+            if (trim($bodyInjections) !== "" && $bodyClosePos !== false) {
+                $htmlContent = substr_replace($htmlContent, $bodyInjections . "\n</body>", $bodyClosePos, 7);
             }
-            
+
             return $htmlContent;
         }
 
@@ -1593,6 +1633,7 @@ class PHML {
 <html{$htmlAttrStr}>
 <head>
     {$metaTags}
+    {$themeBootstrap}
     {$cssLinkTag}
     {$customHead}
     {$debugOutput}
@@ -1603,6 +1644,20 @@ class PHML {
     {$customFooter}
 </body>
 </html>";
+    }
+
+    private static function buildThemeBootstrap(): string {
+        if (!self::$autoAssets) {
+            return '';
+        }
+        $prefix = class_exists('PHCO') ? (string) PHCO::pre() : '';
+        $prefixJson = json_encode($prefix, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!is_string($prefixJson)) {
+            $prefixJson = '""';
+        }
+        $darkPresets = '["dark","sky","indigo","forest","aqua","dracula","midnight","nord","synthwave","coffee","luxury"]';
+        return '<meta name="color-scheme" content="light dark">'
+            . '<script data-phml-theme-bootstrap>(function(){try{var p=' . $prefixJson . ',r=document.documentElement,raw=localStorage.getItem(p+"theme")||localStorage.getItem("theme");if(!raw){raw=r.getAttribute("data-theme-mode")||r.getAttribute("data-theme")||(r.classList.contains("dark")?"dark":(r.classList.contains("light")?"light":"system"));}raw=String(raw||"system").trim()||"system";var isSys=raw==="system";var res=isSys?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):raw;var darks=' . $darkPresets . ';var isDark=darks.indexOf(res)!==-1;r.classList.remove("dark","light");r.classList.add(isDark?"dark":"light");if(res!=="light"&&res!=="dark"){r.classList.add(res,"theme-"+res);}r.setAttribute("data-theme",res);r.setAttribute("data-theme-mode",isSys?"system":res);r.style.colorScheme=isDark?"dark":"light";}catch(e){}})();</script>';
     }
 }
 

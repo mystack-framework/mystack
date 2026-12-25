@@ -1,7 +1,7 @@
 # library API
 
 Source: `library/library.php`  
-SHA-256: `de1347daeed4f85cddbb336b690b41a6c6ac867f5b1cf2bbed41db80da4462b8`
+SHA-256: `66471887522637dc25adb0d12d6d635f99f49949baa023663d05ab705935f1e9`
 
 Classes: `DIR`, `Importer`
 

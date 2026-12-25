@@ -121,7 +121,7 @@ final class PHFY
             $headers = ['Content-Type: application/json', 'Title: ' . self::headerValue($payload['title'])];
             $token = $type === 'private' ? $cfg['private_token'] : $cfg['token'];
             if ($token !== '')
-                $headers[] = 'Authorization: Bearer ' . $token;
+                $headers[] = 'Authorization: Bearer ' . self::headerValue($token);
             $result = self::http($cfg['server'] . '/' . rawurlencode($topic), 'POST', $body, $headers);
         }
         $push = self::deliverWebPush($payload);
@@ -130,8 +130,11 @@ final class PHFY
 
     public static function clientConfig(array $context = []): array
     {
-        self::ensureVapidKeys();
         $cfg = self::config();
+        if (!empty($cfg['enabled'])) {
+            self::ensureVapidKeys();
+            $cfg = self::config();
+        }
         $capability = self::webPushCapability();
         $authorization = self::authorize();
         $private_allowed = !empty($authorization['status'])
@@ -146,7 +149,7 @@ final class PHFY
             'privateEndpoint' => $private_allowed ? $cfg['private_endpoint'] : '',
             'pushEnabled' => $capability['enabled'],
             'vapidPublicKey' => $cfg['vapid_public_key'],
-            'pushSubscribeEndpoint' => self::pathPrefix() . '/_phfy/push/subscribe',
+            'pushSubscribeEndpoint' => self::pathPrefix() . '/' . self::routePrefix() . 'phfy/push/subscribe',
             'pushMode' => $capability['mode'],
             'csrfToken' => class_exists('PHRO') ? PHRO::getToken() : '',
             'pollSeconds' => (int) $cfg['poll_seconds'],
@@ -337,7 +340,10 @@ final class PHFY
             return 0;
         $headers = ['Content-Type: application/octet-stream', 'Content-Encoding: aes128gcm', 'TTL: 86400', 'Authorization: vapid t=' . $jwt . ', k=' . self::$config['vapid_public_key']];
         $ch = curl_init($endpoint);
-        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 12, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2]);
+        if ($ch === false) {
+            return 0;
+        }
+        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 12, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS]);
         curl_exec($ch);
         $code = curl_error($ch) === '' ? (int) curl_getinfo($ch, CURLINFO_HTTP_CODE) : 0;
         curl_close($ch);
@@ -426,7 +432,8 @@ final class PHFY
         if (self::$routesRegistered || !class_exists('PHRO') || !self::config()['enabled'])
             return;
         self::$routesRegistered = true;
-        PHRO::get('/_phfy/config', function ($data) {
+        $phfyRouteBase = '/' . self::routePrefix() . 'phfy';
+        PHRO::get($phfyRouteBase . '/config', function ($data) {
             header('Content-Type: application/json; charset=utf-8');
             header_remove('Cache-Control');
             header('Cache-Control: no-store, private', true);
@@ -437,13 +444,16 @@ final class PHFY
                 ])->name('phfy-config')->allow();
         if (self::config()['private_endpoint'] !== '') {
             PHRO::get(self::routePath(), function ($data) {
-                self::privateFeed(); });
+                self::privateFeed();
+            });
         }
         if (method_exists('PHRO', 'post')) {
-            PHRO::post('/_phfy/push/subscribe', function ($data) {
-                self::savePushSubscription(); });
-            PHRO::post('/_phfy/push/unsubscribe', function ($data) {
-                self::removePushSubscription(); });
+            PHRO::post($phfyRouteBase . '/push/subscribe', function ($data) {
+                self::savePushSubscription();
+            });
+            PHRO::post($phfyRouteBase . '/push/unsubscribe', function ($data) {
+                self::removePushSubscription();
+            });
         }
     }
 
@@ -471,14 +481,17 @@ final class PHFY
             echo json_encode(['status' => false, 'error' => 'Invalid push endpoint']);
             return;
         }
+        $auth = self::authorize();
+        $subUser = !empty($auth['status']) ? ($auth['user'] ?? null) : ($_SESSION['user']['email'] ?? $_SESSION['user']['account'] ?? null);
+        $subPerms = !empty($auth['status']) ? self::listValue($auth['permissions'] ?? []) : array_values(array_filter([$_SESSION['user']['role'] ?? null]));
         $record = [
             'endpoint' => $endpoint,
             'keys' => [
                 'p256dh' => (string) ($input['keys']['p256dh'] ?? ''),
                 'auth' => (string) ($input['keys']['auth'] ?? ''),
             ],
-            'user' => $_SESSION['user']['email'] ?? $_SESSION['user']['account'] ?? null,
-            'permissions' => array_values(array_filter([$_SESSION['user']['role'] ?? null])),
+            'user' => $subUser,
+            'permissions' => $subPerms,
             'keywords' => self::listValue(self::config()['keywords'] ?? []),
             'updated_at' => time(),
         ];
@@ -507,7 +520,17 @@ final class PHFY
         if ($endpoint !== '' && strlen($endpoint) <= 2048 && self::isSafePushEndpoint($endpoint)) {
             try {
                 $suffix = 'subscription:' . hash('sha256', $endpoint);
-                PHLS::remove(self::storageKey($suffix));
+                $primaryKey = self::storageKey($suffix);
+                $existing = PHLS::get($primaryKey) ?? PHLS::get('phfy:' . $suffix);
+                if (is_array($existing) && !empty($existing['user'])) {
+                    $auth = self::authorize();
+                    if (empty($auth['status']) || (string) ($auth['user'] ?? '') !== (string) $existing['user']) {
+                        http_response_code(403);
+                        echo json_encode(['status' => false, 'error' => 'Unauthorized unsubscribe']);
+                        return;
+                    }
+                }
+                PHLS::remove($primaryKey);
                 PHLS::remove('phfy:' . $suffix);
             } catch (Throwable $e) {
             }
@@ -519,6 +542,7 @@ final class PHFY
     {
         $cfg = self::config();
         header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, private');
         $auth = self::authorize();
         if (!$auth['status']) {
             http_response_code(403);
@@ -556,6 +580,17 @@ final class PHFY
         }
         if (class_exists('PHAU')) {
             try {
+                if (method_exists('PHAU', 'currentUser')) {
+                    $cu = PHAU::currentUser();
+                    if (is_array($cu) && !empty($cu)) {
+                        return [
+                            'status' => true,
+                            'user' => $cu['email'] ?? $cu['account'] ?? $cu['id'] ?? null,
+                            'permissions' => array_values(array_filter([$cu['role'] ?? null])),
+                            'keywords' => self::listValue($cfg['keywords'] ?? []),
+                        ];
+                    }
+                }
                 $check = PHAU::check('users');
                 if (!empty($check['status'])) {
                     return [
@@ -730,11 +765,16 @@ final class PHFY
 
     private static function defaultEndpoint(): string
     {
-        return self::pathPrefix() . '/_phfy/private';
+        return self::pathPrefix() . '/' . self::routePrefix() . 'phfy/private';
     }
     private static function routePath(): string
     {
-        return '/_phfy/private';
+        return '/' . self::routePrefix() . 'phfy/private';
+    }
+    private static function routePrefix(): string
+    {
+        $clean = strtolower((string) preg_replace('/[^a-z0-9]/i', '', rtrim(self::projectPrefix(), '_')));
+        return ($clean !== '' ? $clean : 'root') . '_';
     }
     private static function pathPrefix(): string
     {

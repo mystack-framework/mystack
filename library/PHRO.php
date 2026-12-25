@@ -482,13 +482,18 @@ class PhroRateLimitShield implements PhroShield
         $fingerprint_id = null;
         $session_id = null;
 
-        // Resolve fingerprint_id (most robust)
+        // Resolve fingerprint_id (prefer signed identity/stateless server fingerprint over unsigned client hash cookie)
         if (class_exists('PHRO') && method_exists('PHRO', 'getCallbackContext')) {
             $context_vars = PHRO::getCallbackContext();
-            $fingerprint_id = PHCO::get("hash") ?? $decrypted_identity['identity']['id']['hash'] ??
-                $decrypted_identity['identity']['id']['fingerprint'] ?? $decrypted_identity['identity']['id']['device'] ?? $stateless_hash ??
-                $context_vars['clientFingerprint'] ?? $context_vars['clientXFingerprint'] ?? $context_vars['clientDevicekey'] ??
+            $phcoHash = PHCO::get("hash");
+            $rawFp = $decrypted_identity['identity']['id']['fingerprint']
+                ?? $decrypted_identity['identity']['id']['hash']
+                ?? $decrypted_identity['identity']['id']['device']
+                ?? $stateless_hash
+                ?? (is_string($phcoHash) && $phcoHash !== '' ? $phcoHash : null)
+                ?? $context_vars['clientFingerprint'] ?? $context_vars['clientXFingerprint'] ?? $context_vars['clientDevicekey'] ??
                 $context_vars['clientXDevicekey'] ?? $context_vars['clientNetkey'] ?? $context_vars['clientXNetkey'] ?? null;
+            $fingerprint_id = is_string($rawFp) && $rawFp !== '' ? $rawFp : $stateless_hash;
         }
 
         // Resolve session_id
@@ -565,49 +570,49 @@ class PhroRateLimitShield implements PhroShield
         $graylist_count_key = "rl_graylist_count_{$tier_name}_" . $client_id;
 
         try {
-        // First, check if client is already in the hard block.
-        if (PHLS::get($block_key) !== null) {
-            usleep($slowdown_us); // Apply corresponding tier's slowdown
-            throw new PhroSecurityException($block_message, 429);
-        }
-
-        // Then, log the current request and check if limit is exceeded.
-        if (!PHLS::limitizer($log_key, time(), $max_requests + 1, $time_window_minutes + 1)) {
-            return;
-        }
-        $requests_timestamps = PHLS::get($log_key);
-
-        if (!is_array($requests_timestamps)) {
-            return; // Unexpected state, just return. (No exception to allow other tiers to run if this is faulty)
-        }
-
-        if (count($requests_timestamps) > $max_requests) {
-            $oldest_request_time = end($requests_timestamps);
-            $latest_request_time = $requests_timestamps[0];
-            $time_span = $latest_request_time - $oldest_request_time;
-
-            if ($time_span < ($time_window_minutes * 60)) {
-                // Rate limit exceeded for this tier! Apply block.
-                PHLS::add($block_key, time(), $block_duration_minutes);
-                PHLS::remove($log_key); // Clear log for blocked client
-
-                // Increment graylist counter (persists longer)
-                $block_count = PHLS::increment(
-                    $graylist_count_key,
-                    1,
-                    $block_duration_minutes * $graylist_threshold * 2
-                );
-
-                usleep($slowdown_us); // Apply configured slowdown
-                throw new PhroSecurityException($block_message); // Halt immediately
+            // First, check if client is already in the hard block.
+            if (PHLS::get($block_key) !== null) {
+                usleep($slowdown_us); // Apply corresponding tier's slowdown
+                throw new PhroSecurityException($block_message, 429);
             }
-        } else {
-            // If client is not blocked but is on graylist, apply a minor slowdown even if not fully blocked yet.
-            $block_count = PHLS::get($graylist_count_key) ?? 0;
-            if ($block_count > 0 && $block_count >= $graylist_threshold) {
-                usleep($graylist_slowdown_us);
+
+            // Then, log the current request and check if limit is exceeded.
+            if (!PHLS::limitizer($log_key, time(), $max_requests + 1, $time_window_minutes + 1)) {
+                return;
             }
-        }
+            $requests_timestamps = PHLS::get($log_key);
+
+            if (!is_array($requests_timestamps)) {
+                return; // Unexpected state, just return. (No exception to allow other tiers to run if this is faulty)
+            }
+
+            if (count($requests_timestamps) > $max_requests) {
+                $oldest_request_time = end($requests_timestamps);
+                $latest_request_time = $requests_timestamps[0];
+                $time_span = $latest_request_time - $oldest_request_time;
+
+                if ($time_span < ($time_window_minutes * 60)) {
+                    // Rate limit exceeded for this tier! Apply block.
+                    PHLS::add($block_key, time(), $block_duration_minutes);
+                    PHLS::remove($log_key); // Clear log for blocked client
+
+                    // Increment graylist counter (persists longer)
+                    $block_count = PHLS::increment(
+                        $graylist_count_key,
+                        1,
+                        $block_duration_minutes * $graylist_threshold * 2
+                    );
+
+                    usleep($slowdown_us); // Apply configured slowdown
+                    throw new PhroSecurityException($block_message); // Halt immediately
+                }
+            } else {
+                // If client is not blocked but is on graylist, apply a minor slowdown even if not fully blocked yet.
+                $block_count = PHLS::get($graylist_count_key) ?? 0;
+                if ($block_count > 0 && $block_count >= $graylist_threshold) {
+                    usleep($graylist_slowdown_us);
+                }
+            }
         } catch (PhroSecurityException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -631,14 +636,16 @@ class PhroAttemptShield implements PhroShield
         $fingerprint_id = null;
         $session_id = null;
 
-        // 1. IP Resolution (Robust)
+        // 1. IP Resolution (Robust, proxy-aware)
         if (class_exists('PHRO') && method_exists('PHRO', 'getCallbackContext')) {
             $context_vars = PHRO::getCallbackContext();
-            $client_ip = $context_vars['clientIP'] ?? $context_vars['clientXIP'] ?? $_SERVER['REMOTE_ADDR'] ?? 'cli';
+            $client_ip = PHRO::getUserIP();
+            if ($client_ip === '' || $client_ip === 'cli') {
+                $client_ip = $context_vars['clientIP'] ?? $context_vars['clientXIP'] ?? $_SERVER['REMOTE_ADDR'] ?? 'cli';
+            }
             $identity_cookie_payload = \PHCO::get("identity");
             if ($identity_cookie_payload) {
                 $decrypted_identity = \PHRO::decrypt($identity_cookie_payload);
-                $client_ip = $decrypted_identity['identity']['ip'] ?? $client_ip;
             }
             $stateless_hash = substr(hash(
                 'sha256',
@@ -646,16 +653,17 @@ class PhroAttemptShield implements PhroShield
                 ($_SERVER['HTTP_USER_AGENT'] ?? '') .
                 ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '')
             ), 0, 16);
-            // Try to get fingerprint from cookie-backed context
-            $fingerprint_id = PHCO::get("hash") ?? $decrypted_identity['identity']['id']['hash'] ??
-                $decrypted_identity['identity']['id']['fingerprint'] ?? $decrypted_identity['identity']['id']['device'] ?? $stateless_hash ??
-                $context_vars['clientFingerprint'] ?? $context_vars['clientXFingerprint'] ?? $context_vars['clientDevicekey'] ??
+            $phcoHash = PHCO::get("hash");
+            $rawFp = $decrypted_identity['identity']['id']['fingerprint']
+                ?? $decrypted_identity['identity']['id']['hash']
+                ?? $decrypted_identity['identity']['id']['device']
+                ?? $stateless_hash
+                ?? (is_string($phcoHash) && $phcoHash !== '' ? $phcoHash : null)
+                ?? $context_vars['clientFingerprint'] ?? $context_vars['clientXFingerprint'] ?? $context_vars['clientDevicekey'] ??
                 $context_vars['clientXDevicekey'] ?? $context_vars['clientNetkey'] ?? $context_vars['clientXNetkey'] ?? null;
+            $fingerprint_id = is_string($rawFp) && $rawFp !== '' ? $rawFp : $stateless_hash;
         }
 
-        if ($client_ip === 'cli' || $client_ip === '127.0.0.1') {
-            $client_ip = PHRO::getUserIP();
-        }
         if ($client_ip !== 'cli' && !filter_var($client_ip, FILTER_VALIDATE_IP)) {
             $client_ip = 'unknown_ip';
         }
@@ -736,6 +744,9 @@ class PhroAttemptShield implements PhroShield
 
         // 2. Atomically increment so concurrent failed attempts cannot overwrite each other.
         $new_attempts = PHLS::increment($attempt_key, 1, $reset_after_minutes);
+        if (class_exists('PHRO', false) && method_exists('PHRO', 'recordCaptchaFailure')) {
+            PHRO::recordCaptchaFailure("attempt_{$event_name}", $reset_after_minutes);
+        }
 
         // 4. Check if THIS attempt caused a block
         if ($new_attempts >= $max_attempts) {
@@ -928,9 +939,16 @@ class PhroOpenRedirectShield implements PhroShield
         $param_name = $config['param_name'] ?? 'redirect_url';
         if (isset($request_data['data'][$param_name])) {
             $url = $request_data['data'][$param_name];
-            $host = parse_url($url, PHP_URL_HOST);
-            $allowed_hosts = $config['allowed_hosts'] ?? [$_SERVER['HTTP_HOST']];
-            if ($host && !in_array($host, $allowed_hosts)) {
+            if (!is_string($url)) {
+                throw new PhroSecurityException('Invalid redirect URL.');
+            }
+            $normalized = str_replace('\\', '/', trim($url));
+            if ($normalized !== '' && (str_starts_with($normalized, '//') || preg_match('/^(?:javascript|vbscript|data)\s*:/i', $normalized))) {
+                throw new PhroSecurityException('Open redirect attempt detected.');
+            }
+            $host = parse_url($normalized, PHP_URL_HOST);
+            $allowed_hosts = array_map('strtolower', array_filter(array_map('strval', (array) ($config['allowed_hosts'] ?? [$_SERVER['HTTP_HOST'] ?? '']))));
+            if ($host && !in_array(strtolower((string) $host), $allowed_hosts, true)) {
                 throw new PhroSecurityException('Open redirect attempt detected.');
             }
         }
@@ -942,11 +960,15 @@ class PhroCsrfShield implements PhroShield
     public function inspect(array $request_data, array $config)
     {
         $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
-        if (in_array($method, ['GET', 'HEAD', 'OPTIONS'])) {
+        if (in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
             return;
         }
 
-        $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+        $requestPath = urldecode((string) (parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/'));
+        $basePath = method_exists('PHRO', 'basePath') ? trim((string) PHRO::basePath(), '/') : '';
+        if ($basePath !== '' && (str_starts_with(ltrim($requestPath, '/'), $basePath . '/') || ltrim($requestPath, '/') === $basePath)) {
+            $requestPath = '/' . ltrim(substr(ltrim($requestPath, '/'), strlen($basePath)), '/');
+        }
         foreach ((array) ($config['except'] ?? []) as $excludedPath) {
             $pattern = '#^' . str_replace('\*', '.*', preg_quote((string) $excludedPath, '#')) . '$#';
             if (preg_match($pattern, $requestPath)) {
@@ -959,15 +981,19 @@ class PhroCsrfShield implements PhroShield
         }
 
         $session_token = $_SESSION['csrf_token'] ?? null;
-        if (!$session_token) {
+        if (!is_string($session_token) || $session_token === '') {
             throw new PhroSecurityException('CSRF token missing or session expired.');
         }
 
-        $request_token = $request_data['data']['csrf_token'] ?? 
-                         $_SERVER['HTTP_X_CSRF_TOKEN'] ?? 
-                         $_SERVER['HTTP_X_XSRF_TOKEN'] ?? null;
+        $bodyToken = $_POST['csrf_token'] ?? null;
+        if ($bodyToken === null && isset($request_data['data']['csrf_token']) && !isset($_GET['csrf_token'])) {
+            $bodyToken = $request_data['data']['csrf_token'];
+        }
+        $request_token = $bodyToken ??
+            $_SERVER['HTTP_X_CSRF_TOKEN'] ??
+            $_SERVER['HTTP_X_XSRF_TOKEN'] ?? null;
 
-        if (!$request_token || !hash_equals($session_token, $request_token)) {
+        if (!is_string($request_token) || $request_token === '' || !hash_equals($session_token, $request_token)) {
             throw new PhroSecurityException('CSRF token mismatch.');
         }
     }
@@ -1156,6 +1182,12 @@ class PHRO
      * @var array
      */
     private static $params = [];
+
+    /**
+     * Matched route URL parameters preserved independently of footprint/agent collection.
+     * @var array
+     */
+    private static array $route_params = [];
 
     /**
      * Static cache for footprint data within a single request.
@@ -1350,8 +1382,8 @@ class PHRO
         $url_path = urldecode(trim($url, '/')); // Use urldecode for paths with spaces etc.
         $base_path_trimmed = trim(self::$base_path, '/');
 
-        // Remove the base path from the start of the URL path
-        if ($base_path_trimmed && strpos($url_path, $base_path_trimmed) === 0) {
+        // Remove the base path from the start of the URL path on exact/segment boundary
+        if ($base_path_trimmed !== '' && ($url_path === $base_path_trimmed || str_starts_with($url_path, $base_path_trimmed . '/'))) {
             $url_path = trim(substr($url_path, strlen($base_path_trimmed)), '/');
         }
 
@@ -1372,6 +1404,335 @@ class PHRO
      *
      * @param array $config The configuration for the guard and its shields.
      */
+    private static function captchaSecret(): string
+    {
+        $k = trim((string) (self::$key ?? ''));
+        if ($k !== '') return $k;
+        return hash('sha256', __FILE__ . '|' . (class_exists('PHCO', false) ? PHCO::pre() : 'mystack'));
+    }
+
+    private static function captchaClientHash(string $scope = 'default'): string
+    {
+        $ip = self::getUserIP();
+        if ($ip === '') {
+            $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'cli');
+        }
+        $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+        return hash('sha256', $ip . '|' . $ua . '|' . $scope);
+    }
+
+    public static function recordCaptchaFailure(string $scope = 'default', int $ttlMinutes = 15): int
+    {
+        if (!class_exists('PHLS')) return 0;
+        $ch = substr(self::captchaClientHash($scope), 0, 24);
+        return (int) PHLS::increment("phro_cap_fail_{$ch}", 1, max(1, $ttlMinutes));
+    }
+
+    public static function resetCaptchaFailures(string $scope = 'default'): void
+    {
+        if (!class_exists('PHLS')) return;
+        $ch = substr(self::captchaClientHash($scope), 0, 24);
+        PHLS::remove("phro_cap_fail_{$ch}");
+    }
+
+    public static function getCaptchaFailures(string $scope = 'default'): int
+    {
+        if (!class_exists('PHLS')) return 0;
+        $ch = substr(self::captchaClientHash($scope), 0, 24);
+        return (int) (PHLS::get("phro_cap_fail_{$ch}") ?? 0);
+    }
+
+    public static function isCaptchaRequired(string $scope = 'default', ?int $threshold = null): bool
+    {
+        $cfg = (array) (self::$guard_config['captcha'] ?? []);
+        if (array_key_exists('enabled', $cfg) && empty($cfg['enabled'])) {
+            return false;
+        }
+        $thr = max(1, $threshold ?? (int) ($cfg['threshold'] ?? 3));
+        if (self::getCaptchaFailures($scope) >= $thr) {
+            return true;
+        }
+        if (class_exists('PHLS')) {
+            $ip = self::getUserIP();
+            if ($ip !== '' && (int) (PHLS::get("rl_graylist_count_ip_{$ip}") ?? 0) >= 3) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Issue a randomized 3-mode server-bound CAPTCHA challenge (svg_text, math_logic, or shape_pick).
+     *
+     * @return array{challenge_id:string,type:string,prompt:string,svg?:string,choices?:array<int,array{token:string,svg:string}>,expires_in:int,scope:string}
+     */
+    public static function issueCaptcha(string $scope = 'default', ?int $forceType = null): array
+    {
+        $cfg = (array) (self::$guard_config['captcha'] ?? []);
+        $ttlMin = max(1, (int) ($cfg['ttl_minutes'] ?? 5));
+        $typeIdx = $forceType !== null ? ($forceType % 3) : random_int(0, 2);
+        $challengeId = bin2hex(random_bytes(16));
+        $clientHash = self::captchaClientHash($scope);
+        $secret = self::captchaSecret();
+
+        $prompt = '';
+        $svg = '';
+        $choices = [];
+        $expected = '';
+        $type = 'svg_text';
+
+        if ($typeIdx === 0) {
+            // Mode 1: Distorted SVG Text (no GD dependency)
+            $type = 'svg_text';
+            $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            $codeTxt = '';
+            for ($i = 0; $i < 5; $i++) {
+                $codeTxt .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $expected = strtolower($codeTxt);
+            $prompt = 'Enter the 5 characters shown in the image:';
+            $palette = ['#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa'];
+            $noise = '';
+            for ($i = 0; $i < 6; $i++) {
+                $x1 = random_int(0, 40);
+                $y1 = random_int(5, 55);
+                $cx = random_int(60, 140);
+                $cy = random_int(2, 58);
+                $x2 = random_int(160, 200);
+                $y2 = random_int(5, 55);
+                $col = $palette[array_rand($palette)];
+                $noise .= "<path d=\"M{$x1} {$y1} Q {$cx} {$cy} {$x2} {$y2}\" stroke=\"{$col}\" stroke-opacity=\"0.35\" stroke-width=\"1.4\" fill=\"none\"/>";
+            }
+            for ($i = 0; $i < 18; $i++) {
+                $dx = random_int(6, 194);
+                $dy = random_int(6, 54);
+                $noise .= "<circle cx=\"{$dx}\" cy=\"{$dy}\" r=\"1.1\" fill=\"#94a3b8\" fill-opacity=\"0.45\"/>";
+            }
+            $charsSvg = '';
+            for ($i = 0; $i < 5; $i++) {
+                $ch = $codeTxt[$i];
+                $x = 22 + ($i * 34) + random_int(-3, 3);
+                $y = 38 + random_int(-5, 5);
+                $rot = random_int(-20, 20);
+                $col = $palette[$i % count($palette)];
+                $charsSvg .= "<text x=\"{$x}\" y=\"{$y}\" fill=\"{$col}\" font-family=\"monospace\" font-size=\"25\" font-weight=\"800\" transform=\"rotate({$rot} {$x} {$y})\">{$ch}</text>";
+            }
+            $svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 60\" width=\"200\" height=\"60\" style=\"background:#0f172a;border-radius:8px;border:1px solid #334155\">{$noise}{$charsSvg}</svg>";
+        } elseif ($typeIdx === 1) {
+            // Mode 2: Human-Friendly Math / Logic Mini-Puzzle in SVG
+            $type = 'math_logic';
+            $mode = random_int(0, 1);
+            if ($mode === 0) {
+                $a = random_int(11, 49);
+                $b = random_int(4, 29);
+                $expected = (string) ($a + $b);
+                $qTxt = "{$a} + {$b} = ?";
+                $prompt = 'Solve the simple sum:';
+            } else {
+                $nums = [random_int(10, 35), random_int(40, 89), random_int(12, 38)];
+                shuffle($nums);
+                $expected = (string) max($nums);
+                $qTxt = implode(', ', $nums);
+                $prompt = 'Type the largest number shown below:';
+            }
+            $rot = random_int(-4, 4);
+            $qEsc = htmlspecialchars($qTxt, ENT_QUOTES, 'UTF-8');
+            $svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 56\" width=\"220\" height=\"56\" style=\"background:#0f172a;border-radius:8px;border:1px solid #334155\"><path d=\"M5 45 Q 110 8 215 44\" stroke=\"#38bdf8\" stroke-opacity=\"0.28\" fill=\"none\"/><text x=\"110\" y=\"35\" text-anchor=\"middle\" fill=\"#e2e8f0\" font-family=\"monospace\" font-size=\"20\" font-weight=\"700\" transform=\"rotate({$rot} 110 35)\">{$qEsc}</text></svg>";
+        } else {
+            // Mode 3: Interactive Shape-Click with Opaque HMAC Tokens (zero DOM leaks)
+            $type = 'shape_pick';
+            $shapes = [
+                'circle' => ['label' => 'Circle', 'svg' => '<svg viewBox="0 0 40 40" width="34" height="34"><circle cx="20" cy="20" r="14" fill="#38bdf8"/></svg>'],
+                'triangle' => ['label' => 'Triangle', 'svg' => '<svg viewBox="0 0 40 40" width="34" height="34"><polygon points="20,5 35,34 5,34" fill="#34d399"/></svg>'],
+                'square' => ['label' => 'Square', 'svg' => '<svg viewBox="0 0 40 40" width="34" height="34"><rect x="7" y="7" width="26" height="26" rx="3" fill="#fbbf24"/></svg>'],
+                'star' => ['label' => 'Star', 'svg' => '<svg viewBox="0 0 40 40" width="34" height="34"><polygon points="20,4 24.9,14.2 36,15.8 28,23.6 29.9,34.7 20,29.4 10.1,34.7 12,23.6 4,15.8 15.1,14.2" fill="#f472b6"/></svg>'],
+            ];
+            $keys = array_keys($shapes);
+            shuffle($keys);
+            $targetKey = $keys[random_int(0, count($keys) - 1)];
+            $prompt = 'Click the ' . $shapes[$targetKey]['label'] . ':';
+            foreach ($keys as $k) {
+                $tok = bin2hex(random_bytes(8));
+                if ($k === $targetKey) {
+                    $expected = $tok;
+                }
+                $choices[] = ['token' => $tok, 'svg' => $shapes[$k]['svg']];
+            }
+        }
+
+        $record = [
+            'answer_hmac' => hash_hmac('sha256', $expected, $secret),
+            'client_hash' => $clientHash,
+            'scope' => $scope,
+            'type' => $type,
+            'issued_ms' => (int) round(microtime(true) * 1000),
+        ];
+        if (class_exists('PHLS')) {
+            PHLS::add("phro_cap_chal_{$challengeId}", $record, $ttlMin);
+        }
+
+        $out = [
+            'challenge_id' => $challengeId,
+            'type' => $type,
+            'prompt' => $prompt,
+            'expires_in' => $ttlMin * 60,
+            'scope' => $scope,
+        ];
+        if ($svg !== '') $out['svg'] = $svg;
+        if ($choices !== []) $out['choices'] = $choices;
+        return $out;
+    }
+
+    /**
+     * Verify a single-use CAPTCHA challenge & issue a scoped server-side pass token on success.
+     *
+     * @return array{ok:bool,pass_token?:string,expires_in?:int,error?:string,challenge?:array}
+     */
+    public static function verifyCaptcha(string $challengeId, string $answer, string $scope = 'default', bool $issuePass = true): array
+    {
+        $challengeId = strtolower(trim($challengeId));
+        $ansNorm = strtolower(trim($answer));
+        if (!preg_match('/^[a-f0-9]{32}$/', $challengeId) || $ansNorm === '' || !class_exists('PHLS')) {
+            return ['ok' => false, 'error' => 'Invalid CAPTCHA request.', 'challenge' => self::issueCaptcha($scope)];
+        }
+
+        $key = "phro_cap_chal_{$challengeId}";
+        $rec = PHLS::get($key);
+        // Single-use: consume immediately before checking to prevent replay or brute force
+        PHLS::remove($key);
+
+        if (!is_array($rec) || empty($rec['answer_hmac']) || empty($rec['client_hash'])) {
+            return ['ok' => false, 'error' => 'CAPTCHA expired or already used.', 'challenge' => self::issueCaptcha($scope)];
+        }
+
+        $expectedClient = self::captchaClientHash((string) ($rec['scope'] ?? $scope));
+        if (!hash_equals((string) $rec['client_hash'], $expectedClient)) {
+            return ['ok' => false, 'error' => 'CAPTCHA client mismatch.', 'challenge' => self::issueCaptcha($scope)];
+        }
+
+        // Minimum human solve timing check in live web SAPI
+        $cfg = (array) (self::$guard_config['captcha'] ?? []);
+        $minMs = (int) ($cfg['min_solve_ms'] ?? 300);
+        if (PHP_SAPI !== 'cli' && $minMs > 0 && !empty($rec['issued_ms'])) {
+            $elapsed = (int) round(microtime(true) * 1000) - (int) $rec['issued_ms'];
+            if ($elapsed < $minMs) {
+                self::recordCaptchaFailure($scope);
+                return ['ok' => false, 'error' => 'Automated submission rejected.', 'challenge' => self::issueCaptcha($scope)];
+            }
+        }
+
+        $ansHmac = hash_hmac('sha256', $ansNorm, self::captchaSecret());
+        if (!hash_equals((string) $rec['answer_hmac'], $ansHmac)) {
+            self::recordCaptchaFailure($scope);
+            return ['ok' => false, 'error' => 'Incorrect CAPTCHA answer.', 'challenge' => self::issueCaptcha($scope)];
+        }
+
+        // Human verified -> clear failures & issue single-use server-side pass token
+        self::resetCaptchaFailures($scope);
+        $passToken = bin2hex(random_bytes(20));
+        $passTtl = max(1, (int) ($cfg['pass_ttl_minutes'] ?? 10));
+        if ($issuePass) {
+            PHLS::add("phro_cap_pass_{$passToken}", [
+                'client_hash' => self::captchaClientHash($scope),
+                'scope' => $scope,
+            ], $passTtl);
+        }
+        return ['ok' => true, 'pass_token' => $passToken, 'expires_in' => $passTtl * 60];
+    }
+
+    /**
+     * Enforce CAPTCHA when required for the given scope. Zero bypass via API/curl/direct POST.
+     */
+    /**
+     * Validate and consume a single-use CAPTCHA pass token issued by verifyCaptcha().
+     */
+    public static function consumeCaptchaPass(string $passToken, string $scope = 'default'): bool
+    {
+        $passToken = trim($passToken);
+        if (!preg_match('/^[a-f0-9]{40}$/', $passToken) || !class_exists('PHLS')) {
+            return false;
+        }
+        $pKey = "phro_cap_pass_{$passToken}";
+        $pRec = PHLS::get($pKey);
+        PHLS::remove($pKey);
+        return is_array($pRec)
+            && !empty($pRec['client_hash'])
+            && hash_equals((string) $pRec['client_hash'], self::captchaClientHash($scope));
+    }
+
+    public static function enforceCaptcha(string $scope = 'default', ?array $input = null, ?int $threshold = null): bool
+    {
+        if (!self::isCaptchaRequired($scope, $threshold)) {
+            return true;
+        }
+        $src = $input ?? array_merge($_POST, $_GET);
+        if ($src === [] && PHP_SAPI !== 'cli') {
+            $rawBody = @file_get_contents('php://input');
+            if (is_string($rawBody) && $rawBody !== '') {
+                $dec = json_decode($rawBody, true);
+                if (is_array($dec)) $src = $dec;
+            }
+        }
+        $passTok = trim((string) ($src['_phro_captcha_pass'] ?? ($_SERVER['HTTP_X_PHRO_CAPTCHA_PASS'] ?? '')));
+        if ($passTok !== '' && self::consumeCaptchaPass($passTok, $scope)) {
+            return true;
+        }
+
+        $cid = trim((string) ($src['_phro_captcha_id'] ?? ''));
+        $ans = trim((string) ($src['_phro_captcha_answer'] ?? ''));
+        if ($cid !== '' && $ans !== '') {
+            $vr = self::verifyCaptcha($cid, $ans, $scope, false);
+            if (!empty($vr['ok'])) {
+                return true;
+            }
+        }
+
+        // Not verified -> block with HTTP 428 Precondition Required
+        $challenge = self::issueCaptcha($scope);
+        if (!headers_sent()) {
+            http_response_code(428);
+            $accept = (string) ($_SERVER['HTTP_ACCEPT'] ?? '');
+            $ct = (string) ($_SERVER['CONTENT_TYPE'] ?? '');
+            if (str_contains($accept, 'application/json') || str_contains($ct, 'application/json') || !empty($_SERVER['HTTP_X_REQUESTED_WITH'])) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'ok' => false,
+                    'captcha_required' => true,
+                    'error' => 'CAPTCHA verification required.',
+                    'challenge' => $challenge,
+                ], JSON_UNESCAPED_UNICODE);
+                return false;
+            }
+            header('Content-Type: text/html; charset=utf-8');
+        }
+        $cidEsc = htmlspecialchars($challenge['challenge_id'], ENT_QUOTES, 'UTF-8');
+        $prmEsc = htmlspecialchars($challenge['prompt'], ENT_QUOTES, 'UTF-8');
+        $svgHtml = $challenge['svg'] ?? '';
+        $choicesHtml = '';
+        if (!empty($challenge['choices'])) {
+            foreach ($challenge['choices'] as $ch) {
+                $tEsc = htmlspecialchars($ch['token'], ENT_QUOTES, 'UTF-8');
+                $choicesHtml .= "<button type=\"submit\" name=\"_phro_captcha_answer\" value=\"{$tEsc}\" style=\"padding:10px;border:1px solid #334155;border-radius:8px;background:#1e293b;cursor:pointer\">{$ch['svg']}</button>";
+            }
+            $choicesHtml = "<div style=\"display:flex;gap:10px;justify-content:center;margin:12px 0\">{$choicesHtml}</div>";
+        } else {
+            $choicesHtml = "<input type=\"text\" name=\"_phro_captcha_answer\" required autocomplete=\"off\" placeholder=\"Enter answer...\" style=\"width:100%;padding:10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#f8fafc;margin:12px 0;box-sizing:border-box\"><button type=\"submit\" style=\"width:100%;padding:10px;border:0;border-radius:8px;background:#38bdf8;color:#0f172a;font-weight:700;cursor:pointer\">Verify Human</button>";
+        }
+        $csrfField = self::csrfField();
+        echo "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Security Verification</title></head><body style=\"margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#020617;color:#e2e8f0;font-family:system-ui,sans-serif\"><form method=\"POST\" style=\"width:100%;max-width:360px;padding:24px;border-radius:12px;background:#0f172a;border:1px solid #1e293b;text-align:center\"><h3 style=\"margin:0 0 8px\">Human Verification</h3><p style=\"font-size:14px;color:#94a3b8;margin:0 0 14px\">{$prmEsc}</p>{$svgHtml}<input type=\"hidden\" name=\"_phro_captcha_id\" value=\"{$cidEsc}\">{$csrfField}{$choicesHtml}</form></body></html>";
+        return false;
+    }
+
+    /**
+     * Route middleware helper for zero-bypass CAPTCHA enforcement on protected routes.
+     */
+    public static function captchaMiddleware(string $scope = 'default', ?int $threshold = null): callable
+    {
+        return static function () use ($scope, $threshold): bool {
+            return self::enforceCaptcha($scope, null, $threshold);
+        };
+    }
+
     public static function guard(array $config = [])
     {
         if (self::$initialized) {
@@ -1389,7 +1750,15 @@ class PHRO
             'header' => ['enabled' => true, 'banned_user_agents' => ['sqlmap', 'nmap', 'nikto', 'badbot']],
             'honeypot' => ['enabled' => true, 'field_name' => 'user_email_confirm'],
             'open_redirect' => ['enabled' => true, 'allowed_hosts' => null],
-            'csrf' => ['enabled' => true, 'except' => []],
+            'csrf' => ['enabled' => true, 'except' => ['/_phro/captcha']],
+            'captcha' => [
+                'enabled' => true,
+                'threshold' => 3,
+                'ttl_minutes' => 5,
+                'pass_ttl_minutes' => 10,
+                'min_solve_ms' => 300,
+                'endpoint' => '/_phro/captcha',
+            ],
             // Safe same-host reverse-proxy defaults. Cloudflare requests are
             // additionally recognized by isTrustedProxyRequest().
             'trusted_proxies' => ['127.0.0.1', '::1'],
@@ -1584,9 +1953,11 @@ class PHRO
         // Cloudflare headers are trusted only when the direct peer is inside
         // an official Cloudflare network. Header names alone are spoofable
         // when an origin server is reachable directly.
-        if (empty($_SERVER['HTTP_CF_RAY']) ||
+        if (
+            empty($_SERVER['HTTP_CF_RAY']) ||
             empty($_SERVER['HTTP_CF_CONNECTING_IP']) ||
-            filter_var($_SERVER['HTTP_CF_CONNECTING_IP'], FILTER_VALIDATE_IP) === false) {
+            filter_var($_SERVER['HTTP_CF_CONNECTING_IP'], FILTER_VALIDATE_IP) === false
+        ) {
             return false;
         }
 
@@ -1601,13 +1972,27 @@ class PHRO
     private static function cloudflareProxyRanges(): array
     {
         return [
-            '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22',
-            '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
-            '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22',
-            '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
-            '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
-            '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32',
-            '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29',
+            '173.245.48.0/20',
+            '103.21.244.0/22',
+            '103.22.200.0/22',
+            '103.31.4.0/22',
+            '141.101.64.0/18',
+            '108.162.192.0/18',
+            '190.93.240.0/20',
+            '188.114.96.0/20',
+            '197.234.240.0/22',
+            '198.41.128.0/17',
+            '162.158.0.0/15',
+            '104.16.0.0/13',
+            '104.24.0.0/14',
+            '172.64.0.0/13',
+            '131.0.72.0/22',
+            '2400:cb00::/32',
+            '2606:4700::/32',
+            '2803:f800::/32',
+            '2405:b500::/32',
+            '2405:8100::/32',
+            '2a06:98c0::/29',
             '2c0f:f248::/32',
         ];
     }
@@ -1615,7 +2000,8 @@ class PHRO
     private static function isTrustedProxyAddress(string $address): bool
     {
         foreach (array_merge(self::$trusted_proxies, self::cloudflareProxyRanges()) as $rule) {
-            if (self::ipMatchesRule($address, $rule)) return true;
+            if (self::ipMatchesRule($address, $rule))
+                return true;
         }
         return false;
     }
@@ -2275,6 +2661,33 @@ class PHRO
     }
 
     /**
+     * Enable or disable CSRF verification for the most recently defined route or group.
+     *
+     * @param bool $enabled Pass false to exempt from CSRF (e.g. webhooks/APIs) or true to enforce CSRF.
+     * @return $this
+     */
+    public function csrf(bool $enabled = true): self
+    {
+        $keys_to_modify = is_array(self::$last_route_key) ? self::$last_route_key : [self::$last_route_key];
+        foreach ($keys_to_modify as $key) {
+            if (isset(self::$routes[$key])) {
+                self::$routes[$key]['csrf'] = $enabled;
+            }
+        }
+        return $this;
+    }
+
+    /**
+     * Exempt the most recently defined route or group from CSRF verification.
+     *
+     * @return $this
+     */
+    public function withoutCsrf(): self
+    {
+        return $this->csrf(false);
+    }
+
+    /**
      * Attaches response headers to the most recently defined route or group.
      * This is an all-in-one, highly powerful method with an extensive list of shortcuts
      * and intelligent mixed-array support.
@@ -2664,12 +3077,12 @@ class PHRO
     public static function gatherRequestData(): array
     {
         $request_data = [
-            'params' => self::$params ?? [],
+            'params' => (self::$route_params !== []) ? self::$route_params : (self::$params ?? []),
             'headers' => self::gatherHeaders(),
             'cookies' => $_COOKIE,
             'data' => self::gatherInputData(),
             'agent' => self::gatherAgentInfo(),
-            'client' => (self::$footprint === true) ? self::footprint() : self::userAgentInfo() ?? self::footprint(),
+            'client' => (self::$footprint === true) ? self::footprint() : self::gatherAgentInfo(),
             'server' => $_SERVER
         ];
         return $request_data;
@@ -2900,7 +3313,9 @@ class PHRO
                 }
 
                 curl_multi_remove_handle($mh, $ch);
-                if (is_resource($ch)) { curl_close($ch); }
+                if (is_resource($ch)) {
+                    curl_close($ch);
+                }
             }
 
             curl_multi_close($mh);
@@ -3195,6 +3610,7 @@ class PHRO
         }
 
         if ($matched) {
+            self::$route_params = $temp_params;
             self::$params = $temp_params; // রুট সম্পূর্ণ ম্যাচ হলেই self::$params আপডেট করা হচ্ছে
 
             self::$matched_route['short'] = $route['short'];
@@ -3224,7 +3640,9 @@ class PHRO
             return self::$routes;
         }
         foreach (self::$routes as $route) {
-            $isMatch = ((isset($route['short']) && $route['short'] === $path) || (isset($route['link']) && $route['link'] === $path));
+            $isMatch = ((isset($route['short']) && $route['short'] === $path)
+                || (isset($route['url']) && $route['url'] === $path)
+                || (isset($route['link']) && $route['link'] === $path));
             if ($isMatch && (!isset($route['method']) || $route['method'] === $method)) {
                 return $route;
             }
@@ -3401,7 +3819,8 @@ class PHRO
     public static function source($short, $method = 'GET')
     {
         foreach (self::$routes as $route) {
-            if ($route['short'] === $short && $route['method'] === strtoupper($method)) {
+            $mLow = strtolower($method);
+            if ((($route['short'] ?? null) === $short || ($route['url'] ?? null) === $short) && strtolower((string) ($route['method'] ?? '')) === $mLow) {
                 if (is_callable($route['callback'])) {
                     try {
                         $reflection = new \ReflectionFunction($route['callback']);
@@ -3432,6 +3851,41 @@ class PHRO
      *
      * @return string User's IP address.
      */
+    /**
+     * Execute a configuration/callback when the current request host or IP matches.
+     * Supports single string or array of hosts/IPs (with optional port or '*' wildcard).
+     */
+    public static function ifHost(string|array $hosts, callable $callback): bool
+    {
+        $rawHost = strtolower(trim((string) ($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? '')));
+        if ($rawHost === '') {
+            return false;
+        }
+        $hostOnly = str_contains($rawHost, ':') && !str_starts_with($rawHost, '[')
+            ? explode(':', $rawHost, 2)[0]
+            : $rawHost;
+
+        $targets = is_array($hosts) ? $hosts : [$hosts];
+        foreach ($targets as $target) {
+            $pattern = strtolower(trim((string) $target));
+            if ($pattern === '') {
+                continue;
+            }
+            $matched = false;
+            if ($pattern === $rawHost || $pattern === $hostOnly) {
+                $matched = true;
+            } elseif (str_contains($pattern, '*')) {
+                $regex = '/^' . str_replace('\*', '.*', preg_quote($pattern, '/')) . '$/i';
+                $matched = preg_match($regex, $rawHost) === 1 || preg_match($regex, $hostOnly) === 1;
+            }
+            if ($matched) {
+                $callback($rawHost);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static function getUserIP()
     {
         $remote = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
@@ -3443,7 +3897,8 @@ class PHRO
             // when the direct peer itself belongs to Cloudflare.
             if (self::isCloudflareProxyRequest()) {
                 $cloudflareClient = trim((string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
-                if (filter_var($cloudflareClient, FILTER_VALIDATE_IP)) return $cloudflareClient;
+                if (filter_var($cloudflareClient, FILTER_VALIDATE_IP))
+                    return $cloudflareClient;
             }
 
             // Walk X-Forwarded-For from the trusted edge inward. This ignores
@@ -3454,22 +3909,28 @@ class PHRO
             ), static fn($ip) => filter_var($ip, FILTER_VALIDATE_IP) !== false));
             $forwarded[] = $remote;
             for ($i = count($forwarded) - 1; $i >= 0; $i--) {
-                if (!self::isTrustedProxyAddress($forwarded[$i])) return $forwarded[$i];
+                if (!self::isTrustedProxyAddress($forwarded[$i]))
+                    return $forwarded[$i];
             }
 
             $realIp = trim((string) ($_SERVER['HTTP_X_REAL_IP'] ?? ''));
-            if (filter_var($realIp, FILTER_VALIDATE_IP)) return $realIp;
+            if (filter_var($realIp, FILTER_VALIDATE_IP))
+                return $realIp;
             return $remote;
         }
 
-        if ($remoteIsValid) return $remote;
+        if ($remoteIsValid)
+            return $remote;
 
         $candidates = [];
 
         // Keep proxy headers as a fallback when the direct peer is unavailable.
-        if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) $candidates[] = $_SERVER['HTTP_CF_CONNECTING_IP'];
-        if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) $candidates = array_merge($candidates, explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']));
-        if (!empty($_SERVER['HTTP_X_REAL_IP'])) $candidates[] = $_SERVER['HTTP_X_REAL_IP'];
+        if (!empty($_SERVER['HTTP_CF_CONNECTING_IP']))
+            $candidates[] = $_SERVER['HTTP_CF_CONNECTING_IP'];
+        if (!empty($_SERVER['HTTP_X_FORWARDED_FOR']))
+            $candidates = array_merge($candidates, explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']));
+        if (!empty($_SERVER['HTTP_X_REAL_IP']))
+            $candidates[] = $_SERVER['HTTP_X_REAL_IP'];
 
         foreach ($candidates as $candidate) {
             $candidate = trim((string) $candidate);
@@ -3554,20 +4015,22 @@ class PHRO
     {
         $input_data = [];
         $raw_body = file_get_contents('php://input');
+        $content_type = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ($_SERVER['HTTP_CONTENT_TYPE'] ?? '')));
 
-        if ($raw_body) {
+        if ($raw_body !== false && $raw_body !== '') {
             $json_data = json_decode($raw_body, true);
             if (json_last_error() === JSON_ERROR_NONE && is_array($json_data)) {
                 $input_data = $json_data;
-            } else {
-                // If not JSON, maybe form-data? Let's try parsing.
+            } elseif ($content_type === '' || str_contains($content_type, 'application/x-www-form-urlencoded')) {
                 parse_str($raw_body, $parsed_data);
-                $input_data = $parsed_data;
+                if (is_array($parsed_data)) {
+                    $input_data = $parsed_data;
+                }
             }
         }
 
-        // POST data has higher priority than GET data if keys conflict
-        return array_merge($_GET, $_POST, $input_data);
+        // $_POST overrides parsed raw/query keys; JSON/PUT/PATCH body overrides $_GET when $_POST is empty
+        return array_merge($_GET, $input_data, $_POST);
     }
 
     /**
@@ -3587,6 +4050,12 @@ class PHRO
                     $header_key = strtolower(str_replace('_', '-', substr($key, 5)));
                     $headers[$header_key] = $value;
                 }
+            }
+            if (!isset($headers['content-type']) && isset($_SERVER['CONTENT_TYPE'])) {
+                $headers['content-type'] = $_SERVER['CONTENT_TYPE'];
+            }
+            if (!isset($headers['content-length']) && isset($_SERVER['CONTENT_LENGTH'])) {
+                $headers['content-length'] = $_SERVER['CONTENT_LENGTH'];
             }
         }
 
@@ -3818,11 +4287,13 @@ class PHRO
             return $cached;
         }
 
-        if (!filter_var(
-            $userIP,
-            FILTER_VALIDATE_IP,
-            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-        )) {
+        if (
+            !filter_var(
+                $userIP,
+                FILTER_VALIDATE_IP,
+                FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+            )
+        ) {
             return self::geoCacheStore(
                 'client:' . $userIP,
                 $default_ip_info,
@@ -3856,10 +4327,14 @@ class PHRO
 
                 if (curl_errno($ch) || $httpCode !== 200) {
                     // Log only if needed, kept silent to keep logs clean during fallback switch
-                    if ($ch !== false) { curl_close($ch); }
+                    if ($ch !== false) {
+                        curl_close($ch);
+                    }
                     continue; // Move to next provider
                 }
-                if ($ch !== false) { curl_close($ch); }
+                if ($ch !== false) {
+                    curl_close($ch);
+                }
 
                 $data = json_decode($response, true);
                 if (!$data)
@@ -3997,10 +4472,14 @@ class PHRO
                 $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
                 if (curl_errno($ch) || $httpCode !== 200) {
-                    if ($ch !== false) { curl_close($ch); }
+                    if ($ch !== false) {
+                        curl_close($ch);
+                    }
                     continue;
                 }
-                if ($ch !== false) { curl_close($ch); }
+                if ($ch !== false) {
+                    curl_close($ch);
+                }
 
                 $data = json_decode($response, true);
                 if (!$data)
@@ -4187,11 +4666,15 @@ class PHRO
 
         if (curl_errno($ch)) {
             $curl_error = curl_error($ch);
-            if (is_resource($ch)) { curl_close($ch); }
+            if (is_resource($ch)) {
+                curl_close($ch);
+            }
             throw new Exception('Curl error: ' . $curl_error);
         }
 
-        if (is_resource($ch)) { curl_close($ch); }
+        if (is_resource($ch)) {
+            curl_close($ch);
+        }
         return $response;
     }
 
@@ -4411,10 +4894,15 @@ class PHRO
                 throw new Exception('Decryption key is not properly set.');
             }
 
-            $decodedData = base64_decode(strtr($encryptedData, '-_', '+/'));
-
+            if (!is_string($encryptedData) || $encryptedData === '') {
+                return null;
+            }
+            $decodedData = base64_decode(strtr($encryptedData, '-_', '+/'), true);
             $ivLength = openssl_cipher_iv_length('aes-256-gcm');
             $tagLength = 16;
+            if (!is_string($decodedData) || strlen($decodedData) <= ($ivLength + $tagLength)) {
+                throw new Exception('Invalid encrypted payload length.');
+            }
             $iv = substr($decodedData, 0, $ivLength);
             $tag = substr($decodedData, $ivLength, $tagLength);
             $encryptedPayload = substr($decodedData, $ivLength + $tagLength);
@@ -4497,6 +4985,7 @@ class PHRO
 
         // --- 2. Initialize self::$params with transformed agent info ---
         // Start with a clean self::$params. Agent info is a core part of client identity.
+        $preservedRouteParams = is_array(self::$params) ? self::$params : [];
         $agentInfo = self::gatherAgentInfo();
         self::$params = $agentInfo; // Start self::$params with client's agent info
 
@@ -4599,8 +5088,8 @@ class PHRO
 
         // --- 9. Merge all other raw data into self::$params at the end ---
         // This ensures all $_SERVER, $_GET, etc. are also available, but specific clientX keys are prioritized.
-        // Also merge back raw_data to have all original headers etc.
-        self::$params = array_merge($raw_data, self::$params);
+        // Also merge back raw_data to have all original headers etc., preserving matched route params
+        self::$params = array_merge($raw_data, self::$params, $preservedRouteParams);
 
         // --- 10. Handle Encrypted Data Print ---
         if (self::$printData === true) {
@@ -4612,15 +5101,24 @@ class PHRO
         return self::$params;
     }
 
+    private static function projectRoutePrefix(): string
+    {
+        $raw = (class_exists('PHCO', false) && method_exists('PHCO', 'pre')) ? (string) PHCO::pre() : '';
+        $clean = strtolower((string) preg_replace('/[^a-z0-9]/i', '', rtrim($raw, '_')));
+        return ($clean !== '' ? $clean : 'root') . '_';
+    }
+
     /**
      * Keeps tracking enabled while avoiding redundant cookie refreshes on
      * framework-internal configuration requests.
      */
     private static function shouldRefreshIdentityCookie(): bool
     {
-        if (class_exists('PHMO', false)
+        if (
+            class_exists('PHMO', false)
             && method_exists('PHMO', 'isProbeRequest')
-            && PHMO::isProbeRequest()) {
+            && PHMO::isProbeRequest()
+        ) {
             return false;
         }
 
@@ -4629,14 +5127,16 @@ class PHRO
             PHP_URL_PATH
         ));
         $base_path = '/' . trim((string) self::$base_path, '/');
-        if ($base_path !== '/' && (
-            $request_path === $base_path
-            || str_starts_with($request_path, $base_path . '/')
-        )) {
+        if (
+            $base_path !== '/' && (
+                $request_path === $base_path
+                || str_starts_with($request_path, $base_path . '/')
+            )
+        ) {
             $request_path = substr($request_path, strlen($base_path)) ?: '/';
         }
 
-        return ('/' . ltrim($request_path, '/')) !== '/_phfy/config';
+        return ('/' . ltrim($request_path, '/')) !== ('/' . self::projectRoutePrefix() . 'phfy/config');
     }
 
     /**
@@ -5290,7 +5790,7 @@ class PHRO
                     // Execute query (Ensure PHDB class exists and select() returns iterable)
                     if (!class_exists('PHDB'))
                         return [];
-                    $results = \PHDB::select($table, $select_cols, $where, null, $limit, $order);
+                    $results = \PHDB::select($table, $select_cols, is_array($where) ? $where : [], $limit, null, $order);
 
                     if (!$results || !is_iterable($results))
                         return [];
@@ -5618,6 +6118,18 @@ class PHRO
      */
     public static function listen($error_handler = null)
     {
+        if (class_exists('PHMO', false)) {
+            $phmoCfg = PHMO::config();
+            if (!empty($phmoCfg['enabled'])) {
+                PHMO::registerRoutes();
+            }
+        }
+        if (class_exists('PHPB', false)) {
+            PHPB::registerRoutes();
+        }
+        if (class_exists('PHWK', false)) {
+            PHWK::registerRoutes();
+        }
         $requestMethod = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
         $requestPath = rawurldecode((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH));
         if (
@@ -5672,10 +6184,11 @@ class PHRO
         }
 
         self::get("/app.js", function ($data) {
-            $source = DIR::path("js:PHJS-min.php");
-            $etag = '"' . hash('sha256', $source . '|' . filemtime($source) . '|' . filesize($source) . '|' . (PHDE::isDebug() ? 'debug' : 'release')) . '"';
+            $source = DIR::path("js:PHJS.php");
+            $phevTag = class_exists('PHEV') ? json_encode(PHEV::clientConfig()) : '';
+            $etag = '"' . hash('sha256', $source . '|' . filemtime($source) . '|' . filesize($source) . '|' . (PHDE::isDebug() ? 'debug' : 'release') . '|' . $phevTag) . '"';
             header_remove('Set-Cookie');
-            header('Cache-Control: public, max-age=604800, immutable', true);
+            header('Cache-Control: public, max-age=0, must-revalidate', true);
             header('ETag: ' . $etag);
             header('Vary: Accept-Encoding');
             header('X-Content-Type-Options: nosniff');
@@ -5684,13 +6197,24 @@ class PHRO
                 http_response_code(304);
                 exit;
             }
-            import("js:PHJS-min.php");
+            import("js:PHJS.php");
             exit;
         })->header(['js', 'asset'])->name("app-js")->allow();
+        
+        if (class_exists('PHAU') && method_exists('PHAU', 'identityLib')) {
+            PHAU::identityLib();
+        }
 
         self::get("/sw.js", function ($data) {
             $source = DIR::path("js:SW.php");
-            $etag = '"' . hash('sha256', $source . '|' . filemtime($source) . '|' . filesize($source)) . '"';
+            if (!is_string($source) || !is_file($source)) {
+                http_response_code(404);
+                exit;
+            }
+            ob_start();
+            include $source;
+            $workerJs = (string) ob_get_clean();
+            $etag = '"' . hash('sha256', $workerJs) . '"';
             header_remove('Set-Cookie');
             header('Cache-Control: no-cache, no-store, max-age=0, must-revalidate', true);
             header('Pragma: no-cache');
@@ -5698,18 +6222,19 @@ class PHRO
             header('ETag: ' . $etag);
             header('Vary: Accept-Encoding');
             header('X-Content-Type-Options: nosniff');
+            header('Service-Worker-Allowed: ' . PHCO::path());
             if (self::requestEtagMatches($etag)) {
                 http_response_code(304);
                 exit;
             }
-            import("js:SW.php");
+            echo $workerJs;
             exit;
         })->header([
-            'js',
-            'Cache-Control' => 'no-cache, max-age=0, must-revalidate',
-        ])->name("sw-js")->allow();
+                    'js',
+                    'Cache-Control' => 'no-cache, max-age=0, must-revalidate',
+                ])->name("sw-js")->allow();
 
-        self::get("/_phjs/network-info", function ($data) {
+        self::get('/' . self::projectRoutePrefix() . 'phjs/network-info', function ($data) {
             $footprint = self::footprint();
             $geo = self::_fetchUserIPInfoWithRetry(
                 $footprint['clientIP'] ?? self::getUserIP()
@@ -5733,9 +6258,9 @@ class PHRO
             echo json_encode($network, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             exit;
         })->header([
-            'json',
-            'Cache-Control' => 'private, max-age=3600, stale-while-revalidate=3600',
-        ])->name("phjs-network-info")->allow();
+                    'json',
+                    'Cache-Control' => 'private, max-age=3600, stale-while-revalidate=3600',
+                ])->name("phjs-network-info")->allow();
 
         self::get("/manifest.json", function ($data) {
             if (self::$manifest_config !== null) {
@@ -5952,6 +6477,25 @@ class PHRO
             exit;
         })->header(['text'])->name("robots")->allow();
 
+        self::get("/_phro/captcha", function ($data) {
+            $scope = trim((string) ($data['params']['scope'] ?? $_GET['scope'] ?? 'default')) ?: 'default';
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store, private');
+            echo json_encode(['ok' => true, 'challenge' => self::issueCaptcha($scope)], JSON_UNESCAPED_UNICODE);
+        })->name("phro.captcha.issue")->disallow();
+
+        self::post("/_phro/captcha", function ($data) {
+            $body = is_array($data['data'] ?? null) ? $data['data'] : [];
+            $cid = (string) ($body['challenge_id'] ?? $body['_phro_captcha_id'] ?? $_POST['challenge_id'] ?? '');
+            $ans = (string) ($body['answer'] ?? $body['_phro_captcha_answer'] ?? $_POST['answer'] ?? '');
+            $scope = trim((string) ($body['scope'] ?? $_POST['scope'] ?? 'default')) ?: 'default';
+            $res = self::verifyCaptcha($cid, $ans, $scope, true);
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store, private');
+            if (empty($res['ok'])) http_response_code(422);
+            echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        })->name("phro.captcha.verify")->disallow();
+
         // ১. ইনিশিয়ালাইজেশন নিশ্চিত করা
         if (!self::$initialized)
             self::initialize();
@@ -5978,14 +6522,16 @@ class PHRO
 
             foreach ($a_parts as $part) {
                 $a_score = $a_score << 1; // Left Shift: আগের ভ্যালুকে দ্বিগুণ করে (বাম দিকের সেগমেন্টের প্রায়োরিটি বেশি)
-                if ($part !== '' && $part[0] !== '@') {
+                $isDynA = ($part !== '' && ($part[0] === '@' || ($part[0] === '{' && str_ends_with($part, '}'))));
+                if ($part !== '' && !$isDynA) {
                     $a_score += 1; // Static হলে ১ যোগ
                 }
             }
 
             foreach ($b_parts as $part) {
                 $b_score = $b_score << 1;
-                if ($part !== '' && $part[0] !== '@') {
+                $isDynB = ($part !== '' && ($part[0] === '@' || ($part[0] === '{' && str_ends_with($part, '}'))));
+                if ($part !== '' && !$isDynB) {
                     $b_score += 1;
                 }
             }
@@ -6021,13 +6567,19 @@ class PHRO
                 $route_part = $route_url_parts[$i];
                 $server_part = $server_url_parts[$i];
 
+                $paramKey = null;
                 if (isset($route_part[0]) && $route_part[0] === '@') {
+                    $paramKey = substr($route_part, 1);
+                } elseif (preg_match('/^\{([A-Za-z_][A-Za-z0-9_]*)\}$/', $route_part, $pm)) {
+                    $paramKey = $pm[1];
+                }
+                if ($paramKey !== null) {
                     // ক্রিটিক্যাল ফিক্স: '/' বা খালি স্ট্রিং কখনোই ডাইনামিক প্যারামিটার হতে পারে না
                     if ($server_part === '/' || $server_part === '') {
                         $url_matches = false;
                         break;
                     }
-                    $temp_params[substr($route_part, 1)] = $server_part;
+                    $temp_params[$paramKey] = urldecode($server_part);
                 } elseif ($route_part !== $server_part) {
                     $url_matches = false;
                     break;
@@ -6035,11 +6587,9 @@ class PHRO
             }
 
             if ($url_matches) {
-                // যেহেতু রুটগুলো হাই-স্কোর থেকে লো-স্কোরে সাজানো, 
-                // তাই প্রথম যে রুটটি ম্যাচ করবে, সেটিই হলো সবচেয়ে "Specific" এবং সঠিক রুট!
-                if ($found_url_pattern === null || $current_score >= $best_score) {
+                // Routes are already sorted high-score to low-score; lock onto the first matching pattern.
+                if ($found_url_pattern === null) {
                     $found_url_pattern = $route['url'];
-                    $best_score = $current_score;
                 }
 
                 // একবার প্যাটার্ন লক হয়ে গেলে, অন্য কোনো ডাইনামিক ওভাররাইট অ্যালাউ করব না।
@@ -6048,6 +6598,7 @@ class PHRO
                     $allowed_methods_for_url[] = strtoupper($route['method']);
 
                     if (strtolower($route['method']) === $request_method && !$matched_route) {
+                        self::$route_params = $temp_params;
                         self::$params = $temp_params;
                         self::$matched_route = $route;
                         self::$callback = $route['callback'];
@@ -6062,11 +6613,25 @@ class PHRO
         if (in_array('GET', $allowed_methods_for_url)) {
             $allowed_methods_for_url[] = 'HEAD';
             // যদি রিকোয়েস্টটি HEAD হয় এবং কোনো GET রুট ম্যাচ করে, কিন্তু কোনো explicit HEAD রুট না থাকে
-            if ($request_method === 'head' && !$matched_route) {
-                // GET রুটটিকেই matched_route হিসেবে ব্যবহার করা হবে
+            if ($request_method === 'head' && !$matched_route && $found_url_pattern !== null) {
+                // ম্যাচ করা GET রুটটিকেই matched_route হিসেবে ব্যবহার করা হবে
                 foreach (self::$routes as $route) {
-                    if ($route['url'] === ($matched_route['url'] ?? $route['url']) && $route['method'] === 'get') {
+                    if ($route['url'] === $found_url_pattern && $route['method'] === 'get') {
                         $matched_route = $route;
+                        self::$matched_route = $route;
+                        self::$callback = $route['callback'];
+                        self::$matched = true;
+                        $rParts = ($route['url'] === '/') ? ['/'] : explode('/', trim($route['url'], '/'));
+                        $headParams = [];
+                        foreach ($rParts as $idx => $rPart) {
+                            if (isset($rPart[0]) && $rPart[0] === '@') {
+                                $headParams[substr($rPart, 1)] = urldecode((string) ($server_url_parts[$idx] ?? ''));
+                            } elseif (preg_match('/^\{([A-Za-z_][A-Za-z0-9_]*)\}$/', $rPart, $pm)) {
+                                $headParams[$pm[1]] = urldecode((string) ($server_url_parts[$idx] ?? ''));
+                            }
+                        }
+                        self::$route_params = $headParams;
+                        self::$params = $headParams;
                         break;
                     }
                 }
@@ -6105,7 +6670,16 @@ class PHRO
             // --- Global Try-Catch for Guard and Route Callback ---
             try {
                 if (self::$guard_config !== null && !self::$guard_activated) {
-                    self::$guard_instance = new PhroGuard(self::$guard_config, $request_data);
+                    $effectiveGuardConfig = self::$guard_config;
+                    if (array_key_exists('csrf', $matched_route) && is_bool($matched_route['csrf'])) {
+                        if ($matched_route['csrf'] === false) {
+                            $effectiveGuardConfig['csrf'] = array_merge((array) ($effectiveGuardConfig['csrf'] ?? []), ['enabled' => false]);
+                        } else {
+                            $effectiveGuardConfig['csrf'] = ['enabled' => true, 'except' => []];
+                            self::ensureCsrfToken();
+                        }
+                    }
+                    self::$guard_instance = new PhroGuard($effectiveGuardConfig, $request_data);
                     self::$guard_instance->protect(); // This will run all shields except attempt_shield initially
                     self::$guard_activated = true;
                 }
@@ -6144,7 +6718,7 @@ class PHRO
 
                     error_log(sprintf(
                         'Unhandled %s: %s in %s:%d',
-                        $e::class,
+                            $e::class,
                         $e->getMessage(),
                         $e->getFile(),
                         $e->getLine()
@@ -6217,12 +6791,14 @@ class PHRO
                     }
 
                     if ($result !== true) {
+                        self::finalizeCachePolicy($matched_route['headers'] ?? []);
                         return;
                     }
                 }
             } catch (\Throwable $e) {
                 if ($e instanceof PhroSecurityException) {
                     $code = $e->getCode() ?: 403;
+                    self::finalizeCachePolicy(['Cache-Control' => 'no-store, private']);
                     if (is_callable($error_handler)) {
                         $error_handler($code, $e->getMessage(), $e->getFile() . ":" . $e->getLine());
                     } else {
@@ -6233,12 +6809,14 @@ class PHRO
                 }
 
                 // normal error (500)
+                self::finalizeCachePolicy($matched_route, 'no-store, private');
                 if (is_callable($error_handler)) {
                     $error_handler(500, $e->getMessage(), $e->getFile() . ":" . $e->getLine());
                 } else {
                     http_response_code(500);
                     echo "<h1>500 Server Error</h1>";
                 }
+                return;
             }
 
             // রেসপন্স হেডার সেট করা
@@ -6439,7 +7017,7 @@ class PHRO
 
             self::$callback_context_vars = $final_data;
             $importer = Importer::getInstance();
-            $importer->setContext(self::$params);
+            $importer->setContext((self::$route_params !== []) ? self::$route_params : self::$params);
 
             self::executeCallback($matched_route['callback'], $final_data, $error_handler);
 
@@ -6646,6 +7224,12 @@ class PHRO
             }
 
             // বাকি সব সাধারণ PHP error → 500
+            if (!empty($GLOBALS['__mystack_report_core_error']) && is_callable($GLOBALS['__mystack_report_core_error'])) {
+                $GLOBALS['__mystack_report_core_error'](get_class($e), (string) $e->getMessage(), (string) $e->getFile(), (int) $e->getLine());
+            }
+            if (class_exists('PHDE', false) && PHDE::isDebug() && method_exists('PHDE', 'captureThrowable')) {
+                PHDE::captureThrowable($e);
+            }
             $code = 500;
             $message = $e->getMessage();   // ফাইল-লাইন এখানেও যোগ করা যাবে না যদি custom handler থাকে
             $at = $e->getFile() . ":" . $e->getLine();

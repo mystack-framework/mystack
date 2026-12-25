@@ -15,8 +15,8 @@
  * 
  * Usage Example:
  * ```php
- * $encrypted = PHED::encrypt('sensitive_data');
- * $decrypted = PHED::decrypt($encrypted);
+ * $encrypted = PHED::make('sensitive_data', 'en');
+ * $decrypted = PHED::make($encrypted['data'], 'de');
  * ```
  * 
  * @package    MyStack
@@ -194,7 +194,7 @@ class PHED {
     public function hide($string, $key, $action) {
         try {
             // Validate action type
-            if (!in_array($action, ['encrypt', 'decrypt'])) {
+            if (!in_array($action, ['encrypt', 'decrypt'], true)) {
                 throw new Exception('Invalid action specified.');
             }
 
@@ -212,7 +212,7 @@ class PHED {
                 }
 
                 // Encrypt the string
-                $encryption_result = $this->encrypt_string($string, $derived_key);
+                $encryption_result = $this->encrypt_string((string) $string, $derived_key);
                 if ($encryption_result['status'] === false) {
                     return $encryption_result;
                 }
@@ -238,7 +238,10 @@ class PHED {
                 $encrypted_data = base64_encode(substr($decoded, 16));
 
                 // Derive the encryption key from the salt
-                $derived_key = $this->derive_key($key, $salt);
+                $derived_key = $this->derive_key((string) $key, $salt);
+                if ($derived_key === false) {
+                    throw new Exception('Key derivation failed.');
+                }
 
                 // Decrypt the data
                 return $this->decrypt_string($encrypted_data, $derived_key);

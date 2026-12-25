@@ -1,7 +1,7 @@
 # PHCS API
 
 Source: `library/PHCS.php`  
-SHA-256: `a4776ca68af97ed461e1a61a17342259261dfa87bb5d3ce04dd3a53abee7bd27`
+SHA-256: `fd2bb3e529c7d769faeb35062711cd8f0500eb70951e806720db2909a7c0f88b`
 
 Classes: `PHCS`
 

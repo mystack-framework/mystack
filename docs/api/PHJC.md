@@ -1,7 +1,7 @@
 # PHJC API
 
 Source: `library/PHJC.php`  
-SHA-256: `f514aabe8bc2476b9f02163d474993b9e31dd2343292231cd6714d318cfe5a3d`
+SHA-256: `7f0e2b0fa71d284c388d20866d8ee8af85e92fd8a77fef6137b4c1041379e32f`
 
 Classes: `PHJC`
 

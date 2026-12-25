@@ -203,13 +203,13 @@ $debug = PHDE::isDebug();
 | `php mystack update [path]` | allowlisted path compare, confirm, apply |
 | `php mystack update [path] --yes` | prompt ছাড়া verified apply |
 
-`make:command Report` একটি flat `app/ReportCommand.php` বানায়; `commandName()`, `description()` ও `handle()` থাকলে পরের invocation-এ command auto-discover হয়। Discovery শুধু source token পড়ে—`list`, `help`, `doctor`, `audit` বা dispatch lookup-এ কোনো application code execute হয় না, তাই `commandName()`/`description()` অবশ্যই literal string রিটার্ন করতে হবে। Queue/scheduler metadata `.mystack/console.sqlite`-এ WAL mode-এ থাকে এবং single-host application state—multi-server shared queue নয়। `queue:work` শুরুতে `--timeout` (default ৯০০ সেকেন্ড)-এর বেশি পুরনো `running` reservation auto-reclaim করে `pending`-এ ফিরিয়ে দেয় (crashed worker recovery)। ॏ `queue:work --daemon`, `schedule:work --daemon` এবং `websocket:start` সাধারণ HTTP request-এ নয়, hosting supervisor/system service থেকে চালাতে হবে। Cleanup, rollback, forget ও flush-এ interactive confirmation বা `--yes` প্রয়োজন। Migration file আগে সফল `up()` চালায়, তারপর local applied registry-তে লিখে; `down()` ছাড়া rollback হয় না। Production schema change-এর আগে database backup/restore drill বাধ্যতামূলক।
+`make:command Report` একটি flat `app/ReportCommand.php` বানায়; `commandName()`, `description()` ও `handle()` থাকলে পরের invocation-এ command auto-discover হয়। Discovery শুধু source token পড়ে—`list`, `help`, `doctor`, `audit` বা dispatch lookup-এ কোনো application code execute হয় না, তাই `commandName()`/`description()` অবশ্যই literal string রিটার্ন করতে হবে। Queue/scheduler metadata `.mystack/console.sqlite`-এ WAL mode-এ থাকে এবং single-host application state—multi-server shared queue নয়। `queue:work` শুরুতে `--timeout` (default ৯০০ সেকেন্ড)-এর বেশি পুরনো `running` reservation auto-reclaim করে `pending`-এ ফিরিয়ে দেয় (crashed worker recovery)। `queue:work --daemon`, `schedule:work --daemon` এবং `websocket:start` সাধারণ HTTP request-এ নয়, hosting supervisor/system service থেকে চালাতে হবে। Cleanup, rollback, forget ও flush-এ interactive confirmation বা `--yes` প্রয়োজন। Migration file আগে সফল `up()` চালায়, তারপর local applied registry-তে লিখে; `down()` ছাড়া rollback হয় না। Production schema change-এর আগে database backup/restore drill বাধ্যতামূলক।
 
-`php mystack` সব OS-এ মূল fallback। Unix/macOS executable shebang এবং Windows CMD/PowerShell-এর policy-independent `mystack.cmd` launcher দিয়ে, আর Unix/macOS-এ executable shebang বা `mystack.sh` (সরাসরি `php` চালায়, তাই executable bit না-থাকলেও চলে) দিয়ে `mystack`-ও ব্যবহার করা যায়। `php mystack cli:install` user-level launcher তৈরি করে (Unix/macOS-এ `~/.local/bin/mystack`, Windows-এ `%LOCALAPPDATA%\MyStack\bin\mystack.cmd`) এবং প্রয়োজন হলে কোন directory `PATH`-এ দিতে হবে তা জানায়; এটি নিজে system PATH silently বদলায় না। Unix/macOS-এ `cli:install` প্রজেক্টের `mystack` executable bit-ও মেরামত করে (non-POSIX filesystem-এ কপির সময় যা হারায়), আর `cli:status` সেটা `project_direct_executable` হিসেবে রিপোর্ট করে। machine-readable output অপরিবর্তিত রাখে; `NO_COLOR=1` বা `--no-ansi` color/TUI escape code বন্ধ করে।
+`php mystack` সব OS-এ মূল fallback। Unix/macOS executable shebang এবং Windows CMD/PowerShell-এর policy-independent `mystack.cmd` launcher দিয়ে, আর Unix/macOS-এ executable shebang বা `mystack.sh` (সরাসরি `php` চালায়, তাই executable bit না-থাকলেও চলে) দিয়ে `mystack`-ও ব্যবহার করা যায়। `php mystack cli:install` user-level launcher তৈরি করে (Unix/macOS-এ `~/.local/bin/mystack`, Windows-এ `%LOCALAPPDATA%\MyStack\bin\mystack.cmd`) এবং প্রয়োজন হলে কোন directory `PATH`-এ দিতে হবে তা জানায়; এটি নিজে system PATH silently বদলায় না। Unix/macOS-এ `cli:install` প্রজেক্টের `mystack` executable bit-ও মেরামত করে (non-POSIX filesystem-এ কপির সময় যা হারায়), আর `cli:status` সেটা `project_direct_executable` হিসেবে রিপোর্ট করে। `--json` machine-readable output অপরিবর্তিত রাখে; `NO_COLOR=1` বা `--no-ansi` color/TUI escape code বন্ধ করে।
 
 Interactive mode-এ ASCII MyStack header, semantic INFO/SUCCESS/WARNING/ERROR badge, framed comparison এবং বাস্তব operation-stage progress দেখায়। `update --check` defaultভাবে changed file-এ focus করে এবং unchanged count দেখায়; সব file দেখতে `--verbose` দিন।
 
-Updater Release/version ব্যবহার করে না। এটি official rolling `main` snapshot থেকে `library/*`, `src/js/*`, `docs/*`, `mystack-extension-main/*`, `.htaccess`, `.github/CODEOWNERS`, `.github/workflows/docs.yml`, `AGENTS.md`, `CONTRIBUTING.md`, `LICENSE`, `MANUAL_BN.md`, `MANUAL_EN.md`, `NOTICE`, `README.md`, `llms.txt`, `llms-full.txt`, `mystack`, `mystack.cmd` file-by-file নেয়। VSIX package-এ ZIP path ও required extension manifest verify করা হয়। Root `.htaccess` private framework metadata, extension development files ও CLI file-এর HTTP access deny করে। Stage, hash, text/PHP/JS/VSIX validation এবং smoke pass না হলে rollback করে; upstream-এ অনুপস্থিত বলে local file delete করে না।
+Updater Release/version ব্যবহার করে না। এটি official rolling `main` snapshot থেকে `library/*`, `src/js/*`, `docs/*`, `mystack-extension-main/*`, `.htaccess`, `.github/CODEOWNERS`, `.github/workflows/docs.yml`, `AGENTS.md`, `CONTRIBUTING.md`, `LICENSE`, `MANUAL_BN.md`, `MANUAL_EN.md`, `NOTICE`, `README.md`, `llms.txt`, `llms-full.txt`, `mystack`, `mystack.cmd`, `mystack.sh` file-by-file নেয়। VSIX package-এ ZIP path ও required extension manifest verify করা হয়। Root `.htaccess` private framework metadata, extension development files ও CLI file-এর HTTP access deny করে। Stage, hash, text/PHP/JS/VSIX validation এবং smoke pass না হলে rollback করে; upstream-এ অনুপস্থিত বলে local file delete করে না।
 
 ### License, ownership ও contribution
 
@@ -454,7 +454,7 @@ Responsive, state, dark mode, layout, color, typography, animation এবং adv
 
 ## 10. PHJS self-contained browser runtime
 
-`/app.js` সরাসরি `src/js/PHJS-min.php` থেকে PHRO serve করে। এটি canonical PHP-aware source। Runtime নিজে একবার init হয় এবং একই page/request পুনরায় অপ্রয়োজনীয়ভাবে fetch না করার জন্য in-flight request ও page cache de-duplication রাখে।
+`/app.js` সরাসরি `src/js/PHJS.php` থেকে PHRO serve করে। এটি canonical PHP-aware source। Runtime নিজে একবার init হয় এবং একই page/request পুনরায় অপ্রয়োজনীয়ভাবে fetch না করার জন্য in-flight request ও page cache de-duplication রাখে।
 
 ### PHP থেকে JS
 
@@ -490,17 +490,12 @@ State/store, component lifecycle, async component, props/slots/context, forms, v
 
 Debug mode-এ `Ctrl+Shift+D` দিয়ে PHJS DevTools এবং `Ctrl+K` দিয়ে command palette খোলা যায়।
 
-### Synchronization
+### Canonical Runtime (PHJS.php & SW.php)
 
-PHJS behavior update করলে অন্তত এগুলো equivalent রাখতে হবে:
+- `src/js/PHJS.php` — `/app.js`-এর মূল ক্যানোনিকাল PHP-aware রানটাইম।
+- `src/js/SW.php` — `/sw.js` Service Worker-এর মূল ক্যানোনিকাল সোর্স।
 
-- `src/js/PHJS-min.php` — main/canonical
-- `src/js/PHJS.php`
-- `src/js/phjs.js`
-- `src/js/phjs.min.js`
-- changed behavior-এর related runtime copy
-
-PHP interpolation plain JS-এ verbatim copy করবেন না; resolved equivalent রাখুন। শেষে `php mystack smoke`-এর synchronized build এবং Bengali UTF-8 test pass করান। Service Worker-এর canonical source `src/js/SW.php`; সংশ্লিষ্ট `sw.js` synchronized রাখুন।
+র‍্যানটাইম বা Service Worker-এ কোনো পরিবর্তন সরাসরি এই দুটি মূল ফাইলেই করুন এবং শেষে `php mystack smoke`-এর canonical build ও Bengali UTF-8 test pass করান।
 
 ## 11. Authentication, JWT, encryption ও 2FA
 
@@ -657,31 +652,39 @@ if (!empty($payment['success'])) {
 }
 ```
 
-প্রথমে capability দেখুন:
+প্রথমে capability দেখুন এবং চাইলে key ছাড়াই লোকাল `->fake()` সিমুলেটরে টেস্ট করুন:
 
 ```php
-$available = PHPA::available();
+$available = PHPA::available(); // 35টি গেটওয়ে (Global, Crypto, BD — EPS সহ)
 $capability = PHPA::gatewayCapabilities('bkash');
+
+// লোকাল সিমুলেটর (Fake Mode — কোনো API key ছাড়াই DevTools Pay ট্যাব বা কোডে টেস্ট)
+$sim = PHPA::bkash()->fake()->charge(250, 'BDT', 'ORD-101');
+$verified = PHPA::bkash()->fake()->verify($sim['transaction_id']);
+
+// Facade shorthand
+$res = PHPA::charge(25.00, 'USD', 'stripe', 'ORD-102', ['keys' => ['sk_test_...']]);
+$hook = PHPA::handleWebhook('stripe', $payload, $headers, ['secret' => 'whsec_...']);
 ```
 
-Gateway অনুযায়ী `charge`, `verify`, `execute`, `refund`, `webhook` capability ভিন্ন। Live merchant account, keys, approval, callback URL ও official provider contract ছাড়া “adapter আছে” মানে live payment নিশ্চিত নয়। Webhook signature verify এবং order fulfillment idempotent করুন। Private gateway override:
+Gateway অনুযায়ী `charge`, `verify`, `execute`, `refund`, `webhook` capability ভিন্ন। Live merchant account, keys, approval, callback URL ও official provider contract ছাড়া “adapter আছে” মানে live payment নিশ্চিত নয়। Webhook signature verify এবং order fulfillment idempotent করুন। DevTools-এর **Pay** ট্যাব (`PHMO::devtools()`) থেকে যেকোনো পেমেন্ট/কুরিয়ার Fake/Sandbox মোডে টেস্ট করা যায়। Private gateway override:
 
 ```php
-PHPA::extend('privatepay', fn() => $customGateway);
+PHPA::extend('privatepay', PrivatePayGateway::class);
 ```
 
 ### Courier
 
 ```php
 $profile = PHPA::courierProfile('pathao');
-$courier = PHPA::courier('pathao')
-    ->configure(['token' => 'merchant-token'])
-    ->sandbox(true);
+$courier = PHPA::courier('redx')
+    ->fake(); // অথবা ->configure(['token' => 'merchant-token'])->sandbox(true)
 
-$result = $courier->track('CONSignment-ID');
+$parcel = $courier->create(['recipient_name' => 'Rahim', 'cod_amount' => 550]);
+$result = $courier->track($parcel['tracking_id']);
 ```
 
-Facade-এ ১০টি Bangladesh এবং ১০টি international courier profile রয়েছে। Exact operation/profile আগে `courierAvailable()` ও `courierProfile()` দিয়ে দেখুন। Merchant-specific contract `extendCourier()` দিয়ে inject করা যায়। Tracking UI PHUI/PHJS-এ same-origin secure helper ব্যবহার করে।
+Facade-এ ১০টি Bangladesh (Pathao, Steadfast, RedX OpenAPI, eCourier ও কনফিগারযোগ্য ক্যারিয়ার) এবং ১০টি international courier profile রয়েছে। Exact operation/profile আগে `courierAvailable()` ও `courierProfile()` দিয়ে দেখুন। Merchant-specific contract `extendCourier()` দিয়ে inject করা যায়। Tracking UI PHUI/PHJS-এ same-origin secure helper ব্যবহার করে।
 
 ## 14. PHFY notification ও Web Push
 
@@ -806,13 +809,13 @@ PHCD::initialize('/cdn', DIR::path('css'), DIR::path('js'));
 | `PHDB` | database/ORM | `error`, `id`, `affected`, `checker`, `connect`, `disconnect`, `query`, `fast`, `first`, `scalar`, `save`, `insert`, `batchInsert`, `update`, `delete`, `select`, `find`, `specificSelect`, `getValue`, `getSpecificValue`, `addDB`, `createTable`, `dropTable`, `alterTable`, `truncateTable`, `findBy`, `search`, `columns`, `deleteBy`, `paginate`, `sum`, `avg`, `max`, `min`, `count`, `exists`, `api`, `transaction`, `clean`, `array`, `array_get`, `array_set`, `close` |
 | `PHDE` | debug/error | `enableErrorReporting`, `disableErrorReporting`, `customErrorHandler`, `debug`, `isDebug`, `errors`, `errorJSON`, `getType`, `displayErrors`, `api`, `apibar`, `file`, `memory` |
 | `PHED` | encryption | `hide`, `make`, `score`, `key` |
-| `PHEM` | SMTP/IMAP/POP3 | `smtp`, `imap`, `pop`, `smtpLogin`, `imapLogin`, `popLogin`, `smtpGet`, `imapSend`, `popSend`, `imapGet`, `popGet`, `smtpSend`, `showLog`, `queue`, `queueSend` |
+| `PHEM` | SMTP/IMAP/POP3 ও Mail Studio | `smtp`, `imap`, `pop`, `smtpLogin`, `imapLogin`, `popLogin`, `smtpGet`, `imapSend`, `popSend`, `imapGet`, `popGet`, `smtpSend`, `send`, `showLog`, `getLog`, `testConnection`, `testSmtpConnection`, `testImapConnection`, `testPopConnection`, `renderTemplate`, `analyzeSpam`, `loadSavedProfile`, `saveProfiles`, `saveTemplate`, `listTemplates`, `deleteTemplate`, `queue`, `queueSend` |
 | `PHEV` | WebSocket/SSE/StreamUI | `allowWebWorker`, `initialize`, `start`, `restart`, `stop`, `running`, `clients`, `debugClients`, `getHandler`, `handler`, `message`, `broadcast`, `disconnect`, `initHeaders`, `sendSE`, `setRetry`, `stream`, `streamUInew`, `streamUI` |
 | `PHFY` | ntfy/Web Push | `configure`, `config`, `public`, `private`, `send`, `clientConfig`, `webPushCapability`, `cryptoCapability`, `registerRoutes`, `privateFeed` |
 | `PHJC` | component/view compiler | `fastUI`, `ui`, `icon`, `slot`, `layout`, `clearCache`, `view`, `includeView`, loop helpers, `share`, `directive`, `minify`, `metaPreset`, `breadcrumb`, `head`, `buildHead`, `newHTML`, `singleHTML`, `mergeHTML`, `p2j`, `h2p`, `css`, `generateId`, `import`, `header`, `body`, `streamJS`, `newJS`, `phjs`, `use`, `render`, builder magic methods |
 | `PHJS` | PHP→JS/PHJS bridge | typed values (`expr`, `value`, `arrayValue`, `object`, `template`), declarations, DOM, events, storage, network, application helpers, OAuth/2FA/payment helpers, control flow, function/class/module builders, `script`, `moduleScript`, `gen` |
 | `PHJT` | JWT | `key`, `rotate`, `algorithm`, `create`, `verify` |
-| `PHLS` | local SQLite state | `disconnect`, `setFile`, `checker`, `add`, `addIfAbsent`, `update`, `remove`, `expire`, `expireAllExpired`, `isExpired`, `getExpiredDetails`, `getActiveDetails`, `limitizer`, `get`, `getAll`, `remember`, `increment`, `decrement`, `flushByTag`, `removeAll` |
+| `PHLS` | local SQLite state | `disconnect`, `setFile`, `checker`, `add`, `set`, `addIfAbsent`, `update`, `remove`, `expire`, `expireAllExpired`, `isExpired`, `getExpiredDetails`, `getActiveDetails`, `limitizer`, `get`, `getAll`, `remember`, `increment`, `decrement`, `flushByTag`, `flushTag`, `removeAll` |
 | `PHML` | markup/composition | `share`, `partial`, `layout`, `block`, `yieldBlock`, `component`, `hasComponent`, `render`, `init`, `autoAssets`, `use`, `meta`, `title`, `js`, `css`, `uiConfig`, `head`, `footer`, `html`, `body`, `clearCache`, `process` |
 | `PHMO` | observability | `configure`, `config`, `requestId`, `traceId`, `isProbeRequest`, `registerRoutes`, `dashboard`, `report`, `health`, `metrics`, `log`, `finishRequest` |
 | `PHOB` | browser/device capability | `capability`, `build`, `use`, `deviceID` |
@@ -952,6 +955,7 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 | --- | --- |
 | `enableErrorReporting()` / `disableErrorReporting()` | PHP error reporting ও framework handler চালু/বন্ধ করে। Production-এ detailed display বন্ধ রাখুন। |
 | `customErrorHandler(...)` | PHP warning/error-কে framework error pipeline-এ নেয়; সাধারণত সরাসরি call করা হয় না। |
+| `captureThrowable(\Throwable $e): void` | Debug চালু থাকলে caught `Throwable`/`ParseError`-কে error buffer ও `PHMO` লগে যোগ করে। |
 | `debug($state = true)` | Runtime debug boolean set করে; chain/config bootstrap entry point। |
 | `isDebug(): bool` | বর্তমান debug state ফেরায়। Debug-only route/UI এই value মানে। |
 | `errors($state = true)` / `displayErrors($state = true)` | Error capture/display policy প্রয়োগ করে। |
@@ -970,12 +974,12 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 | --- | --- |
 | Bootstrap | `initialize($basePath)` custom route base দেয়; `guard($config)` session/security shields চালু করে; `listen($errorHandler)` asset/system/application route dispatch করে request শেষ করে। |
 | HTTP route | `get`, `post`, `put`, `patch`, `delete`, `head`, `options`, generic `add` route register করে; প্রত্যেকটি fluent route object দেয়। |
-| Route composition | `group` prefix scope, `crud` standard CRUD, `gap` generated API pattern, `sgap` secure/generated API pattern register করে। |
+| Route composition | `group` prefix scope, `ifHost($hosts, $callback)` host-scoped config/routes, `crud` standard CRUD, `gap` generated API pattern, `sgap` secure/generated API pattern register করে। |
 | Fluent metadata | `name` route name, `middleware` authorization/transform chain, `header` response header, `mcp` route-কে MCP metadata দেয়। |
-| CSRF/security | `secure()` request secure কি না; `getToken()` token দেয়/তৈরি করে; `csrfField()` hidden input; `regenerateToken()` token rotate করে। |
+| CSRF/security | `secure()` request secure কি না; `getToken()` token দেয়/তৈরি করে; `csrfField()` hidden input; `regenerateToken()` token rotate করে; `csrf($enabled)` এবং `withoutCsrf()` per-route CSRF চালু/বন্ধ করে। |
 | Proxy/IP | `trustProxies(array)` trusted proxy/CIDR set করে; `getUserIP()` validated client IP; `gatherHeaders()` normalized headers; `getGeolocationData()` available network/location context। |
 | Request context | `root()` base URL/path, `getCallbackContext()` active callback data, `gatherRequestData()` query/body/files merge, `routes()` route list, `route()` named/identifier lookup, `source()` route source metadata। |
-| Abuse control | `attempt()` event/user/IP attempt check ও increment; `resetAttempt()` সফলতার পরে counter reset। Guard-এর rate-limit নিজে PHLS-backed। |
+| Abuse control & CAPTCHA | `attempt()` event/user/IP attempt check ও increment; `resetAttempt()` সফলতার পরে counter reset। `recordCaptchaFailure`, `resetCaptchaFailures`, `getCaptchaFailures`, `isCaptchaRequired`, `issueCaptcha`, `verifyCaptcha`, `consumeCaptchaPass`, `enforceCaptcha`, `captchaMiddleware` ৩-ধরনের (SVG/Math/Shape) adaptive zero-bypass CAPTCHA পরিচালনা করে। Guard-এর rate-limit নিজে PHLS-backed। |
 | Task/stream/channel | `task(...$tasks)` background-compatible task dispatch; `stream($provider)` streaming response; `channel($id)` worker channel; `publish($id,$command,$data)` channel message। |
 | Identity/tracking | `netKey`, `deviceKey`, `extractIdentityFromCookie`, `setIdentityCookie`, `userAgentInfo`, `track`, `footprint`, `decrypt`, `key` device/network identity ও encrypted footprint পরিচালনা করে। |
 | SEO/PWA | `createSlug`, fluent `sitemap`, `allow`, `disallow`, `getSitemapRoutes`, `manifest`, `addSitemapEntry`, `addRobotsRule`। |
@@ -1004,6 +1008,7 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 | Clients | `clients`, `debugClients`, `disconnect($clientId)`, `message($clientId,$message)`, `broadcast($message)`। |
 | Handlers | `handler($requestPath,$action,$handler)` event/route action bind করে; `getHandler($message)` matching handler resolve করে। |
 | SSE | `initHeaders`, `sendSE($data,$event,$id)`, `setRetry($ms)`, `stream($callback,$interval)`। |
+| Pub/Sub Transport | `usePhfy($topic,$title,$options)` PHFY/ntfy.sh রিয়েলটাইম ট্রান্সপোর্ট ও `useRedis($host,$port,$password,$prefix,$timeout)` Redis Pub/Sub ট্রান্সপোর্ট চালু করে। |
 | StreamUI | `streamUInew($key,$interval)` ও `streamUI($name,$interval)` live UI endpoint/bridge register করে। |
 
 #### 17.2.6 `PHEM`
@@ -1014,9 +1019,11 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 | --- | --- |
 | Server config | `smtp(host,port,secure)`, `imap(host,port,secure,folder)`, `pop(host,port,secure,folder)` connection profile set করে। |
 | Login | `smtpLogin`, `imapLogin`, `popLogin` সংশ্লিষ্ট username/password set করে। Secret log করবেন না। |
-| Read | `smtpGet`, `imapGet`, `popGet` filter/limit অনুযায়ী message/result সংগ্রহ করে। |
-| Send | `smtpSend`, `imapSend`, `popSend` from/name/to/cc/bcc/subject/message দিয়ে send operation চালায়। |
-| Diagnostics | `showLog()` protocol transaction log দেয়; production output-এ sensitive content প্রকাশ করবেন না। |
+| Read | `smtpGet`, `imapGet`, `popGet` filter/limit অনুযায়ী message সংগ্রহ করে (`ext-imap` অথবা native PHP TCP/SSL socket fallback সহ)। |
+| Send | `smtpSend`, `send`, `imapSend`, `popSend` HTML/Plain `multipart/alternative`, attachment, Reply-To ও optional auth সহ send চালায়। |
+| Queue bridge | `queue(...)` SMTP config ও message private `.mystack/console.sqlite`-এ enqueue করে; `queueSend($payload)` worker-এ deliver করে। |
+| Diagnostics & Connection Test | `testConnection`, `testSmtpConnection`, `testImapConnection`, `testPopConnection` এবং `showLog()` / `getLog()` live TCP/TLS/AUTH ডায়াগনস্টিকস ও redaction-safe transaction log দেয়। |
+| Template & Spam Analysis | `renderTemplate`, `analyzeSpam`, `loadSavedProfile`, `saveProfiles`, `saveTemplate`, `listTemplates`, `deleteTemplate` এবং `PHEM_Studio` (`studioHandler`, `studioMarkup`, `studioCss`, `studioScript`) DevTools-এর `Mail` ট্যাব পরিচালনা করে। |
 
 #### 17.2.7 `PHML`
 
@@ -1032,7 +1039,7 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 
 **`PHML::init()` — bootstrap ও auto-asset pipeline:** `index.php`-এ `PHRO::listen()`-এর আগে **একবার** `PHML::init()` কল করতে হয়। এটি meta defaults সেট করে এবং একটা output buffer খোলে যার callback `PHML::process()`। request শেষে `process()` buffered HTML-টা নিয়ে: (১) PHCS চালায় — ব্যবহৃত utility class গুলো থেকে per-route CSS cache file (`src/cache/css/<route>.css`) বানায়, (২) PHJS চালায় — `data-phjs`/`x-on` directive থেকে per-route JS cache file বানায়, (৩) SEO `meta` tags, `<link>` (CSS), এবং `autoAssets` চালু থাকলে `<script src="/app.js">` (PHJS runtime) inject করে। Content-এ আগে থেকে `<html>…</head>…</body>` থাকলে সেগুলোর ভেতরে inject করে, না থাকলে পুরো shell নিজে বানায়।
 
-- Runtime টা serve করার জন্য আলাদা করে `PHJC::app('/app.js', producer)` route register করতে হয় (producer canonical `src/js/PHJS-min.php` রিটার্ন করে)।
+- Runtime টা serve করার জন্য আলাদা করে `PHJC::app('/app.js', producer)` route register করতে হয় (producer canonical `src/js/PHJS.php` রিটার্ন করে)।
 - `PHML::autoAssets(false)` দিলে auto `<script src="/app.js">` ট্যাগ বন্ধ হয় (নিজে script বসাতে চাইলে)।
 - `php -S` (router ছাড়া) extension-ওয়ালা `/app.js` কে static file ধরে 404 দেয়; Apache/nginx rewrite-এ ঠিকমতো route হয়। CSS cache file আসল ফাইল হওয়ায় সর্বত্র serve হয়।
 - একই request-এ আবার `init()` করলে buffer duplicate হয় না (`$bufferStarted` guard)।
@@ -1069,16 +1076,17 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 | Network/app | `fetch`, `appReady`, `appNavigate`, `appLink`, `appApi`, `appRoutePath`, `appRequest`, `appUpload` PHJS request/router bridge। |
 | UI/service helpers | `appToast`, `appModal`, `appProgress`, theme, validation, SEO, i18n, store/DB sync, search/index, hardware/DRM, filesystem, media/chart, worker, inspector, palette, accessibility trap, design, time, animation, font, AI, XR, PWA, hydrate। |
 | Auth/payment helpers | `appAuthTotp`, `appOAuthStart`, `appOAuthCallback`, `appTwoFactorSubmit`, `appPaymentStart`, `appPaymentStatus` same-origin/CSRF/idempotent UI flow generate করে; server verification বাদ দেয় না। |
+| App utility pack | `appStream`, `appStreamPost`, `appStreamAbort`, `appJobPoll`, `appJobStop`, `appCopy`, `appShare`, `appCountdown`, `appMask`, `appDirtyGuard`, `appSpeechListen`, `appSpeechSpeak`, `appImageCompress`, `appInfinite` — Fetch SSE/NDJSON streaming, background job status polling (`APP.jobs`), clipboard/Web Share (`APP.clipboard`, `APP.share`), OTP countdown (`APP.countdown`), input mask (`APP.mask`), dirty-form/SPA guard (`APP.dirty`), speech recognition/TTS (`APP.speech`), client-side image compression (`APP.imageCompress`), এবং IntersectionObserver infinite scroll (`APP.infinite`)। কোনো third-party JS বা DevTools-এর উপর নির্ভরশীল নয়। |
 | Typed compiler | `expr`, `value`, `translate`, `arrayValue`, `object`, `template`, `statement`, `program`, `compile`, `module`, `build` PHP value/AST-কে safe JS বানায়। |
-| Flow/function/class | `arrow`, `functionDef`, `assign`, `returnValue`, `throwValue`, `awaitValue`, `invoke`, `construct`, `dynamicImport`, `ternary`, `ifBlock`, loops, `switchBlock`, `tryCatch`, `classDef`। |
+| Flow/function/class | `arrow`, `functionDef`, `assign`, `returnValue`, `throwValue`, `awaitValue`, `invoke`, `construct`, `dynamicImport`, `ternary`, `ifBlock`, loops, `switchBlock`, `tryCatch`, `classDef`. |
 | Modules/scripts | `importModule`, `exportDefault`, `exportNamed`, `call`, `script`, `moduleScript` ES module/script output তৈরি করে। |
 | Browser conveniences | `confirm`, `prompt`, `open`, `back`, `print`, `focus`, `blur`, `scrollTo`, `copy`, `stopPropagation`, `matchMedia`, `raf`, `geolocation`, `debounce`, `throttle` — pure browser-JS emitter (কোনো runtime subsystem লাগে না); `alert`/`redirect`/`reload`-এর companion। |
 
-Browser-side `APP` runtime-এর বিস্তারিত subsystem—state, directive compiler, component lifecycle, request de-duplication, SPA, CSS preparation, page cache, keymap, accessibility, PWA, PHFY, devtools—section 10-এ বর্ণিত। Canonical source সবসময় `src/js/PHJS-min.php`।
+Browser-side `APP` runtime-এর বিস্তারিত subsystem—state, directive compiler, component lifecycle, request de-duplication, SPA, CSS preparation, page cache, keymap, accessibility, PWA, PHFY, `[ph-stream]`, `[ph-job-poll]`, `[ph-copy]`, `[ph-share]`, `[ph-countdown]`, `[ph-mask]`, `[ph-dirty-guard]`, `[ph-voice-input]`, `[ph-speak]`, `[ph-infinite]`—section 10-এ বর্ণিত। Canonical source সবসময় `src/js/PHJS.php`।
 
 **PHJS usage guide:**
 
-*১) Runtime wiring:* `index.php`-এ `PHML::init()` ডাকলেই প্রতিটি HTML response-এ `<script src="/app.js">` auto-inject হয়; `/app.js` route PHRO নিজেই serve করে (`src/js/PHJS-min.php`)। আলাদা করে কিছু যোগ করতে হয় না।
+*১) Runtime wiring:* `index.php`-এ `PHML::init()` ডাকলেই প্রতিটি HTML response-এ `<script src="/app.js">` auto-inject হয়; `/app.js` route PHRO নিজেই serve করে (`src/js/PHJS.php`)। আলাদা করে কিছু যোগ করতে হয় না।
 
 *২) Declarative actions (HTML attribute):* element-এ `phjs="event: instruction"` বা `x-on:event="instruction"` বসালে runtime চালায়। Supported verbs: `toggle <sel>`, `open/close <sel>`, `show/hide <sel>`, `addClass/removeClass/toggleClass`, `toast "msg"`, `navigate <url>`, `redirect <url>`, `scroll <sel|top|bottom>`, `copy <text>`, `confirm <msg>`, `store <key> <value>`, `emit <event>`, `fetch <url>`, `submit`, `set`, `theme <name>`, `switch`, `tab`, `modal`।
 ```php
@@ -1146,6 +1154,7 @@ PHUI::ui('ui:button-primary', ['slot' => 'Save', 'phjs' => ['click' => 'toast "S
 | `remove` / `removeAll` | একটি বা সব value সরায়। |
 | `isActive`, `getExpiryTime`, `expireAll` | Expiry check ও expired value cleanup। |
 | `regenerateId()` | Session fixation প্রতিরোধে ID rotate করে; login/privilege change-এর পরে ব্যবহার করুন। |
+| `useFiles`, `usePhls`, `useDatabase`, `useRedis`, `driver`, `clusterHandler` | মাল্টি-সার্ভার স্কেলিংয়ের জন্য `PHLS`, শেয়ার্ড SQL (`PHDB`) অথবা Redis (`RESP2` সকেট)-ভিত্তিক শেয়ার্ড সেশন স্টোর কনফিগার করে। |
 
 #### 17.2.13 `PHLS`
 
@@ -1154,10 +1163,11 @@ PHUI::ui('ui:button-primary', ['slot' => 'Save', 'phjs' => ['click' => 'toast "S
 | Method group | কাজ |
 | --- | --- |
 | Storage lifecycle | `setFile($path)` প্রথম connection-এর আগে custom DB path; `disconnect()` connection release; `checker()` integrity/WAL/write health report। |
-| CRUD/TTL | `add`, `addIfAbsent`, `update`, `remove`, `get`, `getAll`, `expire`, `isExpired`, expiry detail methods। |
+| CRUD/TTL | `add` (`set` alias), `addIfAbsent`, `update`, `remove`, `get`, `getAll`, `expire`, `isExpired`, expiry detail methods। |
 | Cleanup | `expireAllExpired()` expired row; `removeAll()` selected/all local data সরায়। Scope বুঝে ব্যবহার করুন। |
 | Rate/atomic | `limitizer(...)` rate window/block state; `increment`/`decrement` atomic counter। |
-| Cache | `remember($key,$ttl,$callback,$tags)` cache-aside; `flushByTag($tag)` related cache invalidate। |
+| Cache | `remember($key,$ttl,$callback,$tags)` cache-aside; `flushByTag($tag)` (`flushTag` alias) related cache invalidate। |
+| Cluster Backend | `useSqlite()` ডিফল্ট একক-হোস্ট SQLite; `useDatabase($table,$tagTable)` শেয়ার্ড `PHDB` স্টোর ও `useRedis(...)` জিরো-ডিপেনডেন্সি TCP Redis ক্লাস্টার ড্রাইভার সক্রিয় করে (`clusterDriver()`)। |
 
 Default path `.mystack`-এর private storage। Lock retry exhausted বা malformed DB হলে caller-facing guard path non-fatal fallback ও checker/recovery behavior সংরক্ষণ করতে হবে।
 
@@ -1177,14 +1187,15 @@ Default path `.mystack`-এর private storage। Lock retry exhausted বা ma
 | Method group | কাজ |
 | --- | --- |
 | Status/connection | `connect`, `disconnect`, `close`, `checker`, `error`, `id`, `affected` connection ও last operation state। |
-| Query | `query($sql,$params,$single)`, `specificSelect`, `first`, `scalar`, value helpers—সব raw SQL-এ placeholders ব্যবহার করুন। |
+| Query | `query($sql,$params,$single)`, `querySystem($sql,$params,$single)`, `specificSelect`, `first`, `scalar`, `table($table)` (`PHDB_Query` ফ্লুয়েন্ট বিল্ডার: `where`/`whereIn`/`whereNotIn`/`orWhereIn`/`whereBetween`/`whereGroup`/`whereFullText`/`join`/`groupBy`/`having`/`distinct`/`orderBy`/`paginate`/`with`/`stream`/`chunk`/`lockForUpdate`/`withoutTrashed`/`onlyTrashed`/`firstOrCreate`/`updateOrCreate`), `quoteName`, `enableQueryLog`, `getQueryLog`, `flushQueryLog` — সব raw SQL-এ placeholders ব্যবহার করুন। |
+| ORM Relations | `relate`, `hasOne`, `hasMany`, `belongsTo`, `belongsToMany`, `loadRelations` (`posts.comments` nested dot-chain সহ), `clearRelations` — N+1 এড়াতে ব্যাচ ইগার লোডিং। |
 | Streaming | `fast($sql,$params,$columns): Generator` unbuffered row stream; iteration চলাকালে একই connection-এ query নয়। |
-| Write | `save` upsert-like save, `insert`, `batchInsert`, `update`, `delete`, `deleteBy` prepared writes। Empty where/all-delete guard মানুন। |
-| Read | `select`, `find`, `findBy`, `search`, `columns`, `exists`, `paginate` filtered/prepared reads। |
+| Write | `save` upsert-like save, `insert`, `batchInsert`, `update`, `increment`, `decrement`, `softDelete`, `restore`, `delete`, `deleteBy`, `timestamps($enabled)` prepared writes। Empty where/all-delete guard মানুন। |
+| Read | `select`, `find`, `findBy`, `search`, `columns`, `primaryKey`, `tables`, `exists`, `paginate` filtered/prepared reads। |
 | Analytics | `sum`, `avg`, `max`, `min`, `count` aggregate result। |
-| Database/schema | `addDB`, `createTable`, `alterTable`, `dropTable`, `truncateTable` database/schema lifecycle। Destructive operation explicit approval ও backup চায়। |
-| API/transaction | `api` table result API envelope; `transaction(callable)` atomic commit/rollback। |
-| Maintenance | `clean($table,$options)` bounded cleanup/maintenance। |
+| Database/schema | `addDB`, `createTable`, `alterTable`, `dropTable`, `truncateTable`, `indexes`, `createIndex`, `dropIndex`, `diffSchema`, `syncSafe`, `applyMigration`, `rollbackMigration`, `appliedMigrations` — `syncSafe()` ডেটা/কলাম না হারিয়ে সেফ অ্যাডিটিভ সিঙ্ক করে ও `_phdb_migrations`-এ ভার্সন ট্র্যাক করে। |
+| API/transaction | `api` table result API envelope; `transaction(callable)` atomic commit/rollback ও nested `SAVEPOINT`। |
+| Maintenance & Data Studio | `clean($table,$options)` bounded cleanup/maintenance; `studioHandler`, `studioMarkup`, `studioCss`, `studioScript` — DevTools `Data` ট্যাবের phpMyAdmin + HeidiSQL + Builder DB স্টুডিও UI ও হ্যান্ডলার (debug-gated)। |
 | JSON/array column | `array($action,...)`, `array_get`, `array_set` encoded column-এর nested value safely read/write। |
 
 **Multi-driver (opt-in):** `PHDB::$driver` শুধু `'mysqli'` (default), `'sqlite'` বা `'pgsql'`। mysqli path এক-একটা line অক্ষত; `'sqlite'` ও `'pgsql'` হলে connect/query/fast/CRUD/transaction/createTable/checker একই return shape দেয় (SQLite backtick ও `?` placeholder compatible)। সীমাবদ্ধতা: `clean()`, FULLTEXT `MATCH...AGAINST`, এবং schema-sync reorder/type-change শুধু mysqli-তে; অন্য driver-এ সেগুলো clear error/no-op দেয়, ভুল result চুপচাপ দেয় না। `createTable()` sqlite-এ create + add-missing-column করে। pgsql বিস্তারিত নিচে।
@@ -1203,7 +1214,8 @@ Default path `.mystack`-এর private storage। Lock retry exhausted বা ma
 | `cross($enable,$origin,$credentials)` | Framework CSP/CORS policy activate করে; true self-aware, array explicit allowlist। |
 | `status($code,$msg)` | HTTP status এবং optional message set/emit করে। |
 | `file($name,$length)` | File response headers। |
-| `livemap($url,$skipList,$limit,$time)` | Request/network visualization route/UI; debug-only। |
+| `livemap($url,$skipList,$limit,$time)` | Request/network visualization route/UI; debug বা অনুমোদিত DevTools-এ ব্যবহৃত হয়। |
+| `liveMapHostInfo()` | LiveMap ড্যাশবোর্ডের জন্য হোস্ট আইপি ও সার্ভার-সাইড জিও/নেটওয়ার্ক ইনফো অ্যারে রিটার্ন করে। |
 | `stream($sleep,$type,$callback)` | Incremental response stream। |
 
 #### 17.2.16 `PHQR`
@@ -1261,8 +1273,9 @@ Default path `.mystack`-এর private storage। Lock retry exhausted বা ma
 
 | Method | কাজ |
 | --- | --- |
-| `initialize($state='/cdn',$css,$js,?callable $authorize)` | Manager route, storage paths এবং authorization register করে। Remote UI-তে authorizer দিন। |
+| `initialize($state='/cdn',$css,$js,?callable $authorize)` / `setAuthorize(?callable $authorize)` | Manager route, storage paths এবং authorization register/update করে। Remote UI-তে authorizer দিন। |
 | `handleRequest()` | Search/install/update/remove request validate ও dispatch করে; সাধারণত initialize route থেকে। |
+| `renderWebUI($apiBase)` / `webUI($apiBase)` | Responsive CDN প্যাকেজ ম্যানেজার HTML স্ট্রিং রিটার্ন (`renderWebUI`) বা সরাসরি আউটপুট (`webUI`) করে। |
 | `get($package,$type,$skipPKG,$skipFILE)` | Installed/remote package metadata বা selected asset সংগ্রহ করে। |
 | `use($package,$type,$skipPKG,$skipFILE,$defer)` | Installed CSS/JS tags/output তৈরি করে। |
 
@@ -1300,6 +1313,12 @@ Install/update staging, safe filename/path filter, atomic activation ও rollbac
 | `socialProviders(): array` | Built-in OAuth/OIDC provider/mode catalog দেয়। |
 | `socialUrl($provider,$config): array` | State/PKCE/nonce-aware authorization URL/context তৈরি করে। |
 | `listenCallback($route,$configs,$onSuccess)` | Provider callback route register, state/code/token/userinfo validate/normalize করে success callback চালায়। |
+| `loginSession($user,$sessionKey,$regenerate): array` | Secret বাদ দিয়ে নিরাপদভাবে `PHSE` সেশনে user ও role সংরক্ষণ করে। |
+| `currentUser($sessionKey): ?array` | বর্তমান authenticated user সেশন বা Bearer JWT থেকে ফেরত দেয়। |
+| `logoutSession($sessionKey): void` | সেশন auth তথ্য মুছে session ID rotate করে। |
+| `hasRole($roles,$user,$sessionKey): bool` | সক্রিয় অ্যাকাউন্টের role অনুমোদিত কি না তা যাচাই করে। |
+| `roleMiddleware($allowedRoles,$options): callable` | সার্ভার-সাইড `PHRO` রোল ও auth middleware রিটার্ন করে। |
+| `roleMatrix(): array` | RBAC স্টার্টারের ডিফল্ট role-capability ম্যাপ দেয়। |
 
 #### 17.2.25 `PHOP`
 
@@ -1315,11 +1334,12 @@ Note: `video(...)` server-এ `exec()` enabled এবং PATH-এ `ffmpeg` binar
 
 | Method group | কাজ |
 | --- | --- |
-| Provider config | `setAccounts`, `setPriority`, `setModels`, `setTimeout`, `getModels` credentials/model/fallback order configure/read। |
+| Provider config | `setAccounts`, `addAccount`, `setPriority`, `setModels`, `setTimeout`, `setCooldown`, `setFallback`, `getModels` credentials/endpoint/model/fallback/cooldown configure/read। |
 | Process lifecycle | `registerBridgeProcess`, `getBridgeProcess`, `cleanup` external bridge process/pipes track ও release। |
-| AI endpoint | `serve($prefix,$apiKey)`, `clusterAPI($path,$apiKey)` compatible API routes; `cluster($input,$options)` provider selection/fallback execution। |
-| MCP | `routes`, `tool`, `prompt`, `resource`, `resourceTemplate`, `alias`, `middleware`, `handleRequest` MCP capabilities register/dispatch। Builder-এর `middleware()` ও `retries()` per-item policy দেয়। |
-| Bridge | `bridge($target,$method,$params,$options)` guarded local/remote bridge call। URL allowlist, TLS, timeout, response size ও SSRF boundary রাখুন। |
+| AI endpoint & helpers | `serve($prefix,$apiKey)`, `clusterAPI($path,$apiKey)` OpenAI (`/chat/completions`, `/responses`, `/models`), Anthropic, Gemini, Ollama routes; `cluster`, `chat`, `stream`, `ask`, `json`, `embed`, `cosineSimilarity` automatic failover, PHLS response cache (`cache_ttl`), agentic tool-calling loop (`auto_tools`), SSE streaming ও structured/vector helpers; `isAccountInCooldown`, `markAccountCooldown`, `clearCooldowns` cooldown নিয়ন্ত্রণ; `local($ns)`, `localWidget($options)`, `localRoutes($prefix,$options)`, `useLocalFallback($enabled,$ns)`, `PHAI_Local::languageRegistry()`, `learnIncremental`, `reviewQueue`, `resolveReview`, `extractRelations`, `setPersona`, `getPersona`, `setInstructions`, `getInstructions`, `setFallbackNamespace`, `getFallbackNamespace`, `setAutoFallback`, `splitCompoundWord`, `parseNegationScope`, `extractAndStoreAutoFacts`, `trainBpeFromCorpus`, `bpeSegment`, `discoverTopics`, `recordExpertFeedback`, `getBanditStats`, `induceTemplatesFromDocs`, `autoTuneThreshold`, `getOptimalThreshold`, `think`, `consolidate`, `scheduleConsolidation`, `setWebAccess`, `getWebAccess`, `fetchWebPage`, `learnFromUrl`, `webSearch` `.mystack/phai-model.sqlite`-ভিত্তিক Top-100+ ভাষা ও ৫-লেয়ার নিউরো-সিম্বোলিক অফলাইন AI (`samples_fts`/`kg_fts` BM25, 64-dim LSA + 64-dim PPMI ডেন্স শব্দ-ভেক্টর, 1-Bit/Ternary ELM, Liquid Reservoir, MoE, Temperature Calibration + OOD/Margin Guard, Active Learning `review_queue` ও Passive-Aggressive ইনক্রিমেন্টাল লার্নিং, Multi-Clause Splitting, Multi-Hop KG + কন্ডিশনাল ফিল্টার, Safe Math/Percentage ও KG Comparative Symbolic Reasoning, Multi-Turn Coreference, Hybrid BM25+PPMI Multi-Doc RAG Synthesis, PCFG+Kneser-Ney ১–৫ ক্যান্ডিডেট জেনারেটর ও স্কোরিং রির‍্যাঙ্কার, 128k+ এপিসোডিক মেমোরি, Tool/MCP/API/Framework কল)। |
+| MCP | `routes`, `tool`, `prompt`, `resource`, `resourceTemplate`, `alias`, `middleware`, `handleRequest`, `registeredMcp` MCP capabilities register/inspect/dispatch। Builder-এর `middleware()` ও `retries()` per-item policy দেয়। |
+| Bridge | `bridge($target,$method,$params,$options)`, `isSafeRemoteUrl($url)` guarded local/remote bridge call। URL allowlist, TLS, timeout, response size ও SSRF boundary রাখুন। |
+| AI Studio (DevTools `AI` ট্যাব) | `studioHandler($input)`, `studioMarkup($dataUrl)`, `studioCss()`, `studioScript($dataUrl)` DevTools-এর `AI` ট্যাবে ডেটা ম্যানেজমেন্ট, ১-ক্লিক Top-7 ভাষা Persona + GK (৫৬,০০০ উদাহরণ + Markov) ট্রেইনার, ম্যানুয়াল/ফাইল ইম্পোর্ট (`.json/.jsonl/.csv/.tsv/.txt/.md`, `{$var|Default}` ও `{{tool_xxx}}` ডাইনামিক টেমপ্লেট সাপোর্টসহ), স্টার্টার প্রিসেট, Templates/Slots + লাইভ `PHDB` স্টক/প্রাইস লুকআপ + MCP/Framework অ্যাকশন ম্যানেজার, ৫-লেয়ার ও ১–৫ ক্যান্ডিডেট রির‍্যাঙ্কার ভিজ্যুয়াল ট্রেসিং (`inspectPipeline`), চ্যাট সিমুলেটর ও K-Fold/Confusion Matrix UI পরিচালনা করে। |
 | Instance | `getInstance()` shared PHAI service দেয়। |
 
 #### 17.2.27 `PHAP`
@@ -1390,21 +1410,26 @@ PHUI::ui('ui:alert-info', ['title' => 'Heads up', 'slot' => 'Body text', 'class'
 
 #### 17.2.29 `PHPA`
 
-**কাজ:** payment gateway factory/capability এবং courier adapter registry। Facade-এর public variable নেই; returned gateway/courier object fluent methods দেয়।
+**কাজ:** payment gateway factory/capability, local fake simulator এবং courier adapter registry। Facade-এর public variable নেই; returned gateway/courier object fluent methods দেয়।
 
 | Facade method | কাজ |
 | --- | --- |
-| Dynamic `PHPA::gatewayName()` | Registered gateway adapter instance দেয়, যেমন `stripe`, `paypal`, `bkash`। Unknown name error/failure handling করুন। |
-| `available()` | Registered payment gateway list। |
-| `gatewayCapabilities($name)` | Charge/verify/refund/webhook/sandbox ইত্যাদি supported কি না। |
-| `extend($name,$factory)` | Custom/private payment adapter register বা override। |
+| Dynamic `PHPA::gatewayName()` / `gateway($name)` | Registered gateway adapter instance দেয়, যেমন `stripe`, `paypal`, `bkash`, `eps`, `paystack`, `flutterwave`, `paddle`, `lemonsqueezy`, `braintree`। |
+| `available()` / `gatewayProfiles()` | Registered 35টি payment gateway list এবং region/key/capability profile metadata। |
+| `gatewayCapabilities($name)` | Charge/verify/refund/webhook/sandbox/fake supported কি না। |
+| `charge($amount,$currency,$gateway,$orderId,$options)` / `verify($gateway,$txId,$options)` / `refund($gateway,$txId,$amount,$options)` | Static payment shorthand helpers। |
+| `handleWebhook($gateway,$payload,$headers,$context)` | Unified webhook signature verify ও replay guard। |
+| `fake($enabled)` / `isFake()` | Global local simulator mode toggle (key ছাড়া টেস্টের জন্য)। |
+| `sandboxHistory($limit)` / `clearSandboxHistory()` / `recordSandboxEntry()` / `findSandboxEntry()` | `PHLS`-ভিত্তিক simulated payment/parcel ledger ব্যবস্থাপনা। |
+| `extend($name,$className)` | Custom/private payment adapter register বা override। |
 | `courier($name)` | `PHPACourierInterface` adapter দেয়। |
-| `courierAvailable()` / `courierProfile($name)` | Courier list ও official/config profile metadata। |
-| `extendCourier($name,$profileOrFactory)` | Custom carrier contract যোগ/override। |
+| `courierAvailable()` / `courierProfile($name)` | ২০টি (১০ BD + ১০ Global) courier list ও official/config profile metadata। |
+| `extendCourier($name,$factory)` | Custom carrier contract যোগ/override। |
+| `studioHandler()` / `studioMarkup()` / `studioCss()` / `studioScript()` | DevTools `Pay` ট্যাব (Payment, Webhook & Courier Tester Studio)। |
 
-**Payment adapter contract:** `setKeys`, `setLogic`, `setRefundLogic`, `setWebhookLogic`, `setTransport`, `sandbox`, `charge`, `verify`, adapterভেদে `execute`, `refund`, `webhook`। সব adapter সব operation support করে না।
+**Payment adapter contract:** `setKeys`, `setLogic`, `setRefundLogic`, `setWebhookLogic`, `setTransport`, `sandbox`, `fake`, `isFake`, `charge`, `verify`, adapterভেদে `execute`, `refund`, `webhook`। সব adapter সব operation support করে না।
 
-**Courier contract:** `setKeys`, `configure`, `sandbox`, `setTransport`, `create`, `track`, `rate`, `cancel`, `label`, `pickup`, generic `call`, `capabilities`। Provider profile default endpoint/auth mapping দেয়; merchant contract পরিবর্তিত হলে `configure`/custom adapter ব্যবহার করুন।
+**Courier contract:** `setKeys`, `configure`, `sandbox`, `fake`, `isFake`, `setTransport`, `create`, `track`, `rate`, `cancel`, `label`, `pickup`, generic `call`, `capabilities`। Provider profile default endpoint/auth mapping দেয়; merchant contract পরিবর্তিত হলে `configure`/custom adapter ব্যবহার করুন।
 
 #### 17.2.30 `PHFY`
 
@@ -1428,17 +1453,134 @@ PHUI::ui('ui:alert-info', ['title' => 'Heads up', 'slot' => 'Body text', 'class'
 
 | Method | কাজ |
 | --- | --- |
-| `configure($options): array` | enabled, health/ready route, request logging, file size ও `.mystack` log directory configure করে; retention সর্বশেষ ৯০ দিন। |
+| `configure($options): array` | enabled, health/ready route, `require_database`, request logging, file size ও `.mystack` log directory configure করে; retention সর্বশেষ ৯০ দিন। |
 | `config(): array` | Effective config। |
 | `requestId()` / `traceId()` | Current request correlation ID; generated/incoming trace context অনুযায়ী। |
 | `isProbeRequest(): bool` | Current path health/ready probe কি না; normal request metrics noise কমাতে সাহায্য করে। |
 | `registerRoutes()` | `/health` ও `/ready` (বা configured path) register করে। |
+| `devtools($route,$password,$enabled,$options)` | ইন্টিগ্রেটেড DevTools হাব (`Overview`, `Monitor`, `LiveMap`, `API Bar`, `CDN`, `Builder`) মাউন্ট করে। |
 | `dashboard($url)` | Responsive read-only log/problem UI; debug false হলে route register হয় না। |
 | `report($date,$limit,$level,$search)` | Bounded log entries, groups, files/lines/details report। |
-| `health($withDependencies)` | Liveness বা PHLS/PHDB readiness array। Dependency failure ready=false। |
+| `health($withDependencies)` | Liveness বা PHLS/PHDB readiness array। DB কনফিগার্ড থাকলে বা `require_database => true` হলে DB failure `ready=false` দেয়; DB কনফিগার করা না থাকলে শুধু PHLS অনুযায়ী `ready=true` থাকে। |
 | `metrics($date)` | Request count, error rate, latency average/p95 এবং status summary। |
 | `log($level,$event,$context)` | Structured JSON line atomically append/rotate করে। Secret context দেবেন না। |
 | `finishRequest()` | Shutdown-এ latency/status/memory/request metadata final log; automatic registration থাকতে পারে। |
+
+#### 17.2.32 `PHPB`
+
+**কাজ:** MyStack-native visual & code page builder—DevTools `Builder` ট্যাবের মাধ্যমে flat `component/*.php` (Layout, Page, View, Component) ও `app/*Controller.php` তৈরি, সম্পাদনা, `PHUI` ব্লক ড্র্যাগ-ড্রপ, Ace IDE লিন্ট/ফরম্যাট, কানেকশন গ্রাফ এবং `PHRO` ডায়নামিক রুট ম্যানেজ করে।
+
+| Method | কাজ |
+| --- | --- |
+| `configure($options)` | Builder সক্রিয়তা, স্টোরেজ পাথ, রিভিশন সীমা ও রুট ব্লকলিস্ট কনফিগার করে। |
+| `config(): array` | বর্তমান effective PHPB কনফিগারেশন ফেরত দেয়। |
+| `isEnabled(): bool` | PHPB রানটাইম চালু কি না যাচাই করে। |
+| `registerRoutes(): int` | `.mystack/phpb.json`-এ থাকা active Builder রুটগুলো `PHRO::listen()`-এ অটো-মাউন্ট করে। |
+| `handleApi($action,$input): array` | DevTools Builder API (`builder_bootstrap`, `builder_save`, `builder_lint`, `builder_format`, `builder_scaffold_backend` ইত্যাদি) হ্যান্ডেল করে। |
+| `renderPreview($payload): string` | `PHJC`, `PHML` ও `PHCS` দিয়ে স্যান্ডবক্সড Live Review HTML রেন্ডার করে। |
+| `listAll(): array` | সব ফ্ল্যাট `component/*.php`, `app/*.php`, কানেকশন, রুট এবং ব্লুপ্রিন্ট তালিকা ফেরত দেয়। |
+| `load($name,$scope): array` | নির্দিষ্ট আর্টিফ্যাক্টের কোড, Canvas স্টেট, মেটা ও রিভিশন হিস্ট্রি লোড করে। |
+| `save($payload): array` | ভিজ্যুয়াল বা Raw কোড কম্পাইল/অ্যাটমিক সেভ ও হিস্ট্রি স্ন্যাপশট তৈরি করে। |
+| `delete($name,$scope,$force): array` | ডিপেনডেন্সি যাচাই করে আর্টিফ্যাক্ট ডিলিট করে। |
+| `history($name,$scope): array` | সংরক্ষিত ভার্সন স্ন্যাপশট তালিকা দেয়। |
+| `restore($name,$versionId,$scope): array` | পূর্ববর্তী রিভিশনে রোলব্যাক করে। |
+| `lintSource($code,$scope): array` | `TOKEN_PARSE` ও PHJC ডিরেক্টিভ পেয়ার চেক করে Ace অ্যানোটেশন ফেরত দেয়। |
+| `formatSource($code,$lang): string` | PHP/PHJC/HTML/CSS/JS কোড অটো-ফরম্যাট করে। |
+| `compileToMyStack($design): string` | Visual HTML/CSS/JS থেকে পরিচ্ছন্ন `@extends/@section/@component` কোড তৈরি করে। |
+| `extractVisualFromCode($code): array` | সোর্স কোড থেকে Visual Canvas-এর HTML/CSS/JS আলাদা করে। |
+| `extractMeta($code): array` | `@extends`, `@yield`, `@section`, `@component`, ভ্যারিয়েবল ও কন্ট্রোলার মেথড বিশ্লেষণ করে। |
+| `scaffoldController($spec): array` | ফ্ল্যাট `app/*Controller.php` স্ক্যাফোল্ড (`PHVD` + CSRF) এবং ঐচ্ছিক রুট তৈরি করে। |
+| `saveConnection($payload): array` | লেআউট ও ব্যাকএন্ড কানেকশন সংরক্ষণ করে। |
+| `saveRoute($payload): array` | `PHRO` ডায়নামিক রুট সংরক্ষণ/আপডেট করে। |
+| `deleteRoute($id): array` | PHPB-পরিচালিত রুট মুছে ফেলে। |
+| `phuiCatalog($query,$group,$limit): array` | লাইভ `PHUI` ক্যাটালগ সার্চ করে Builder ব্লক স্নিপেট দেয়। |
+| `mediaLibrary($folder): array` | `src/{img,video,audio,doc,files,upload}` মিডিয়া ও ফাইল তালিকা স্ক্যান করে। |
+| `uploadMedia($folder,$file): array` | অনুমোদিত এক্সটেনশন/সাইজ যাচাই করে মিডিয়া ফাইল আপলোড করে। |
+| `deleteMedia($folder,$relPath): array` | বাউন্ডারি চেকসহ নিরাপদে মিডিয়া ফাইল মুছে ফেলে। |
+| `aiGenerateUi($payload): array` | প্রম্পট থেকে `PHAI` ক্লাস্টার বা স্মার্ট লোকাল ইঞ্জিন দিয়ে UI/কোড জেনারেট করে। |
+| `applyBlueprint($blueprintId,$targetName,$overwrite,$options): array` | Role Auth ও A-Z স্টার্টার/ব্লুপ্রিন্ট ফাইল ও রুট ইনস্টল করে। |
+| `starterCatalog(): array` | A-Z ডোমেইন স্টার্টার, আর্কিটেকচার মোড ও ক্যাটাগরি ক্যাটালগ ফেরত দেয়। |
+| `resolveStarterSlug($slug): string` | স্টার্টার স্লাগ বা alias (`lms`, `spa`, `pwa`) মূল blueprint ID-তে ম্যাপ করে। |
+| `flowCatalog(): array` | Frontend (DOM/View/Motion/Request) ও Backend (PHP/PHRO/PHDB/PHAU) ১,০০০+ Visual Flow নোড স্কিমা দেয়। |
+| `flowPresetsCatalog(): array` | Frontend ও Backend জুড়ে ১,০৮০+ ডোমেইন ওয়ার্কফ্লো প্রিসেট ক্যাটালগ দেয়। |
+| `compileFlowToFrontendJs($graph): string` | Frontend Visual Flow গ্রাফ থেকে selector-সচেতন PHJS/JS কোড কম্পাইল করে। |
+| `compileFlowToBackendPhp($graph,$context): array` | Backend Visual Flow গ্রাফ থেকে কন্ট্রোলার মেথড PHP ও PHRO রুট কম্পাইল করে। |
+| `applyFlow($payload): array` | Visual Flow গ্রাফ কম্পাইল করে নিরাপদভাবে `component/*.php` বা `app/*.php`-এ সংরক্ষণ করে। |
+| `studioMarkup($dataUrl): string` | DevTools `Builder` ট্যাবের UI মার্কআপ ফেরত দেয়। |
+| `studioCss(): string` | `Builder` ওয়ার্কস্পেসের স্কোপড CSS ফেরত দেয়। |
+| `studioScript($dataUrl): string` | GrapesJS Core + Ace Editor + MyStack IntelliSense স্ক্রিপ্ট ফেরত দেয়। |
+| `bootProjectRuntime($forceDb): void` | `.mystack/`-এ সংরক্ষিত DB, SMTP এবং Global Theme Tokens রানটাইম সেটিংস নিরাপদভাবে প্রয়োগ করে। |
+| `defaultThemeTokens(): array` | PHUI ও Tailwind-সামঞ্জস্যপূর্ণ ডিফল্ট গ্লোবাল ডিজাইন টোকেন ফেরত দেয়। |
+| `getThemeTokens(): array` | সংরক্ষিত গ্লোবাল ডিজাইন টোকেন (রঙ, ফন্ট, রেডিয়াস, কন্টেইনার) ফেরত দেয়। |
+| `saveThemeTokens($input): array` | স্টুডিওর গ্লোবাল থিম টোকেন সংরক্ষণ করে। |
+| `themeTokensCss(): string` | ডিজাইন টোকেনকে CSS ভ্যারিয়েবল ও সেমান্টিক ইউটিলিটি ক্লাসে কম্পাইল করে। |
+| `getPublicSettings(): array` | প্রজেক্ট সাইট, ডাটাবেজ এবং SMTP মেইল সেটিংসের নিরাপদ মেটাডাটা ফেরত দেয়। |
+| `saveProjectSettings($input): array` | সাইট নাম, ট্যাগলাইন ও SMTP কনফিগারেশন `.mystack`-এ সংরক্ষণ করে। |
+| `testMailSend($input): array` | সংরক্ষিত SMTP সেটিংস দিয়ে `PHEM` ভেরিফিকেশন টেস্ট ইমেইল পাঠায়। |
+| `phuiPropsInspect($slug,$props): array` | `@component` বা `PHUI` ব্লকের প্রপস স্কিমা (`{{key\|Default}}`) ও লাইভ রেন্ডার্ড HTML ফেরত দেয়। |
+| `dbStatus(): array` | `PHDB` সংযোগ, ড্রাইভার, টেবিল তালিকা, কলাম এবং রো সংখ্যা পরিদর্শন করে। |
+| `dbSaveConfig($input): array` | SQLite / MySQL / PostgreSQL কানেকশন সংরক্ষণ ও লাইভ যাচাই করে। |
+| `dbSaveTable($input): array` | ভিজ্যুয়াল ডাটাবেজ ম্যানেজার থেকে `PHDB::createTable` / `syncSafe` দিয়ে টেবিল তৈরি বা সিঙ্ক করে। |
+| `dbDropTable($input): array` | নিশ্চিতকরণসহ ডাটাবেজ টেবিল ড্রপ করে। |
+| `dbRows($input): array` | নির্দিষ্ট টেবিলের পেজিনেটেড রেকর্ড পড়া হয়। |
+| `dbSaveRow($input): array` | টেবিলের রো ইনসার্ট বা আপডেট করে। |
+| `dbDeleteRow($input): array` | আইডি অনুযায়ী টেবিল রো মুছে ফেলে। |
+| `formToDb($input): array` | ফর্ম ফিল্ড স্ক্যান করে ১ ক্লিকে `PHDB` টেবিল, CSRF-সুরক্ষিত কন্ট্রোলার ও POST রুট তৈরি করে। |
+| `generateAdminCrud($input): array` | ডাটাবেজ টেবিল থেকে ১ ক্লিকে Admin CRUD পেজ, কন্ট্রোলার, CSV এক্সপোর্ট ও রোল রুট তৈরি করে। |
+| `runSiteWizard($input): array` | ডোমেইন, থিম, পেজ ও ফিচার অনুযায়ী সম্পূর্ণ মাল্টি-পেজ ফুল-স্ট্যাক সাইট তৈরি করে। |
+| `testEndpoint($input): array` | স্যান্ডবক্সের ভেতর যেকোনো Builder রুট বা কন্ট্রোলার মেথড লাইভ টেস্ট করে। |
+| `preflightAudit(): array` | প্রোডাকশন গো-লাইভ সিকিউরিটি ও হেলথ চেকলিস্ট (`debug`, `DB`, `.htaccess`, `CSRF`) যাচাই করে। |
+| `preflightApplyFix($input): array` | প্রি-ফ্লাইট চেকলিস্টের অটো-ফিক্সযোগ্য নিরাপত্তা বা DB সেটআপ সম্পন্ন করে। |
+
+#### 17.2.33 `PHWK`
+
+**কাজ:** ব্যাকগ্রাউন্ড ডেডিকেটেড ওয়ার্কার, প্রায়োরিটি কিউ, ৫-ফিল্ড সিস্টেম ক্রন, অটোমেটিক Execute-by-Request রানার (ডিফল্ট `on_request=true`), প্রজেক্ট-স্কোপড টোকেন-সুরক্ষিত Web Cron URL (`/{PHCO::pre()}phwk/cron`), অ্যাসিঙ্ক AI টাস্ক ও `cron-job.org` REST API ক্লায়েন্ট—`.mystack/console.sqlite` WAL ডাটাবেজ ও DevTools `Worker` ট্যাবে একীভূত। পাবলিক প্রোপার্টি: `$cronJobOrgTransport` (টেস্টিং মক ট্রান্সপোর্ট)।
+
+| Method | কাজ |
+| --- | --- |
+| `defaultWebCronRoute(): string` | `PHCO::pre()` ব্যবহার করে ডিফল্ট প্রজেক্ট-স্কোপড Web Cron রুট (`/{PHCO::pre()}phwk/cron`) রিটার্ন করে। |
+| `configure($options): array` | রানটাইম সেটিংস (`on_request`, `request_mode`, `web_cron_route`, `secret`, `queues`, `db_path`) কনফিগার করে। |
+| `config(): array` | সংরক্ষিত ও বর্তমান কার্যকর কনফিগারেশন ফেরত দেয়। |
+| `enableOnRequest($enabled): void` | HTTP রিকোয়েস্ট শেষে Execute-by-Request স্বয়ংক্রিয়ভাবে অন/অফ করে। |
+| `boot(): void` | ওয়েব রিকোয়েস্টে Execute-by-Request শাটডাউন হুক নিবন্ধন করে। |
+| `resolveDbPath(): string` | `.mystack/console.sqlite` ডাটাবেজের পূর্ণ পাথ রিটার্ন করে। |
+| `db(): PDO` | WAL মোড ও কলাম-আপগ্রেডসহ ইউনিফাইড `console.sqlite` PDO সংযোগ খোলে। |
+| `disconnect(): void` | ক্যাশ করা PDO সংযোগ নিরাপদভাবে বন্ধ করে। |
+| `register($name,$handler): void` | ওয়ার্কার দিয়ে চালানোর জন্য নামযুক্ত PHP কলযোগ্য হ্যান্ডলার নিবন্ধন করে। |
+| `before($hook)` / `after($hook)` / `onFailed($hook)` | প্রতিটি জব চালানোর আগে, সফল হওয়ার পরে এবং ব্যর্থ হলে লাইফসাইকেল হুক চালায়। |
+| `push($job,$payload,$options): int` | প্রায়োরিটি কিউ (`high`, `default`, `mail`, `ai`, `low`) সহ জব এনকিউ করে। |
+| `later($delaySeconds,$job,$payload,$options): int` | নির্দিষ্ট সেকেন্ড বিলম্বে চালানোর জন্য জব কিউতে রাখে। |
+| `async($job,$payload,$options): int` | অ্যাসিঙ্ক জব পাঠানোর জন্য `push()`-এর সহজ alias। |
+| `defer($callback,$payload): void` | একই রিকোয়েস্টের রেসপন্স পাঠানোর পর ইন-মেমোরি ক্লোজার চালায়। |
+| `chain($steps,$options): array` | ধাপে ধাপে (`__prev_result` ফরওয়ার্ডিংসহ) একাধিক জব চেইন করে। |
+| `batch($jobs,$options): array` | `phwk_batches` টেবিলে প্রগ্রেস ট্র্যাকিং ও সমাপ্তি `then` কলব্যাকসহ ব্যাচ চালায়। |
+| `ai($promptOrSpec,$options): int` | অফলাইন `PHAI::local()` বা `PHAI::cluster()` কাজ ব্যাকগ্রাউন্ড কিউতে চালায়। |
+| `webhook($url,$payload,$options): int` | SSRF-নিরাপদ HTTPS ওয়েবহুক রিট্রাইসহ ব্যাকগ্রাউন্ডে পাঠায়। |
+| `mail($from,$name,$to,$cc,$bcc,$subject,$message,$delay,$tries): array` | `PHEM::queue()` ব্যবহার করে ইউনিফাইড কিউতে ইমেইল পাঠায়। |
+| `cron($name,$expression,$handler,$options): PHWK_Schedule` | ফ্লুয়েন্ট ৫-ফিল্ড ক্রন বা `@hourly`/`@daily`/`@every:N` শিডিউল নিবন্ধন করে। |
+| `every($name,$seconds,$handler,$options): PHWK_Schedule` | প্রতি `$seconds` সেকেন্ড পরপর চালানোর ইন্টারভাল শিডিউল তৈরি করে। |
+| `updateMemoryScheduleMeta($name,$patch)` / `persistMemorySchedule($name)` | ফ্লুয়েন্ট রানটাইম শিডিউলের মেটা আপডেট ও SQLite-এ সংরক্ষণ করে। |
+| `saveSchedule($name,$expression,$target,$options): array` | পারসিস্টেড ক্রন শিডিউল (`cli`, `php`, `url`, `ai`) সংরক্ষণ বা আপডেট করে। |
+| `removeSchedule($name): bool` | সংরক্ষিত ক্রন শিডিউল মুছে ফেলে। |
+| `listSchedules(): array` | SQLite ও রানটাইম-নিবন্ধিত সব শিডিউলের তালিকা ও due অবস্থা দেয়। |
+| `cronDue($expression,$lastRun,$now,$tz): bool` | টাইমজোন-সচেতনভাবে ৫-ফিল্ড ক্রন এক্সপ্রেশন due কি না যাচাই করে। |
+| `runSchedules($force,$timeout,$triggerSource): array` | ওভারল্যাপ লকসহ due থাকা সব ক্রন শিডিউল নির্বাহ করে। |
+| `reclaimStale($timeoutSeconds): int` | আটকে পড়া/ক্র্যাশ হওয়া রানিং জব পুনরুদ্ধার করে `pending`-এ ফেরায়। |
+| `tick($options): array` | এক বাউন্ডেড পাসে due ক্রন ও নির্দিষ্ট সংখ্যক পেন্ডিং জব চালায়। |
+| `work($options): array` | `--once` বা `--daemon` মোডে হার্টবিট ও মেমোরি ক্যাপসহ ডেডিকেটেড ওয়ার্কার চালায়। |
+| `webCron($route,$options): void` | নির্দিষ্ট রুটে সিক্রেট-সুরক্ষিত Web Cron URL এনাবল ও নিবন্ধন করে। |
+| `registerRoutes(): int` | `PHRO::listen()`-এ কনফিগার করা Web Cron URL স্বয়ংক্রিয়ভাবে মাউন্ট করে। |
+| `handleWebCron($options): array` | `hash_equals()` টোকেন যাচাই, IP allowlist ও লকসহ Web Cron রিকোয়েস্ট চালায়। |
+| `secret($newSecret,$regenerate): string` | Web Cron সিক্রেট কী পড়া, সেট বা রোটেশন করে। |
+| `webCronUrl($baseUrl): string` | কপি বা `cron-job.org`-এ বসানোর পূর্ণ সিক্রেট-যুক্ত Web Cron URL তৈরি করে। |
+| `onShutdown(): void` | HTTP রেসপন্স ফ্লাশ করে ব্যাকগ্রাউন্ডে স্বয়ংক্রিয় `tick()` সম্পন্ন করে। |
+| `cronJobOrg($apiKey): PHWK_CronJobOrg` | `https://api.cron-job.org` REST API ক্লায়েন্ট ইন্সট্যান্স দেয়। |
+| `saveCronJobOrgKey($apiKey)` / `getCronJobOrgKey()` / `hasCronJobOrgKey()` | `PHED` এনক্রিপশনসহ cron-job.org API কী সংরক্ষণ ও যাচাই করে। |
+| `systemCronCommand($mode): string` | Linux `crontab`, `systemd`, `worker` ও Windows `schtasks` কমান্ড জেনারেট করে। |
+| `status($jobId): array` / `result($jobId): ?array` / `batchStatus($batchId): ?array` / `counts(): array` | নির্দিষ্ট জবের রেজাল্ট, ব্যাচ প্রগ্রেস বা সামগ্রিক কিউ/ওয়ার্কার স্ট্যাটাস দেয়। |
+| `retry($idOrAll): int` / `forget($jobId): bool` / `flush($scope): int` | ব্যর্থ জব রিট্রাই, একক জব ডিলিট বা কিউ/লগ পরিষ্কার করে। |
+| `listJobs($status,$limit,$queue): array` / `listWorkers($onlyActive): array` / `listRuns($limit,$kind): array` | জব, অ্যাক্টিভ ওয়ার্কার হার্টবিট ও `phwk_runs` এক্সিকিউশন হিস্ট্রি তালিকা দেয়। |
+| `studioHandler($input)` / `studioMarkup($dataUrl)` / `studioCss()` / `studioScript($dataUrl)` | DevTools-এর `Worker` ট্যাবের UI ও নিরাপদ AJAX হ্যান্ডলার প্রদান করে। |
 
 ## 18. Deployment, cache ও production checklist
 

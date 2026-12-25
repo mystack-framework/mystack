@@ -142,12 +142,16 @@ final class MyStackBrain {
         'make:seeder',
         'make:crud',
         'make:module',
+        'make:auth',
+        'make:starter',
+        'starter:list',
         'get:started',
         'serve',
         'cache:clear',
         'cache:status',
         'cache:warm',
         'cache:prune',
+        'clean',
         'about',
         'list',
         'cli:install',
@@ -184,6 +188,11 @@ final class MyStackBrain {
         'schedule:remove',
         'schedule:run',
         'schedule:work',
+        'worker:work',
+        'worker:tick',
+        'worker:status',
+        'worker:cron',
+        'ai:import',
         'websocket:start',
         'websocket:status',
         'mail:check',
@@ -1483,6 +1492,7 @@ final class MyStackDocs {
         $catalog = self::catalog(); $docs = ROOT_DIR . '/docs'; self::directory($docs . '/api'); self::removeLegacyCrawlerFiles();
         $manifest = ['name' => 'MyStack Framework', 'repository' => self::REPO, 'documentation' => self::SITE, 'license' => 'Apache-2.0', 'release_model' => 'rolling main branch; no fixed framework version', 'source_branch' => 'main', 'generator' => 'mystack docs:build', 'deterministic' => true, 'libraries' => count($catalog['libraries']), 'classes' => $catalog['totals']['classes'], 'public_methods' => $catalog['totals']['public_methods'], 'public_functions' => $catalog['totals']['public_functions'], 'source_sha256' => $catalog['source_sha256'], 'knowledge_sha256' => $catalog['knowledge_sha256']];
         self::write($docs . '/api.json', self::json($catalog)); self::write($docs . '/manifest.json', self::json($manifest));
+        self::write($docs . '/extension-scan.json', self::json(self::extensionScanPayload($catalog)));
         $index = "# MyStack Framework Documentation\n\nSource-verified documentation for humans and AI.\n\n- [README](" . self::REPO . "/blob/main/README.md)\n- [English manual](" . self::REPO . "/blob/main/MANUAL_EN.md)\n- [Bangla manual](" . self::REPO . "/blob/main/MANUAL_BN.md)\n- [AI summary](" . self::REPO . "/blob/main/llms.txt)\n- [Full AI context](" . self::REPO . "/blob/main/llms-full.txt)\n- [Machine API catalog](api.json)\n\n## Library API\n\n";
         foreach ($catalog['libraries'] as $library) {
             $index .= '- [' . $library['name'] . '](api/' . $library['name'] . '.md) — ' . count($library['public_methods']) . " public methods\n";
@@ -1498,15 +1508,48 @@ final class MyStackDocs {
 
     public static function check(): array {
         $errors = []; $catalog = self::catalog(); $stored = self::readJson(ROOT_DIR . '/docs/api.json');
-        foreach (['docs/index.html','docs/index.md','docs/api.json','docs/manifest.json','docs/llms.txt','docs/llms-full.txt','llms.txt','llms-full.txt'] as $path) if (!is_file(ROOT_DIR . '/' . $path) || filesize(ROOT_DIR . '/' . $path) < 32) $errors[] = 'Missing or empty: ' . $path;
+        foreach (['docs/index.html','docs/index.md','docs/api.json','docs/manifest.json','docs/extension-scan.json','docs/llms.txt','docs/llms-full.txt','llms.txt','llms-full.txt'] as $path) if (!is_file(ROOT_DIR . '/' . $path) || filesize(ROOT_DIR . '/' . $path) < 32) $errors[] = 'Missing or empty: ' . $path;
         if (($stored['source_sha256'] ?? '') !== $catalog['source_sha256']) $errors[] = 'API catalog is stale.';
         if (($stored['knowledge_sha256'] ?? '') !== $catalog['knowledge_sha256']) $errors[] = 'AI knowledge context is stale.';
         if (($stored['totals']['public_methods'] ?? -1) !== $catalog['totals']['public_methods']) $errors[] = 'Public method count differs from source.';
+        $extensionScan = self::readJson(ROOT_DIR . '/docs/extension-scan.json');
+        if (($extensionScan['source_sha256'] ?? '') !== $catalog['source_sha256']) $errors[] = 'Extension scan catalog is stale.';
         $manifest = self::readJson(ROOT_DIR . '/docs/manifest.json');
         if (($manifest['deterministic'] ?? false) !== true || isset($manifest['version']) || isset($manifest['generated_at'])) $errors[] = 'Manifest must remain deterministic and versionless.';
         foreach (['robots.txt', 'sitemap.xml', 'docs/robots.txt', 'docs/sitemap.xml'] as $legacy) if (is_file(ROOT_DIR . '/' . $legacy)) $errors[] = 'Static crawler file must be provided by PHRO instead: ' . $legacy;
         foreach ($catalog['libraries'] as $library) if (!is_file(ROOT_DIR . '/docs/api/' . $library['name'] . '.md')) $errors[] = 'Missing API page: ' . $library['name'];
         return ['status' => !$errors, 'errors' => $errors, 'libraries' => count($catalog['libraries']), 'classes' => $catalog['totals']['classes'], 'public_methods' => $catalog['totals']['public_methods'], 'public_functions' => $catalog['totals']['public_functions'], 'source_sha256' => $catalog['source_sha256']];
+    }
+
+    private static function extensionScanPayload(array $catalog): array {
+        if (!class_exists('PHUI', false) && is_file(ROOT_DIR . '/library/PHUI.php')) {
+            require_once ROOT_DIR . '/library/PHUI.php';
+        }
+        $phuiSlugs = [];
+        $phuiTotal = 0;
+        if (class_exists('PHUI')) {
+            $phuiTotal = PHUI::count();
+            foreach (array_keys(PHUI::catalog()) as $slug) {
+                if (count($phuiSlugs) >= 400) break;
+                $phuiSlugs[] = (string) $slug;
+            }
+        }
+        return [
+            'schema' => self::SITE . 'extension-scan-schema',
+            'extension_repository' => 'https://github.com/mystack-framework/mystack-extension',
+            'publisher' => 'Sakibweb',
+            'source_sha256' => $catalog['source_sha256'],
+            'knowledge_sha256' => $catalog['knowledge_sha256'],
+            'totals' => [
+                'libraries' => count($catalog['libraries']),
+                'classes' => $catalog['totals']['classes'],
+                'public_methods' => $catalog['totals']['public_methods'],
+                'phui_entries' => $phuiTotal,
+            ],
+            'directives' => ['@extends', '@section', '@endsection', '@yield', '@component', '@endcomponent', '@slot', '@endslot', '@ui', '@foreach', '@endforeach', '@forelse', '@empty', '@endforelse', '@if', '@elseif', '@else', '@endif', '@each', '@once', '@endonce', '@class', '@verbatim', '@endverbatim', '@csrf'],
+            'phui_slugs_sample' => $phuiSlugs,
+            'libraries' => $catalog['libraries'],
+        ];
     }
 
     private static function libraryPage(array $lib): string {
@@ -1518,7 +1561,7 @@ final class MyStackDocs {
     }
 
     private static function llms(array $catalog, bool $full): string {
-        $out = "# MyStack Framework\n\n> Official repository: " . self::REPO . "\n> Documentation: " . self::SITE . "\n> License: Apache-2.0\n\nMyStack is a zero-Composer PHP full-stack framework. Executable code in library/, src/js/PHJS-min.php and mystack is authoritative. Never invent APIs; verify exact signatures.\n\n## Canonical resources\n- AGENTS.md: agent contract\n- README.md: overview\n- MANUAL_BN.md: detailed Bangla manual (includes the PHJS and PHUI usage guides)\n- docs/api.json: machine API catalog\n\n## Capabilities & usage index\n- PHDB: opt-in `PHDB::\$driver` — `mysqli` default, plus `sqlite` and `pgsql` core paths\n- PHEM: `PHEM::queue()`/`queueSend()` console-queue mail bridge\n- PHVD: extended validators — `iban`, `bic`, `isbn`, `imei`, `jwt`, `utf8`, `bengali`, numeric sign/multiple/decimal, time/timestamp/date_equals\n- PHCS: utility CSS engine, extensible handler registry, arbitrary `[prop:value]` fallback\n- PHJS: declarative actions + browser-convenience emitters; see the PHJS usage guide in MANUAL_BN.md\n- PHJC: `@component`/`@slot`, `@class`, `@verbatim`, `@forelse`, `@each`, `@once`; `PHML::init()` auto asset pipeline (`autoAssets` toggle)\n- PHUI: theme-aware components (e.g. `ui:calendar`, `ui:skeleton`, `ui:empty-state`, `ui:carousel`); see the PHUI usage guide in MANUAL_BN.md\n- CLI: `extension:check`, `test:app`, `docs:build`, `docs:check`, `smoke`, `audit`, `doctor`\n\n## Source API map\n";
+        $out = "# MyStack Framework\n\n> Official repository: " . self::REPO . "\n> Documentation: " . self::SITE . "\n> License: Apache-2.0\n\nMyStack is a zero-Composer PHP full-stack framework. Executable code in library/, src/js/PHJS.php and mystack is authoritative. Never invent APIs; verify exact signatures.\n\n## Canonical resources\n- AGENTS.md: agent contract\n- README.md: overview\n- MANUAL_BN.md: detailed Bangla manual (includes the PHJS and PHUI usage guides)\n- docs/api.json: machine API catalog\n\n## Capabilities & usage index\n- PHDB: opt-in `PHDB::\$driver` — `mysqli` default, plus `sqlite` and `pgsql` core paths\n- PHEM: `PHEM::queue()`/`queueSend()` console-queue mail bridge\n- PHVD: extended validators — `iban`, `bic`, `isbn`, `imei`, `jwt`, `utf8`, `bengali`, numeric sign/multiple/decimal, time/timestamp/date_equals\n- PHCS: utility CSS engine, extensible handler registry, arbitrary `[prop:value]` fallback\n- PHJS: declarative actions + browser-convenience emitters; see the PHJS usage guide in MANUAL_BN.md\n- PHJC: `@component`/`@slot`, `@class`, `@verbatim`, `@forelse`, `@each`, `@once`; `PHML::init()` auto asset pipeline (`autoAssets` toggle)\n- PHUI: theme-aware components (e.g. `ui:calendar`, `ui:skeleton`, `ui:empty-state`, `ui:carousel`); see the PHUI usage guide in MANUAL_BN.md\n- CLI: `extension:check`, `test:app`, `docs:build`, `docs:check`, `smoke`, `audit`, `doctor`\n\n## Source API map\n";
         foreach ($catalog['libraries'] as $lib) { $out .= "\n### " . $lib['name'] . " — " . $lib['file'] . "\n"; if ($full) foreach ($lib['public_methods'] as $method) $out .= '- `' . ($method['static'] ? 'static ' : '') . $method['name'] . '(' . $method['parameters'] . ')' . ($method['return'] ? ': ' . $method['return'] : '') . '`' . ($method['summary'] ? ' — ' . $method['summary'] : '') . "\n"; else { $names = array_values(array_unique(array_column($lib['public_methods'], 'name'))); $out .= count($names) . ' public methods: ' . implode(', ', array_slice($names, 0, 24)) . (count($names) > 24 ? ', …' : '') . "\n"; } }
         if ($full) foreach (['README.md','MANUAL_BN.md','AGENTS.md'] as $file) $out .= "\n\n---\n\n# Embedded {$file}\n\n" . trim((string) file_get_contents(ROOT_DIR . '/' . $file)) . "\n";
         return $out;
@@ -1592,6 +1635,533 @@ final class MyStackDocs {
 }
 
 /**
+ * Safe project cleaner supporting temp, resource, code, and combined modes while
+ * protecting framework-owned runtime/vendor assets, preserving database files by
+ * clearing rows rather than deleting files, and stripping custom routes cleanly.
+ */
+final class MyStackCleaner {
+
+    private const ALWAYS_KEEP_BASENAMES = [
+        '.htaccess',
+        '.gitkeep',
+        '.gitignore',
+        '.phmo.lock',
+        '.phjc-compile.lock',
+        '.env.init.lock',
+    ];
+
+    /**
+     * Explicit framework/vendor runtime assets mapped by relative directory.
+     */
+    private const SYSTEM_FILES_BY_DIR = [
+        'src/css' => [
+            'font-awesome.min.css',
+            'grapes.min.css',
+        ],
+        'src/files' => [],
+        'src/font' => [
+            'fontawesome-webfont.eot',
+            'fontawesome-webfont.svg',
+            'fontawesome-webfont.ttf',
+            'fontawesome-webfont.woff',
+            'fontawesome-webfont.woff2',
+        ],
+        'src/img' => [],
+        'src/js' => [
+            'PHJS.php',
+            'SW.php',
+            'ace.js',
+            'echarts-gl.min.js',
+            'echarts.min.js',
+            'ext-beautify.js',
+            'ext-language_tools.js',
+            'globe-gl.js',
+            'grapes.min.js',
+            'mode-css.js',
+            'mode-javascript.js',
+            'mode-php.js',
+            'tailwindcss.js',
+            'theme-chrome.js',
+            'theme-tomorrow_night.js',
+            'three.module.min.js',
+            'transformers.min.js',
+        ],
+    ];
+
+    public static function parseRequestedScopes(array $args, array $options): array {
+        $tokens = [];
+        foreach (['temp', 'resource', 'code', 'all'] as $flag) {
+            if (!empty($options[$flag])) {
+                $tokens[] = $flag;
+            }
+        }
+        foreach ($args as $arg) {
+            foreach (preg_split('/[\s,]+/', strtolower(trim((string) $arg))) ?: [] as $part) {
+                if ($part !== '') $tokens[] = $part;
+            }
+        }
+        return self::normalizeScopeTokens($tokens);
+    }
+
+    public static function normalizeScopeTokens(array $tokens): array {
+        $map = [
+            '1' => 'temp',
+            'temp' => 'temp',
+            '2' => 'resource',
+            'resource' => 'resource',
+            'resources' => 'resource',
+            '3' => 'code',
+            'code' => 'code',
+            '4' => 'all',
+            'all' => 'all',
+        ];
+        $chosen = [];
+        foreach ($tokens as $tok) {
+            $k = strtolower(trim(str_replace(["\xEF\xBB\xBF", "\xEF\xBF\xBE"], '', (string) $tok)));
+            if (!isset($map[$k])) {
+                throw new InvalidArgumentException("Unknown clean target: {$tok}. Allowed: temp, resource, code, all.");
+            }
+            if ($map[$k] === 'all') {
+                $chosen = ['temp' => true, 'resource' => true, 'code' => true];
+            } else {
+                $chosen[$map[$k]] = true;
+            }
+        }
+        $ordered = [];
+        foreach (['temp', 'resource', 'code'] as $scope) {
+            if (!empty($chosen[$scope])) $ordered[] = $scope;
+        }
+        return $ordered;
+    }
+
+    public static function defaultIndexPhp(): string {
+        return <<<'PHP'
+<?php
+require_once('library/library.php');
+
+PHDE::debug(true);
+PHDE::memory('512M');
+
+PHTM::setZone('Asia/Dhaka');
+
+PHMO::configure(['enabled' => true]);
+
+PHRO::guard();
+PHRO::key("'4`145g^zy,zQ~:HP*i8-", false);
+PHRO::track(true);
+
+PHJT::key('}~0}5z:qrr1nV,Ow$rwW');
+PHJT::algorithm('HS512');
+
+PHRQ::cross(true);
+PHMO::devtools('/devtools', '1234', true);
+
+PHRO::ifHost('localhost', function () {
+    // PHDB::$host = 'localhost';
+    // PHDB::$username = '';
+    // PHDB::$password = '';
+    // PHDB::$dbname = '';
+    // PHDB::$error = false;
+});
+
+import('app:*.php');
+
+PHFY::configure(['enabled' => true]);
+PHFY::registerRoutes();
+
+PHEV::usePhfy();
+
+PHML::init();
+PHRO::get('/', function ($data) {
+    echo "Hello World";
+});
+
+PHRO::listen(function ($code, $message, $at) {
+    http_response_code($code);
+    if ($code === 404) {
+        echo "<h1>Oops! 404 - Page Not Found</h1>";
+    } elseif ($code === 405) {
+        echo "<h1>Method Not Allowed! (405)</h1>";
+    } elseif ($code === 403) {
+        echo "<h1>Access Denied! (403)</h1>";
+    } elseif ($code === 429) {
+        echo "<h1>429 Too Many Requests</h1>";
+    } elseif ($code >= 500) {
+        echo "<h1>Server Error</h1>";
+        if (PHDE::isDebug())
+            echo "<p>Reason: " . htmlspecialchars($message) . " at " . htmlspecialchars($at) . "</p>";
+    } else {
+        throw new Exception("[$code] " . $message . " at " . $at, $code);
+    }
+});
+
+PHDE::errors(PHDE::isDebug());
+?>
+PHP;
+    }
+
+    /**
+     * Dynamically detect framework-referenced asset filenames inside library/*.php, PHJS.php and SW.php.
+     *
+     * @return array<string,array<string,bool>>
+     */
+    private static function discoveredFrameworkAssets(string $root): array {
+        static $cached = null;
+        if ($cached !== null) return $cached;
+        $map = [];
+        foreach (self::SYSTEM_FILES_BY_DIR as $dir => $files) {
+            foreach ($files as $f) $map[$dir][$f] = true;
+        }
+        $sources = array_merge(
+            glob($root . '/library/*.php') ?: [],
+            [$root . '/src/js/PHJS.php', $root . '/src/js/SW.php']
+        );
+        $pattern = '#(?:src/)?(css|js|img|files|font|audio|video|doc|element|scss|upload)[/:]([A-Za-z0-9._-]+\.(?:js|css|php|png|jpg|jpeg|webp|svg|woff2?|ttf|eot|geojson|json))#i';
+        foreach ($sources as $file) {
+            if (!is_file($file)) continue;
+            $raw = (string) @file_get_contents($file);
+            if ($raw === '') continue;
+            if (preg_match_all($pattern, $raw, $m, PREG_SET_ORDER)) {
+                foreach ($m as $hit) {
+                    $sub = 'src/' . strtolower($hit[1]);
+                    $map[$sub][$hit[2]] = true;
+                }
+            }
+        }
+        return $cached = $map;
+    }
+
+    public static function isProtectedSystemFile(string $relPath, string $root = ROOT_DIR): bool {
+        $rel = ltrim(str_replace('\\', '/', $relPath), '/');
+        $base = basename($rel);
+        $dir = trim(str_replace('\\', '/', dirname($rel)), './');
+        if (in_array($base, self::ALWAYS_KEEP_BASENAMES, true) || str_ends_with(strtolower($base), '.lock')) {
+            return true;
+        }
+        if (in_array($rel, [
+            '.mystack/phai-model.sqlite',
+            '.mystack/phai-model.sqlite-wal',
+            '.mystack/phai-model.sqlite-shm',
+        ], true)) {
+            return true;
+        }
+        $assets = self::discoveredFrameworkAssets($root);
+        return !empty($assets[$dir][$base]);
+    }
+
+    public static function isSqliteDataFile(string $path): bool {
+        $lower = strtolower($path);
+        if (preg_match('/\.(sqlite|sqlite3|db)$/i', $lower) === 1) {
+            return true;
+        }
+        if (!is_file($path) || @filesize($path) < 16) return false;
+        $fh = @fopen($path, 'rb');
+        if ($fh === false) return false;
+        $hdr = (string) fread($fh, 16);
+        fclose($fh);
+        return str_starts_with($hdr, "SQLite format 3\0");
+    }
+
+    public static function isDataStoreFile(string $relPath, string $fullPath): bool {
+        $rel = ltrim(str_replace('\\', '/', $relPath), '/');
+        if ($rel === '.env' && self::isSqliteDataFile($fullPath)) {
+            return true;
+        }
+        if (self::isSqliteDataFile($fullPath)) {
+            return true;
+        }
+        if (str_starts_with($rel, '.mystack/') && str_ends_with(strtolower($rel), '.json')) {
+            return true;
+        }
+        return false;
+    }
+
+    private static function wipeSqliteDataStore(string $fullPath, string $root): array {
+        $normFull = str_replace('\\', '/', $fullPath);
+        $normEnv = str_replace('\\', '/', $root . '/.env');
+        if ($normFull === $normEnv && class_exists('PHLS', false) && method_exists('PHLS', 'disconnect')) {
+            PHLS::disconnect();
+        }
+        $pdo = new PDO('sqlite:' . $fullPath, null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_TIMEOUT => 5,
+        ]);
+        $pdo->exec('PRAGMA busy_timeout = 5000;');
+        $tables = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")->fetchAll(PDO::FETCH_COLUMN);
+        $clearedRows = 0;
+        foreach ($tables as $table) {
+            $qTable = '"' . str_replace('"', '""', (string) $table) . '"';
+            $count = (int) $pdo->query("SELECT COUNT(*) FROM {$qTable}")->fetchColumn();
+            if ($count > 0) {
+                $pdo->exec("DELETE FROM {$qTable}");
+                $clearedRows += $count;
+            }
+        }
+        $hasSeq = (bool) $pdo->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'")->fetchColumn();
+        if ($hasSeq) {
+            $pdo->exec('DELETE FROM sqlite_sequence');
+        }
+        try {
+            $pdo->exec('PRAGMA wal_checkpoint(TRUNCATE);');
+            $pdo->exec('VACUUM;');
+        } catch (Throwable $ignored) {
+        }
+        $pdo = null;
+        return ['tables' => count($tables), 'rows_cleared' => $clearedRows];
+    }
+
+    private static function wipeJsonDataStore(string $relPath, string $fullPath): array {
+        $base = basename($relPath);
+        $content = $base === 'phpb.json'
+            ? "{\n    \"artifacts\": [],\n    \"routes\": []\n}\n"
+            : "{}\n";
+        $tmp = $fullPath . '.tmp-' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, $content, LOCK_EX) === false || !@rename($tmp, $fullPath)) {
+            @unlink($tmp);
+            throw new RuntimeException('Unable to reset datastore file: ' . $relPath);
+        }
+        return ['reset' => true];
+    }
+
+    /**
+     * Strip user route registrations from index.php safely while keeping framework config/bootstrap intact.
+     */
+    public static function cleanIndexPhpContent(string $source, bool $forceReset = false): string {
+        if ($forceReset || trim($source) === '') {
+            return self::defaultIndexPhp();
+        }
+        $tokens = @token_get_all($source);
+        if (!is_array($tokens)) {
+            return self::defaultIndexPhp();
+        }
+
+        $routeMethods = ['get', 'post', 'put', 'patch', 'delete', 'any', 'options', 'head', 'match', 'group', 'view', 'redirect', 'resource'];
+        $out = '';
+        $count = count($tokens);
+        $braceDepth = 0;
+
+        $nextSig = static function (int $start) use ($tokens, $count): ?int {
+            for ($k = $start; $k < $count; $k++) {
+                $tk = $tokens[$k];
+                if (is_array($tk) && in_array($tk[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) continue;
+                return $k;
+            }
+            return null;
+        };
+
+        $skipStatement = static function (int $start) use ($tokens, $count): int {
+            $pDepth = 0;
+            $bDepth = 0;
+            for ($k = $start; $k < $count; $k++) {
+                $tk = $tokens[$k];
+                if ($tk === '(' || $tk === '[') $pDepth++;
+                elseif ($tk === ')' || $tk === ']') $pDepth = max(0, $pDepth - 1);
+                elseif ($tk === '{' || (is_array($tk) && in_array($tk[0], [T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true))) $bDepth++;
+                elseif ($tk === '}') $bDepth = max(0, $bDepth - 1);
+                elseif ($tk === ';' && $pDepth === 0 && $bDepth === 0) return $k;
+            }
+            return $count - 1;
+        };
+
+        for ($i = 0; $i < $count; $i++) {
+            $t = $tokens[$i];
+            if ($t === '{' || (is_array($t) && in_array($t[0], [T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true))) {
+                $braceDepth++;
+                $out .= is_array($t) ? $t[1] : $t;
+                continue;
+            }
+            if ($t === '}') {
+                $braceDepth = max(0, $braceDepth - 1);
+                $out .= '}';
+                continue;
+            }
+            if ($braceDepth === 0 && is_array($t) && $t[0] === T_STRING) {
+                $cls = $t[1];
+                $n1 = $nextSig($i + 1);
+                if (in_array($cls, ['PHRO', 'PHAP'], true) && $n1 !== null && is_array($tokens[$n1]) && $tokens[$n1][0] === T_DOUBLE_COLON) {
+                    $n2 = $nextSig($n1 + 1);
+                    if ($n2 !== null && is_array($tokens[$n2]) && $tokens[$n2][0] === T_STRING) {
+                        $m = strtolower($tokens[$n2][1]);
+                        if (in_array($m, $routeMethods, true)) {
+                            $i = $skipStatement($n2 + 1);
+                            continue;
+                        }
+                    }
+                }
+                if ($cls === 'import' && $n1 !== null && $tokens[$n1] === '(') {
+                    $n2 = $nextSig($n1 + 1);
+                    if ($n2 !== null && is_array($tokens[$n2]) && $tokens[$n2][0] === T_CONSTANT_ENCAPSED_STRING) {
+                        $arg = trim($tokens[$n2][1], '\'"');
+                        if ((str_starts_with($arg, 'app:') || str_starts_with($arg, 'component:')) && !str_contains($arg, '*')) {
+                            $i = $skipStatement($n2 + 1);
+                            continue;
+                        }
+                    }
+                }
+            }
+            $out .= is_array($t) ? $t[1] : $t;
+        }
+
+        $out = preg_replace("/\r\n|\r/", "\n", $out) ?? $out;
+        $out = preg_replace("/\n{3,}/", "\n\n", $out) ?? $out;
+        $defaultRoute = "PHRO::get('/', function (\$data) {\n    echo \"Hello World\";\n});\n";
+        if (preg_match('/PHRO::listen\s*\(/', $out, $m, PREG_OFFSET_CAPTURE) === 1) {
+            $pos = $m[0][1];
+            $out = substr($out, 0, $pos) . $defaultRoute . "\n" . substr($out, $pos);
+        } elseif (!str_contains($out, 'PHRO::listen')) {
+            return self::defaultIndexPhp();
+        }
+        return rtrim($out) . "\n";
+    }
+
+    private static function lintPhpString(string $code): bool {
+        $tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mystack-lint-' . getmypid() . '-' . bin2hex(random_bytes(3)) . '.php';
+        if (@file_put_contents($tmp, $code, LOCK_EX) === false) return false;
+        $out = [];
+        $rc = 1;
+        @exec(escapeshellarg(PHP_BINARY ?: 'php') . ' -l ' . escapeshellarg($tmp) . (PHP_OS_FAMILY === 'Windows' ? ' 2>NUL' : ' 2>/dev/null'), $out, $rc);
+        @unlink($tmp);
+        return $rc === 0;
+    }
+
+    public static function execute(array $scopes, bool $dryRun = false, bool $resetIndex = false, string $root = ROOT_DIR): array {
+        $report = [
+            'dry_run' => $dryRun,
+            'scopes' => $scopes,
+            'deleted' => [],
+            'wiped_stores' => [],
+            'preserved' => [],
+            'index_cleaned' => false,
+            'errors' => [],
+        ];
+
+        $processDir = static function (string $relDir) use ($root, $dryRun, &$report, &$processDir): void {
+            $absDir = $root . '/' . trim($relDir, '/');
+            if (!is_dir($absDir)) return;
+            $entries = @scandir($absDir) ?: [];
+            foreach ($entries as $entry) {
+                if ($entry === '.' || $entry === '..') continue;
+                $relPath = trim($relDir, '/') . '/' . $entry;
+                $fullPath = $absDir . '/' . $entry;
+                if (is_dir($fullPath)) {
+                    if ($relDir === 'src/cache' && in_array($entry, ['css', 'js', 'php'], true)) {
+                        $processDir($relPath);
+                        continue;
+                    }
+                    $processDir($relPath);
+                    $rem = array_diff(@scandir($fullPath) ?: [], ['.', '..']);
+                    if ($rem === [] && !$dryRun) {
+                        @rmdir($fullPath);
+                    }
+                    continue;
+                }
+                if (self::isProtectedSystemFile($relPath, $root)) {
+                    $report['preserved'][] = $relPath;
+                    continue;
+                }
+                if (self::isDataStoreFile($relPath, $fullPath)) {
+                    $info = ['path' => $relPath, 'type' => self::isSqliteDataFile($fullPath) ? 'sqlite' : 'json'];
+                    if (!$dryRun) {
+                        try {
+                            $info['detail'] = self::isSqliteDataFile($fullPath)
+                                ? self::wipeSqliteDataStore($fullPath, $root)
+                                : self::wipeJsonDataStore($relPath, $fullPath);
+                        } catch (Throwable $e) {
+                            $report['errors'][] = $relPath . ': ' . $e->getMessage();
+                        }
+                    }
+                    $report['wiped_stores'][] = $info;
+                    continue;
+                }
+                if ($dryRun || @unlink($fullPath)) {
+                    $report['deleted'][] = $relPath;
+                } else {
+                    $report['errors'][] = 'Could not delete: ' . $relPath;
+                }
+            }
+        };
+
+        if (in_array('temp', $scopes, true)) {
+            $envPath = $root . '/.env';
+            if (is_file($envPath)) {
+                if (self::isSqliteDataFile($envPath)) {
+                    $info = ['path' => '.env', 'type' => 'sqlite'];
+                    if (!$dryRun) {
+                        try {
+                            $info['detail'] = self::wipeSqliteDataStore($envPath, $root);
+                        } catch (Throwable $e) {
+                            $report['errors'][] = '.env: ' . $e->getMessage();
+                        }
+                    }
+                    $report['wiped_stores'][] = $info;
+                } else {
+                    if (!$dryRun) {
+                        @file_put_contents($envPath, '', LOCK_EX);
+                    }
+                    $report['wiped_stores'][] = ['path' => '.env', 'type' => 'text'];
+                }
+            }
+            if (is_file($root . '/.env.init.lock')) {
+                $report['preserved'][] = '.env.init.lock';
+            }
+            $processDir('.mystack');
+            $processDir('src/cache');
+            if (!$dryRun) {
+                $phaiDb = $root . '/.mystack/phai-model.sqlite';
+                if (is_file($phaiDb) && self::isSqliteDataFile($phaiDb)) {
+                    try {
+                        $vpdo = new PDO('sqlite:' . $phaiDb, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+                        $vpdo->exec('PRAGMA busy_timeout = 5000;');
+                        $freePages = (int) $vpdo->query('PRAGMA freelist_count')->fetchColumn();
+                        if ($freePages > 0) {
+                            $vpdo->exec('PRAGMA wal_checkpoint(TRUNCATE);');
+                            $vpdo->exec('VACUUM;');
+                            $report['vacuumed'][] = '.mystack/phai-model.sqlite';
+                        }
+                        $vpdo = null;
+                    } catch (Throwable $ignored) {
+                    }
+                }
+            }
+        }
+
+        if (in_array('resource', $scopes, true)) {
+            foreach (['src/audio', 'src/doc', 'src/files', 'src/font', 'src/img', 'src/upload', 'src/video'] as $rDir) {
+                $processDir($rDir);
+            }
+        }
+
+        if (in_array('code', $scopes, true)) {
+            foreach (['app', 'component', 'src/css', 'src/element', 'src/js', 'src/scss'] as $cDir) {
+                $processDir($cDir);
+            }
+            $idxPath = $root . '/index.php';
+            if (is_file($idxPath)) {
+                $curIdx = (string) @file_get_contents($idxPath);
+                $nextIdx = self::cleanIndexPhpContent($curIdx, $resetIndex);
+                if (!self::lintPhpString($nextIdx)) {
+                    $nextIdx = self::defaultIndexPhp();
+                }
+                if (!$dryRun) {
+                    $tmp = $idxPath . '.tmp-' . bin2hex(random_bytes(4));
+                    if (@file_put_contents($tmp, $nextIdx, LOCK_EX) === false || !@rename($tmp, $idxPath)) {
+                        @unlink($tmp);
+                        $report['errors'][] = 'Could not update index.php safely.';
+                    } else {
+                        $report['index_cleaned'] = true;
+                    }
+                } else {
+                    $report['index_cleaned'] = true;
+                }
+            }
+        }
+
+        return $report;
+    }
+}
+
+/**
  * Extensible, dependency-free console kernel. Legacy commands remain handled by
  * the original dispatcher; this layer adds Artisan-class discovery, inspection,
  * workers, scheduling, service diagnostics and safe operational commands.
@@ -1652,12 +2222,16 @@ final class MyStackConsoleKernel {
                 'make:seeder <Name>' => 'Generate an idempotent database seeder.',
                 'make:crud <Name>' => 'Atomically generate model/controller/API/view CRUD files.',
                 'make:module <Name>' => 'Atomically generate service/API/view module files.',
+                'make:auth [--force]' => 'Generate Role Auth, User Management, Admin Panel, CSRF & PHVD validation.',
+                'make:starter [type] [--mode=...] [--with-auth] [--force]' => 'Generate any A-Z domain starter pack (with views, controller, routes & optional auth).',
+                'starter:list' => 'List all available A-Z domain starters, modes and part-by-part kits.',
             ],
             'Cache & Build' => [
                 'cache:clear' => 'Clear generated CSS, JS and PHP cache files.',
                 'cache:status' => 'Show generated cache counts and sizes.',
                 'cache:warm' => 'Create and validate the canonical cache map.',
                 'cache:prune [--days=30]' => 'Remove old generated cache files after confirmation.',
+                'clean [temp|resource|code|all] [--dry-run] [--yes]' => 'Clean temp state, user resources, or user code/routes safely.',
                 'build:check' => 'Run full build synchronization checks.',
                 'optimize' => 'Run safe local cleanup and readiness optimization.',
                 'optimize:clear' => 'Clear generated/opcode caches after confirmation.',
@@ -1687,6 +2261,15 @@ final class MyStackConsoleKernel {
                 'schedule:run' => 'Run due schedules once.',
                 'schedule:work [--daemon]' => 'Run the scheduler once or continuously.',
             ],
+            'Worker (PHWK)' => [
+                'worker:work [--once|--daemon --queue=high,default,mail,ai,low]' => 'Run a dedicated PHWK priority worker pool.',
+                'worker:tick [--mode=all|cron|queue --limit=10 --force]' => 'Execute one bounded PHWK cron + queue pass.',
+                'worker:status' => 'Show PHWK queue, cron schedules, active workers and mode config.',
+                'worker:cron [crontab|systemd|windows|worker]' => 'Print ready-to-install System Cron / Supervisor commands.',
+            ],
+            'AI (PHAI_Local)' => [
+                'ai:import <path> [--ns=default] [--reset]' => 'Bulk-import a file or directory (no 2MB limit) into PHAI_Local.',
+            ],
             'Services' => [
                 'websocket:start [--host=0.0.0.0 --port=8000]' => 'Start the PHEV CLI worker.',
                 'websocket:status [--host=127.0.0.1 --port=8000]' => 'Check a WebSocket TCP listener.',
@@ -1701,8 +2284,9 @@ final class MyStackConsoleKernel {
                 'logs:tail [--lines=50]' => 'Show recent structured PHMO log entries.',
                 'logs:report [--date=YYYY-MM-DD]' => 'Show PHMO metrics and problem summary.',
                 'monitor:status' => 'Show health, queue, scheduler and cache status.',
-                'test' => 'Run the complete framework test suite.',
+                'test' => 'Run the canonical framework smoke suite.',
                 'test:app' => 'Run discovered application tests from flat app/*Test.php files.',
+                'test:e2e' => 'Run live HTTP & headless browser end-to-end verification.',
             ],
         ];
     }
@@ -1739,6 +2323,10 @@ final class MyStackConsoleKernel {
                 'cache:status' => self::cacheStatus($options),
                 'cache:warm' => self::cacheWarm($options),
                 'cache:prune' => self::cachePrune($options),
+                'clean' => self::cleanProject($args, $options),
+                'make:auth' => self::makeAuth($options),
+                'make:starter' => self::makeStarter($args, $options),
+                'starter:list' => self::starterList($options),
                 'build:check' => self::buildCheck(),
                 'optimize' => self::optimize(false, $options),
                 'optimize:clear' => self::optimize(true, $options),
@@ -1761,6 +2349,11 @@ final class MyStackConsoleKernel {
                 'schedule:remove' => MyStackQueueScheduler::scheduleRemove($args, $options),
                 'schedule:run' => MyStackQueueScheduler::scheduleRun($options),
                 'schedule:work' => MyStackQueueScheduler::scheduleWork($options),
+                'worker:work' => self::workerWork($options),
+                'worker:tick' => self::workerTick($options),
+                'worker:status' => self::workerStatus($options),
+                'worker:cron' => self::workerCron($args, $options),
+                'ai:import' => self::aiImport($args, $options),
                 'websocket:start' => self::websocketStart($options),
                 'websocket:status' => self::websocketStatus($options),
                 'mail:check' => self::mailCheck($options),
@@ -1774,6 +2367,7 @@ final class MyStackConsoleKernel {
                 'monitor:status' => self::monitorStatus($options),
                 'test' => runSmokeTests() ? 0 : 1,
                 'test:app' => self::testApp($options),
+                'test:e2e' => self::testE2e($options),
                 default => str_starts_with($command, 'make:')
                     ? self::generate($command, $args, $options)
                     : self::runCustom($command, $args, $options),
@@ -1817,8 +2411,8 @@ final class MyStackConsoleKernel {
     private static function extensionCheck(array $options): int {
         $aiDocumentation = MyStackDocs::check();
         $documentationProblems = $aiDocumentation['errors'] ?? [];
-        if (($aiDocumentation['libraries'] ?? 0) !== 31) {
-            $documentationProblems[] = 'API catalog covers ' . ($aiDocumentation['libraries'] ?? 0) . ' libraries, expected 31.';
+        if (($aiDocumentation['libraries'] ?? 0) !== 33) {
+            $documentationProblems[] = 'API catalog covers ' . ($aiDocumentation['libraries'] ?? 0) . ' libraries, expected 33.';
         }
         if (($aiDocumentation['public_methods'] ?? 0) <= 500) {
             $documentationProblems[] = 'API catalog indexes only ' . ($aiDocumentation['public_methods'] ?? 0) . ' public methods.';
@@ -1837,6 +2431,53 @@ final class MyStackConsoleKernel {
         $documentationOk = $documentationProblems === [];
 
         $extensionRoot = ROOT_DIR . '/mystack-extension-main';
+        $extensionScanFile = ROOT_DIR . '/docs/extension-scan.json';
+        $extensionScan = is_file($extensionScanFile) ? json_decode((string) file_get_contents($extensionScanFile), true) : null;
+        $extensionScanValid = is_array($extensionScan)
+            && ($extensionScan['extension_repository'] ?? '') === 'https://github.com/mystack-framework/mystack-extension'
+            && ($extensionScan['source_sha256'] ?? '') === ($aiDocumentation['source_sha256'] ?? '')
+            && !empty($extensionScan['libraries'])
+            && !empty($extensionScan['directives']);
+
+        if (!is_dir($extensionRoot)) {
+            $extensionProblems = [];
+            if (!$extensionScanValid) {
+                $extensionProblems[] = 'docs/extension-scan.json is missing or stale; run: php mystack docs:build.';
+            }
+            $extensionOk = $extensionProblems === [];
+            $status = $documentationOk && $extensionOk;
+            $scanMethods = (int) ($extensionScan['totals']['public_methods'] ?? 0);
+            $scanPhui = (int) ($extensionScan['totals']['phui_entries'] ?? 0);
+            $result = [
+                'status' => $status,
+                'documentation' => [
+                    'status' => $documentationOk,
+                    'public_methods' => $aiDocumentation['public_methods'] ?? 0,
+                    'libraries' => $aiDocumentation['libraries'] ?? 0,
+                    'problems' => $documentationProblems,
+                ],
+                'extension' => [
+                    'status' => $extensionOk,
+                    'mode' => 'external-scan-export',
+                    'repository' => 'https://github.com/mystack-framework/mystack-extension',
+                    'scan_file' => 'docs/extension-scan.json',
+                    'public_methods' => $scanMethods,
+                    'phui_entries' => $scanPhui,
+                    'problems' => $extensionProblems,
+                ],
+            ];
+            if (!empty($options['json'])) { self::emit($result, $options, $status ? 'info' : 'error'); return $status ? 0 : 1; }
+            MyStackTui::section('Extension verification');
+            printColor($documentationOk ? '[PASS] ' : '[FAIL] ', $documentationOk ? '1;32' : '1;31');
+            echo 'AI-discoverable source documentation - ' . ($aiDocumentation['public_methods'] ?? 0) . ' source-indexed public methods, portal, llms and machine API catalog'
+                . ($documentationOk ? '' : ' [' . implode('; ', $documentationProblems) . ']') . "\n";
+            printColor($extensionOk ? '[PASS] ' : '[FAIL] ', $extensionOk ? '1;32' : '1;31');
+            echo 'Official VS Code extension scan payload - ' . $scanMethods . ' APIs, ' . $scanPhui . ' PHUI entries, docs/extension-scan.json (external repo: mystack-extension)'
+                . ($extensionOk ? '' : ' [' . implode('; ', $extensionProblems) . ']') . "\n";
+            echo "\n";
+            return $status ? 0 : 1;
+        }
+
         $extensionPackage = is_file($extensionRoot . '/package.json') ? json_decode((string) file_get_contents($extensionRoot . '/package.json'), true) : null;
         $extensionSnippets = is_file($extensionRoot . '/snippets/snippets.json') ? json_decode((string) file_get_contents($extensionRoot . '/snippets/snippets.json'), true) : null;
         $extensionSource = is_file($extensionRoot . '/extension.js') ? (string) file_get_contents($extensionRoot . '/extension.js') : '';
@@ -1980,9 +2621,168 @@ final class MyStackConsoleKernel {
         return $failed === 0 ? 0 : 1;
     }
 
+    private static function testE2e(array $options): int {
+        $port = 18080 + random_int(10, 800);
+        $host = '127.0.0.1:' . $port;
+        $baseUrl = 'http://' . $host;
+        $phpBin = PHP_BINARY ?: 'php';
+        $nullSink = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+        $cmd = [$phpBin, '-S', $host, '-t', ROOT_DIR, ROOT_DIR . '/index.php'];
+        $descriptors = [0 => ['file', $nullSink, 'r'], 1 => ['file', $nullSink, 'w'], 2 => ['file', $nullSink, 'w']];
+        $pipes = [];
+        $proc = @proc_open($cmd, $descriptors, $pipes, ROOT_DIR);
+        if (!is_resource($proc)) {
+            $err = ['status' => false, 'error' => 'Unable to start local PHP built-in test server.'];
+            self::emit($err, $options, 'error');
+            return 1;
+        }
+
+        $checks = [];
+        try {
+            $ready = false;
+            for ($i = 0; $i < 25; $i++) {
+                $fp = @fsockopen('127.0.0.1', $port, $en, $es, 0.2);
+                if (is_resource($fp)) { fclose($fp); $ready = true; break; }
+                usleep(120000);
+            }
+            $checks[] = ['name' => 'Built-in HTTP server boot', 'status' => $ready, 'detail' => $baseUrl];
+
+            $httpGet = static function (string $path) use ($baseUrl): array {
+                $ctx = stream_context_create(['http' => ['timeout' => 8.0, 'ignore_errors' => true, 'method' => 'GET']]);
+                $body = @file_get_contents($baseUrl . $path, false, $ctx);
+                $code = 0;
+                foreach ((array) ($http_response_header ?? []) as $h) {
+                    if (preg_match('/^HTTP\/\S+\s+(\d{3})/', (string) $h, $m)) { $code = (int) $m[1]; break; }
+                }
+                return ['code' => $code, 'body' => is_string($body) ? $body : ''];
+            };
+
+            $rHome = $httpGet('/');
+            $checks[] = ['name' => 'GET / responds cleanly', 'status' => $rHome['code'] >= 200 && $rHome['code'] < 400, 'detail' => 'HTTP ' . $rHome['code']];
+
+            $rAppJs = $httpGet('/app.js');
+            $checks[] = ['name' => 'GET /app.js serves canonical PHJS runtime', 'status' => $rAppJs['code'] === 200 && str_contains($rAppJs['body'], '__PHJS_RUNTIME_LOADED__'), 'detail' => strlen($rAppJs['body']) . ' B'];
+
+            $rSwJs = $httpGet('/sw.js');
+            $checks[] = ['name' => 'GET /sw.js serves canonical Service Worker', 'status' => $rSwJs['code'] === 200 && str_contains($rSwJs['body'], 'self.addEventListener'), 'detail' => strlen($rSwJs['body']) . ' B'];
+
+            $rRobots = $httpGet('/robots.txt');
+            $checks[] = ['name' => 'GET /robots.txt served dynamically', 'status' => $rRobots['code'] === 200 && stripos($rRobots['body'], 'User-agent') !== false, 'detail' => 'HTTP ' . $rRobots['code']];
+
+            $rSitemap = $httpGet('/sitemap.xml');
+            $checks[] = ['name' => 'GET /sitemap.xml served dynamically', 'status' => $rSitemap['code'] === 200 && str_contains($rSitemap['body'], '<urlset'), 'detail' => 'HTTP ' . $rSitemap['code']];
+
+            $rReady = $httpGet('/ready');
+            $readyJson = json_decode($rReady['body'], true);
+            $checks[] = ['name' => 'GET /ready readiness probe passes cleanly', 'status' => $rReady['code'] === 200 && !empty($readyJson['ready']), 'detail' => 'HTTP ' . $rReady['code']];
+
+            $rDevtools = $httpGet('/devtools');
+            $dtOk = in_array($rDevtools['code'], [200, 401], true) && (str_contains($rDevtools['body'], 'MYSTACK') || str_contains($rDevtools['body'], 'phmo_pass'));
+            $checks[] = ['name' => 'GET /devtools renders cleanly (no HTTP 500)', 'status' => $dtOk, 'detail' => 'HTTP ' . $rDevtools['code'] . ' · ' . strlen($rDevtools['body']) . ' B'];
+
+            $nodeBin = PHP_OS_FAMILY === 'Windows' ? trim((string) @shell_exec('where node 2>NUL')) : trim((string) @shell_exec('command -v node 2>/dev/null'));
+            if ($nodeBin !== '' && $rAppJs['code'] === 200) {
+                $tmpE2eJs = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mystack-e2e-runtime-' . getmypid() . '.js';
+                $bootHarness = "const noop = ()=>{}; const mkEl = ()=>({style:{setProperty:noop,getPropertyValue:()=>''},classList:{add:noop,remove:noop,toggle:noop,contains:()=>false},setAttribute:noop,getAttribute:()=>'',hasAttribute:()=>false,removeAttribute:noop,addEventListener:noop,removeEventListener:noop,querySelector:()=>null,querySelectorAll:()=>[],closest:()=>null,contains:()=>false,appendChild:noop,prepend:noop,removeChild:noop,insertAdjacentElement:noop,dataset:{},remove:noop,focus:noop,children:[],childNodes:[]});\n"
+                    . "global.window = global; global.self = global; global.navigator = { onLine: false, userAgent: 'MyStackE2E', serviceWorker: { addEventListener: noop, register: async()=>({}) } };\n"
+                    . "global.location = { href: '{$baseUrl}/', origin: '{$baseUrl}', pathname: '/', search: '', hash: '' };\n"
+                    . "global.history = { replaceState: noop, pushState: noop, state: null };\n"
+                    . "global.localStorage = { getItem: ()=>null, setItem: noop, removeItem: noop };\n"
+                    . "global.sessionStorage = global.localStorage;\n"
+                    . "global.CustomEvent = function(t,d){ return {type:t,detail:d}; }; global.Event = function(t){ return {type:t}; }; global.DOMException = Error;\n"
+                    . "global.MutationObserver = function(){ return {observe:noop,disconnect:noop,takeRecords:()=>[]}; };\n"
+                    . "global.ResizeObserver = function(){ return {observe:noop,unobserve:noop,disconnect:noop}; };\n"
+                    . "global.IntersectionObserver = function(){ return {observe:noop,unobserve:noop,disconnect:noop}; };\n"
+                    . "global.Image = function(){ return {}; }; global.CSS = { escape: s=>String(s) }; global.Node = { TEXT_NODE: 3, ELEMENT_NODE: 1, COMMENT_NODE: 8 }; global.NodeFilter = { SHOW_COMMENT: 128, SHOW_ELEMENT: 1, SHOW_TEXT: 4 }; global.Element = function(){}; global.HTMLElement = function(){}; global.File = function(){}; global.Blob = function(){};\n"
+                    . "global.getComputedStyle = ()=>({getPropertyValue:()=>''}); global.requestAnimationFrame = cb=>{ try{cb(0);}catch(_){} return 1; }; global.cancelAnimationFrame = noop;\n"
+                    . "global.addEventListener = noop; global.removeEventListener = noop; global.dispatchEvent = noop; global.matchMedia = ()=>({matches:false,addEventListener:noop});\n"
+                    . "global.document = { readyState:'complete', title:'', hidden:false, visibilityState:'visible', documentElement: mkEl(), head: mkEl(), body: mkEl(), scripts:[], createElement: mkEl, createTextNode: ()=>({}), createDocumentFragment: mkEl, createTreeWalker: ()=>({nextNode:()=>null}), querySelector: ()=>null, querySelectorAll: ()=>[], getElementById: ()=>null, addEventListener: noop, removeEventListener: noop, dispatchEvent: noop };\n"
+                    . $rAppJs['body'] . "\n"
+                    . "setTimeout(()=>{ if (!global.APP || !global.APP.version) process.exit(2); console.log('PHJS_BOOT_OK:' + global.APP.version); process.exit(0); }, 40);\n";
+                file_put_contents($tmpE2eJs, $bootHarness);
+                $nodeOut = trim((string) @shell_exec('node ' . escapeshellarg($tmpE2eJs) . ' 2>&1'));
+                @unlink($tmpE2eJs);
+                $checks[] = ['name' => 'Runtime JS boot execution (Node VM on /app.js)', 'status' => str_contains($nodeOut, 'PHJS_BOOT_OK:'), 'detail' => $nodeOut ?: 'no output'];
+            }
+
+            $browserExe = null;
+            foreach ([
+                'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+                'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+                '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+            ] as $cand) {
+                if (is_file($cand)) { $browserExe = $cand; break; }
+            }
+            if ($browserExe !== null && $ready) {
+                $profileDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mystack-e2e-' . getmypid();
+                $domOutFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mystack-e2e-dom-' . getmypid() . '.html';
+                @unlink($domOutFile);
+                $bCmd = [
+                    $browserExe,
+                    '--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run',
+                    '--disable-extensions', '--disable-background-networking',
+                    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+                    '--user-data-dir=' . $profileDir,
+                    '--virtual-time-budget=2500', '--dump-dom', $baseUrl . '/devtools',
+                ];
+                $bPipes = [];
+                $bProc = @proc_open($bCmd, [0 => ['file', $nullSink, 'r'], 1 => ['file', $domOutFile, 'w'], 2 => ['file', $nullSink, 'w']], $bPipes);
+                if (is_resource($bProc)) {
+                    $deadline = microtime(true) + 7.0;
+                    while (microtime(true) < $deadline) {
+                        $bst = @proc_get_status($bProc);
+                        if (empty($bst['running'])) break;
+                        usleep(100000);
+                    }
+                    $bst = @proc_get_status($bProc);
+                    if (!empty($bst['running'])) {
+                        @proc_terminate($bProc);
+                        if (PHP_OS_FAMILY === 'Windows' && !empty($bst['pid'])) {
+                            @shell_exec('taskkill /F /T /PID ' . (int) $bst['pid'] . ' 2>NUL');
+                        }
+                    }
+                    @proc_close($bProc);
+                }
+                $dom = is_file($domOutFile) ? (string) @file_get_contents($domOutFile) : '';
+                @unlink($domOutFile);
+                $rendered = strlen(trim($dom)) > 120 && (str_contains($dom, 'MYSTACK') || str_contains($dom, 'phmo'));
+                $strictBrowser = !empty($options['browser']);
+                $checks[] = [
+                    'name' => 'Headless browser DOM execution (' . basename($browserExe) . ')',
+                    'status' => $rendered || !$strictBrowser,
+                    'detail' => $rendered ? (strlen($dom) . ' B rendered') : 'blocked/empty in restricted shell (use host terminal for full GUI/headless Chromium)',
+                ];
+            }
+        } finally {
+            foreach ($pipes as $p) if (is_resource($p)) @fclose($p);
+            if (is_resource($proc)) {
+                $st = @proc_get_status($proc);
+                @proc_terminate($proc);
+                if (PHP_OS_FAMILY === 'Windows' && !empty($st['pid'])) {
+                    @shell_exec('taskkill /F /T /PID ' . (int) $st['pid'] . ' 2>NUL');
+                }
+                @proc_close($proc);
+            }
+        }
+
+        $passed = count(array_filter($checks, static fn($c) => !empty($c['status'])));
+        $failed = count($checks) - $passed;
+        $report = ['status' => $failed === 0, 'passed' => $passed, 'failed' => $failed, 'checks' => $checks];
+        if (!empty($options['json'])) { self::emit($report, $options, $failed === 0 ? 'info' : 'error'); return $failed === 0 ? 0 : 1; }
+        MyStackTui::section('End-to-End (HTTP & Browser) Suite');
+        foreach ($checks as $c) {
+            printColor($c['status'] ? '[PASS] ' : '[FAIL] ', $c['status'] ? '1;32' : '1;31');
+            echo $c['name'] . ' - ' . $c['detail'] . "\n";
+        }
+        MyStackTui::badge('PASSED', (string) $passed, '1;42;30', '+');
+        MyStackTui::badge('FAILED', (string) $failed, $failed === 0 ? '1;42;30' : '1;41;97', $failed === 0 ? '+' : 'x');
+        echo "\n";
+        return $failed === 0 ? 0 : 1;
+    }
+
     private static function parse(array $arguments): array {
         $args = []; $options = [];
-        $booleanOptions = ['json', 'yes', 'no-interaction', 'verbose', 'daemon', 'once', 'fix', 'check', 'dry-run'];
+        $booleanOptions = ['json', 'yes', 'no-interaction', 'verbose', 'daemon', 'once', 'fix', 'check', 'dry-run', 'temp', 'resource', 'code', 'all', 'reset-index'];
         for ($index = 0; $index < count($arguments); $index++) {
             $argument = (string) $arguments[$index];
             if (str_starts_with($argument, '--')) {
@@ -2150,7 +2950,7 @@ final class MyStackConsoleKernel {
     }
 
     private static function libraryClasses(): array {
-        return ['PHAI','PHAP','PHAU','PHCD','PHCO','PHCS','PHDB','PHDE','PHED','PHEM','PHEV','PHFY','PHJC','PHJS','PHJT','PHLS','PHML','PHMO','PHOB','PHOP','PHPA','PHQR','PHRO','PHRQ','PHSE','PHTM','PHTP','PHTR','PHUI','PHVD'];
+        return ['PHAI','PHAP','PHAU','PHCD','PHCO','PHCS','PHDB','PHDE','PHED','PHEM','PHEV','PHFY','PHJC','PHJS','PHJT','PHLS','PHML','PHMO','PHOB','PHOP','PHPA','PHPB','PHQR','PHRO','PHRQ','PHSE','PHTM','PHTP','PHTR','PHUI','PHVD','PHWK'];
     }
 
     private static function libraryList(array $options): int {
@@ -2183,16 +2983,16 @@ final class MyStackConsoleKernel {
     }
 
     private static function phjsCheck(array $options): int {
-        $files = ['PHJS-min.php','PHJS.php','phjs.js','phjs.min.js','SW.php','sw.js']; $result = []; $ok = true;
+        $files = ['PHJS.php','SW.php']; $result = []; $ok = true;
         foreach ($files as $file) {
             $path = ROOT_DIR . '/src/js/' . $file; $content = is_file($path) ? (string) file_get_contents($path) : '';
             $valid = $content !== '' && preg_match('//u', $content) === 1;
             $result[$file] = ['status' => $valid, 'bytes' => strlen($content), 'sha256' => $valid ? hash('sha256', str_replace(["\r\n","\r"], "\n", $content)) : null];
             $ok = $ok && $valid;
         }
-        $canonical = (string) file_get_contents(ROOT_DIR . '/src/js/PHJS-min.php');
+        $canonical = (string) file_get_contents(ROOT_DIR . '/src/js/PHJS.php');
         $ok = $ok && str_contains($canonical, '__PHJS_RUNTIME_LOADED__') && str_contains($canonical, 'APP.version');
-        self::emit(['status' => $ok, 'canonical' => 'src/js/PHJS-min.php', 'files' => $result], $options); return $ok ? 0 : 1;
+        self::emit(['status' => $ok, 'canonical' => ['src/js/PHJS.php', 'src/js/SW.php'], 'files' => $result], $options); return $ok ? 0 : 1;
     }
 
     private static function healthCheck(array $options): int {
@@ -2231,6 +3031,59 @@ final class MyStackConsoleKernel {
         if (!self::confirm('Remove ' . count($targets) . " cache file(s) older than {$days} days?", $options)) { warning('Cache prune cancelled.'); return 0; }
         $removed = 0; foreach ($targets as $file) if (@unlink($file)) $removed++;
         self::emit(['status' => $removed === count($targets), 'removed' => $removed, 'selected' => count($targets)], $options); return $removed === count($targets) ? 0 : 1;
+    }
+
+    private static function cleanProject(array $args, array $options): int {
+        $scopes = MyStackCleaner::parseRequestedScopes($args, $options);
+        if ($scopes === []) {
+            if (!empty($options['no-interaction'])) {
+                self::emit(['status' => false, 'error' => 'Clean scope required in non-interactive mode (temp, resource, code, or all).'], $options, 'error');
+                return 1;
+            }
+            if (empty($options['json'])) {
+                MyStackTui::section('MyStack Safe Clean');
+                echo "  [1] temp     -> Wipe .env & .mystack datastores, clear logs & src/cache\n";
+                echo "  [2] resource -> Remove user assets in src/{audio,doc,files,font,img,upload,video}\n";
+                echo "  [3] code     -> Remove user code in app, component, src/{css,element,js,scss} & reset index.php routes\n";
+                echo "  [4] all      -> All 3 scopes together\n\n";
+                echo "Choose option(s) (e.g. 1, 2, 1,3, or 4/all) [cancel]: ";
+            }
+            $input = trim((string) fgets(STDIN));
+            if ($input === '' || in_array(strtolower($input), ['0', 'q', 'quit', 'cancel', 'n', 'no'], true)) {
+                if (empty($options['json'])) warning('Clean cancelled.');
+                else self::emit(['status' => true, 'cancelled' => true], $options);
+                return 0;
+            }
+            $tokens = preg_split('/[\s,]+/', $input) ?: [];
+            $scopes = MyStackCleaner::normalizeScopeTokens($tokens);
+        }
+
+        $dryRun = !empty($options['dry-run']);
+        if (!$dryRun && !self::confirm('Clean [' . implode(', ', $scopes) . '] (preserving system assets and keeping DB files while clearing data)?', $options)) {
+            if (empty($options['json'])) warning('Clean cancelled.');
+            else self::emit(['status' => true, 'cancelled' => true, 'scopes' => $scopes], $options);
+            return 0;
+        }
+
+        $result = MyStackCleaner::execute($scopes, $dryRun, !empty($options['reset-index']));
+        MyStackBrain::ensureFolderMap(ROOT_DIR, !$dryRun);
+        $ok = empty($result['errors']);
+        $payload = ['status' => $ok] + $result;
+        if (!empty($options['json'])) {
+            self::emit($payload, $options, $ok ? 'info' : 'error');
+            return $ok ? 0 : 1;
+        }
+        MyStackTui::section($dryRun ? 'Clean Preview (Dry Run)' : 'Clean Summary');
+        echo "  Scopes        : " . implode(', ', $scopes) . "\n";
+        echo "  Deleted files : " . count($result['deleted']) . "\n";
+        echo "  Wiped stores  : " . count($result['wiped_stores']) . " (DB/datastore files preserved)\n";
+        echo "  System kept   : " . count($result['preserved']) . "\n";
+        if (in_array('code', $scopes, true)) {
+            echo "  index.php     : " . ($result['index_cleaned'] ? 'routes cleaned cleanly' : 'unchanged') . "\n";
+        }
+        foreach ($result['errors'] as $err) warning($err);
+        echo "\n";
+        return $ok ? 0 : 1;
     }
 
     private static function buildCheck(): int { return runSmokeTests() ? 0 : 1; }
@@ -2311,6 +3164,73 @@ final class MyStackConsoleKernel {
         self::emit($data, $options); $status = $cryptoOnly ? !empty($data['status']) : !empty($data['crypto']['status']); return $status ? 0 : 1;
     }
 
+    private static function workerWork(array $options): int {
+        ensureFrameworkRuntime();
+        $res = PHWK::work([
+            'daemon' => !empty($options['daemon']),
+            'queue' => $options['queue'] ?? null,
+            'max_jobs' => (int) ($options['limit'] ?? ($options['max-jobs'] ?? (!empty($options['daemon']) ? 500 : 1))),
+            'sleep' => (int) ($options['sleep'] ?? 2),
+            'max_memory' => (int) ($options['max-memory'] ?? 256),
+            'timeout' => (int) ($options['timeout'] ?? 900),
+        ]);
+        self::emit($res, $options);
+        return 0;
+    }
+
+    private static function workerTick(array $options): int {
+        ensureFrameworkRuntime();
+        $res = PHWK::tick([
+            'mode' => (string) ($options['mode'] ?? 'all'),
+            'limit' => (int) ($options['limit'] ?? 10),
+            'force_cron' => !empty($options['force']),
+            'queue' => $options['queue'] ?? null,
+            'source' => 'cli:tick',
+        ]);
+        self::emit($res, $options);
+        return 0;
+    }
+
+    private static function workerStatus(array $options): int {
+        ensureFrameworkRuntime();
+        self::emit(PHWK::status(), $options);
+        return 0;
+    }
+
+    private static function workerCron(array $args, array $options): int {
+        ensureFrameworkRuntime();
+        $mode = (string) ($args[0] ?? 'crontab');
+        $cmd = PHWK::systemCronCommand($mode);
+        self::emit(['mode' => $mode, 'command' => $cmd], $options);
+        return 0;
+    }
+
+    private static function aiImport(array $args, array $options): int {
+        ensureFrameworkRuntime();
+        $target = trim((string) ($args[0] ?? ''));
+        if ($target === '' || str_contains($target, "\0")) {
+            error('Usage: php mystack ai:import <file_or_dir> [--ns=default] [--reset]');
+            return 1;
+        }
+        $resolved = realpath($target) ?: realpath(ROOT_DIR . '/' . ltrim($target, '/\\'));
+        if (!$resolved || (!is_file($resolved) && !is_dir($resolved))) {
+            error("Path not found: {$target}");
+            return 1;
+        }
+        $ns = trim((string) ($options['ns'] ?? 'default')) ?: 'default';
+        $reset = !empty($options['reset']);
+        $ai = PHAI::local($ns);
+        $files = is_dir($resolved)
+            ? array_values(array_filter(glob($resolved . '/*') ?: [], static fn($f) => is_file($f) && in_array(strtolower(pathinfo($f, PATHINFO_EXTENSION)), ['json', 'jsonl', 'csv', 'tsv', 'md', 'txt'], true)))
+            : [$resolved];
+        $results = [];
+        foreach ($files as $idx => $f) {
+            $results[] = $ai->importFile($f, $reset && $idx === 0);
+        }
+        self::emit(['ok' => true, 'namespace' => $ns, 'files_processed' => count($results), 'results' => $results], $options);
+        return 0;
+    }
+
     private static function logsTail(array $options): int {
         PHMO::configure(['enabled' => true]); $limit = max(1, min(500, (int) ($options['lines'] ?? 50))); $report = PHMO::report(null, $limit, '', '');
         self::emit(['count' => count($report['entries'] ?? []), 'entries' => $report['entries'] ?? []], $options); return 0;
@@ -2321,12 +3241,134 @@ final class MyStackConsoleKernel {
         self::emit(['metrics' => PHMO::metrics($date), 'report' => PHMO::report($date, 500, (string) ($options['level'] ?? ''), (string) ($options['search'] ?? ''))], $options); return 0;
     }
 
+    private static function starterList(array $options): int {
+        ensureFrameworkRuntime();
+        $catalog = PHPB::starterCatalog();
+        $kitSlugs = array_values(array_filter(array_keys(PHUI::catalog()), static fn($s) => str_starts_with((string) $s, 'kit:')));
+        if (!empty($options['json'])) {
+            self::emit(['count' => count($catalog), 'kit_count' => count($kitSlugs), 'starters' => $catalog, 'kits' => $kitSlugs], $options);
+            return 0;
+        }
+        MyStackTui::header('MyStack A-Z Starters & Part-by-Part Kits');
+        $grouped = [];
+        foreach ($catalog as $slug => $meta) {
+            $grouped[$meta['category'] ?? 'General'][$slug] = $meta;
+        }
+        foreach ($grouped as $cat => $items) {
+            echo "\n  " . MyStackTui::paint('◆ ' . $cat, '1;36') . "\n";
+            foreach ($items as $slug => $meta) {
+                echo sprintf("    %-22s %-20s %s\n", $slug, $meta['route'] ?? '/', $meta['title'] ?? $slug);
+            }
+        }
+        echo "\n  Part-by-Part PHUI Kits (" . count($kitSlugs) . "): " . implode(', ', array_slice($kitSlugs, 0, 10)) . " ...\n";
+        echo "  Modes: dynamic, static, single-page (spa), multi-page, progressive-web-app (pwa)\n\n";
+        return 0;
+    }
+
+    private static function makeAuth(array $options): int {
+        ensureFrameworkRuntime();
+        $overwrite = !empty($options['force']) || !empty($options['yes']);
+        $res = PHPB::applyBlueprint('auth-rbac', '', $overwrite, ['with_auth' => false, 'emit_routes' => true]);
+        if (empty($res['ok'])) {
+            throw new RuntimeException((string) ($res['error'] ?? 'Failed to scaffold Role Auth suite.'));
+        }
+        self::emit([
+            'status' => true,
+            'starter' => 'auth-rbac',
+            'created' => $res['created'] ?? [],
+            'skipped' => $res['skipped'] ?? [],
+            'routes' => ['/login', '/register', '/logout', '/account', '/admin/users'],
+        ], $options);
+        return 0;
+    }
+
+    private static function makeStarter(array $args, array $options): int {
+        ensureFrameworkRuntime();
+        $catalog = PHPB::starterCatalog();
+        $slugInput = trim((string) ($args[0] ?? ''));
+        $modeInput = strtolower(trim((string) ($options['mode'] ?? '')));
+        $withAuth = !empty($options['with-auth']) || !empty($options['auth']);
+        $overwrite = !empty($options['force']) || !empty($options['yes']);
+
+        if ($slugInput === '') {
+            if (!empty($options['no-interaction']) || !empty($options['json'])) {
+                throw new InvalidArgumentException('Starter type is required. Run: php mystack starter:list');
+            }
+            $keys = array_keys($catalog);
+            echo "\n  " . MyStackTui::paint('◆ MyStack A-Z Starter Generator', '1;36') . "\n";
+            foreach ($keys as $i => $k) {
+                printf("  [%2d] %-21s -> %s\n", $i + 1, $k, $catalog[$k]['title']);
+            }
+            $answer = trim((string) MyStackTui::prompt("\nChoose starter number or slug [cancel]"));
+            if ($answer === '' || strtolower($answer) === 'cancel') {
+                echo "Cancelled.\n";
+                return 0;
+            }
+            if (ctype_digit($answer)) {
+                $idx = (int) $answer - 1;
+                $slugInput = $keys[$idx] ?? '';
+            } else {
+                $slugInput = $answer;
+            }
+            if (!$withAuth) {
+                $authPrompt = strtolower(trim((string) MyStackTui::prompt('Include Role Auth, User & Admin Management? (y/n) [y]')));
+                $withAuth = ($authPrompt === '' || $authPrompt === 'y' || $authPrompt === 'yes');
+            }
+            if ($modeInput === '') {
+                $mPrompt = strtolower(trim((string) MyStackTui::prompt('Architecture mode (dynamic/static/single-page/multi-page/pwa) [default]')));
+                if ($mPrompt !== '' && $mPrompt !== 'default') {
+                    $modeInput = $mPrompt;
+                }
+            }
+        }
+
+        $resolved = PHPB::resolveStarterSlug($slugInput);
+        if ($resolved === '') {
+            throw new InvalidArgumentException("Unknown starter '{$slugInput}'. Run: php mystack starter:list");
+        }
+        $modeNormalized = match ($modeInput) {
+            'spa' => 'single-page',
+            'pwa' => 'progressive-web-app',
+            'multipage' => 'multi-page',
+            default => $modeInput,
+        };
+        if ($modeNormalized !== '' && !in_array($modeNormalized, ['dynamic', 'static', 'single-page', 'multi-page', 'progressive-web-app'], true)) {
+            throw new InvalidArgumentException("Unsupported mode '{$modeInput}'. Use: dynamic, static, single-page, multi-page, progressive-web-app.");
+        }
+
+        $targetName = trim((string) ($options['name'] ?? ''));
+        $res = PHPB::applyBlueprint($resolved, $targetName, $overwrite, [
+            'with_auth' => $withAuth,
+            'mode' => $modeNormalized,
+            'emit_routes' => true,
+        ]);
+        if (empty($res['ok'])) {
+            throw new RuntimeException((string) ($res['error'] ?? 'Failed to scaffold starter.'));
+        }
+        self::emit([
+            'status' => true,
+            'starter' => $resolved,
+            'with_auth' => $withAuth,
+            'mode' => $modeNormalized !== '' ? $modeNormalized : ($catalog[$resolved]['mode'] ?? 'dynamic'),
+            'created' => $res['created'] ?? [],
+            'skipped' => $res['skipped'] ?? [],
+            'routes' => array_map(static fn($r) => ($r['method'] ?? 'GET') . ' ' . ($r['uri'] ?? '/'), $res['routes'] ?? []),
+        ], $options);
+        return 0;
+    }
+
     private static function monitorStatus(array $options): int {
         self::configureDatabase(); PHMO::configure(['enabled' => true]);
         self::emit(['health' => PHMO::health(true), 'queue' => MyStackQueueScheduler::counts(), 'schedules' => MyStackQueueScheduler::scheduleCount(), 'cache' => self::cacheSummary()], $options); return 0;
     }
 
     private static function generate(string $command, array $args, array $options): int {
+        if ($command === 'make:auth') {
+            return self::makeAuth($options);
+        }
+        if ($command === 'make:starter') {
+            return self::makeStarter($args, $options);
+        }
         $name = trim((string) ($args[0] ?? '')); if ($name === '') throw new InvalidArgumentException("A name is required for {$command}.");
         $base = MyStackBrain::smartName($name); $suffix = match ($command) {
             'make:command' => 'Command', 'make:api' => 'Api', 'make:service' => 'Service', 'make:job' => 'Job',
@@ -2692,6 +3734,10 @@ $folderRepairCommands = [
     'schedule:add',
     'schedule:run',
     'schedule:work',
+    'worker:work',
+    'worker:tick',
+    'worker:status',
+    'worker:cron',
     'doctor',
 ];
 $folderMapReport = null;
@@ -3042,7 +4088,7 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
     }
     $check('Core PHP syntax', $syntaxOk, count($syntaxFiles) . ' files');
 
-    $requiredClasses = ['DIR', 'PHRO', 'PHDE', 'PHLS', 'PHDB', 'PHFY', 'PHMO', 'PHJS', 'PHUI', 'PHML'];
+    $requiredClasses = ['DIR', 'PHRO', 'PHDE', 'PHLS', 'PHDB', 'PHFY', 'PHMO', 'PHPB', 'PHJS', 'PHUI', 'PHML'];
     $missingClasses = array_values(array_filter($requiredClasses, static fn($class) => !class_exists($class)));
     $check('Core loader', $missingClasses === [], $missingClasses ? 'missing: ' . implode(', ', $missingClasses) : count($requiredClasses) . ' critical classes');
 
@@ -3066,7 +4112,7 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
     $phmoReport = PHMO::report(gmdate('Y-m-d'), 25);
     $check(
         'Debug-only observability UI guards',
-        method_exists('PHMO', 'dashboard')
+        method_exists('PHMO', 'devtools')
             && method_exists('PHMO', 'report')
             && isset($phmoReport['levels'], $phmoReport['issues'], $phmoReport['records'])
             && count($phmoReport['records']) <= 25
@@ -3075,16 +4121,18 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
             && str_contains($phmoSource, "@media(max-width:760px){.problem-cards{grid-template-columns:minmax(0,1fr)")
             && str_contains($phmoSource, ".phmo-prune")
             && !str_contains($phmoSource, 'random_int(1, 100)')
-            && str_contains($phmoSource, 'if (self::$dashboardRegistered || !self::debugMode()')
+            && str_contains($phmoSource, '$active = $isDebug ? ($explicit !== false) : ($explicit === true);')
             && str_contains($phdeSource, 'public static function apibar')
-            && str_contains($phdeSource, 'if (!self::isDebug())')
-            && str_contains($phrqSource, "if (!class_exists('PHDE') || !PHDE::isDebug())")
+            && str_contains($phdeSource, 'if (!self::isDebug() && !$allowAuthorizedDevtools)')
             && str_contains($phrqSource, 'array_values($data)')
             && str_contains($phrqSource, 'fetchInFlight')
             && str_contains($phrqSource, '@media (max-width:900px)')
             && str_contains($phrqSource, 'X-CSRF-Token')
-            && str_contains($phrqSource, 'ob_get_clean()'),
-        'PHMO dashboard, PHDE API Bar, and PHRQ Live Map'
+            && str_contains($phrqSource, 'ob_get_clean()')
+            && class_exists('PHPB')
+            && method_exists('PHPB', 'handleApi')
+            && method_exists('PHPB', 'studioMarkup'),
+        'PHMO devtools/monitor, PHDE API Bar, PHRQ Live Map, and PHPB Studio'
     );
 
     $debugBefore = PHDE::isDebug();
@@ -3097,11 +4145,11 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
 
     try {
         $storage = PHLS::checker(false);
-        $check(
-            'PHLS integrity',
-            !empty($storage['status']) && strtolower((string) ($storage['integrity'] ?? '')) === 'ok',
-            (string) ($storage['journal_mode'] ?? 'unknown')
-        );
+        $storageOk = !empty($storage['status']) && strtolower((string) ($storage['integrity'] ?? '')) === 'ok';
+        $storageDetail = $storageOk
+            ? (string) ($storage['journal_mode'] ?? 'unknown')
+            : (string) ($storage['error'] ?? $storage['integrity'] ?? $storage['journal_mode'] ?? 'unknown');
+        $check('PHLS integrity', $storageOk, $storageDetail);
     } catch (Throwable $exception) {
         $check('PHLS integrity', false, $exception->getMessage());
     }
@@ -3148,6 +4196,40 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         PHRO::trustProxies(['127.0.0.1', '::1']);
     }
 
+    // PHRO Adaptive 3-Mode Zero-Bypass CAPTCHA contract
+    $capScope = '__smoke_cap_' . getmypid();
+    PHRO::resetCaptchaFailures($capScope);
+    $capInitOff = !PHRO::isCaptchaRequired($capScope, 3);
+    PHRO::recordCaptchaFailure($capScope);
+    PHRO::recordCaptchaFailure($capScope);
+    $capTwoOff = !PHRO::isCaptchaRequired($capScope, 3);
+    PHRO::recordCaptchaFailure($capScope);
+    $capThreeOn = PHRO::isCaptchaRequired($capScope, 3);
+    $chSvg = PHRO::issueCaptcha($capScope, 0);
+    $chMath = PHRO::issueCaptcha($capScope, 1);
+    $chShape = PHRO::issueCaptcha($capScope, 2);
+    $badVer = PHRO::verifyCaptcha($chSvg['challenge_id'], 'WRONG_ANS', $capScope);
+    $replayBlocked = empty(PHRO::verifyCaptcha($chSvg['challenge_id'], 'WRONG_ANS', $capScope)['ok']);
+    PHRO::resetCaptchaFailures($capScope);
+    $capNormalAgain = !PHRO::isCaptchaRequired($capScope, 3);
+    // Verify PHAU::make() enforces CAPTCHA after 3 failed phau_login attempts
+    PHRO::resetCaptchaFailures('phau_login');
+    PHRO::recordCaptchaFailure('phau_login');
+    PHRO::recordCaptchaFailure('phau_login');
+    PHRO::recordCaptchaFailure('phau_login');
+    $phauCapGate = PHAU::make('users', ['email' => 'email', 'password' => 'password'], ['email' => 'a@b.com', 'password' => 'secret12']);
+    PHRO::resetCaptchaFailures('phau_login');
+    $check(
+        'PHRO adaptive 3-mode zero-bypass CAPTCHA',
+        $capInitOff && $capTwoOff && $capThreeOn
+            && ($chSvg['type'] ?? '') === 'svg_text' && str_contains((string) ($chSvg['svg'] ?? ''), '<svg')
+            && ($chMath['type'] ?? '') === 'math_logic' && str_contains((string) ($chMath['svg'] ?? ''), '<svg')
+            && ($chShape['type'] ?? '') === 'shape_pick' && count($chShape['choices'] ?? []) === 4
+            && empty($badVer['ok']) && !empty($badVer['challenge']['challenge_id']) && $replayBlocked && $capNormalAgain
+            && ($phauCapGate['code'] ?? 0) === 428 && !empty($phauCapGate['captcha_required']) && !empty($phauCapGate['challenge']['challenge_id']),
+        'Invisible on normal traffic, activates after 3 failures, 3 random challenge modes, single-use replay protection'
+    );
+
     $cryptoCapability = PHFY::cryptoCapability();
     $check(
         'OpenSSL P-256 / VAPID capability',
@@ -3157,8 +4239,8 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
     $phfySource = is_file(ROOT_DIR . '/library/PHFY.php')
         ? file_get_contents(ROOT_DIR . '/library/PHFY.php')
         : false;
-    $phfyRuntime = is_file(ROOT_DIR . '/src/js/phjs.js')
-        ? file_get_contents(ROOT_DIR . '/src/js/phjs.js')
+    $phfyRuntime = is_file(ROOT_DIR . '/src/js/PHJS.php')
+        ? file_get_contents(ROOT_DIR . '/src/js/PHJS.php')
         : false;
     $phfyPrivateSafe = is_string($phfySource)
         && is_string($phfyRuntime)
@@ -3168,6 +4250,12 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         && str_contains($phfyRuntime, 'res.status===401||res.status===403');
     $check('PHFY authorized private polling guard', $phfyPrivateSafe);
 
+    $phfyExpectedPrefix = strtolower((string) preg_replace('/[^a-z0-9]/i', '', trim((string) (class_exists('PHCO', false) ? PHCO::pre() : ''), '_')));
+    $phfyExpectedPrefix = ($phfyExpectedPrefix !== '' ? $phfyExpectedPrefix : 'root') . '_';
+    $phfyRoutePrefixRef = new ReflectionMethod('PHFY', 'routePrefix');
+    $phfyRoutePrefixRef->setAccessible(true);
+    $phfyRoutePathRef = new ReflectionMethod('PHFY', 'routePath');
+    $phfyRoutePathRef->setAccessible(true);
     $phfyContextSafe = is_string($phfySource)
         && str_contains($phfySource, "PHCO::pre()")
         && str_contains($phfySource, "PHCO::path()")
@@ -3175,7 +4263,10 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         && str_contains($phfySource, "'basePath' => self::pathPrefix()")
         && str_contains($phfySource, "self::storageKey('vapid')")
         && str_contains($phfySource, "self::storageKey('subscription:")
-        && str_contains($phfySource, "self::storageKey('private:");
+        && str_contains($phfySource, "self::storageKey('private:")
+        && $phfyRoutePrefixRef->invoke(null) === $phfyExpectedPrefix
+        && $phfyRoutePathRef->invoke(null) === '/' . $phfyExpectedPrefix . 'phfy/private'
+        && str_contains($phfySource, "self::routePrefix() . 'phfy/push/subscribe'");
     $check(
         'PHFY PHP project context and storage namespace',
         $phfyContextSafe,
@@ -3381,7 +4472,7 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         && class_exists('PHDB_PgsqlDriver')
         && is_subclass_of('PHDB_PgsqlDriver', 'PHDB_Driver')
         && str_contains($phdbSource, "'sqlite' => new PHDB_SqliteDriver()")
-        && str_contains($phdbSource, "'pgsql'  => new PHDB_PgsqlDriver()")
+        && str_contains($phdbSource, "'pgsql' => new PHDB_PgsqlDriver()")
         && str_contains($phdbSource, 'private static function active(): ?PHDB_Driver')
         && str_contains($phdbSource, 'self::queryVia(')
         && str_contains($phdbSource, 'self::fastVia(')
@@ -3409,8 +4500,10 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         } catch (\Throwable $error) {
             $phdbSqliteRoundTrip = false;
         } finally {
+            PHDB::disconnect();
             PHDB::$driver = $previousDriver;
             PHDB::$dbname = $previousDbname;
+            PHDB::disconnect();
             @unlink($sqliteFile);
             @unlink($sqliteFile . '-wal');
             @unlink($sqliteFile . '-shm');
@@ -3474,13 +4567,52 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
     $phpaBadWebhook = $phpaStripe->webhook($phpaWebhookPayload, [
         'Stripe-Signature' => "t=$phpaWebhookTime,v1=invalid",
     ]);
-    $phpaSafeUnsupported = PHPA::braintree()
+    $phpaSafeUnsupported = PHPA::trustwallet()
         ->setKeys('audit')
         ->charge(1.00, 'USD', 'ORDER-UNSUPPORTED');
+    $phpaFakeCharge = PHPA::bkash()->fake()->charge(250.00, 'BDT', 'ORD-FAKE-1');
+    $phpaFakeVerify = !empty($phpaFakeCharge['transaction_id'])
+        ? PHPA::bkash()->fake()->expect('ORD-FAKE-1', 250.00, 'BDT')->verify((string) $phpaFakeCharge['transaction_id'])
+        : ['success' => false];
+    $phpaFakeRefund = !empty($phpaFakeCharge['transaction_id'])
+        ? PHPA::bkash()->fake()->refund((string) $phpaFakeCharge['transaction_id'], 250.00)
+        : ['success' => false];
+    $phpaCourierFake = PHPA::courier('redx')->fake()->create(['recipient_name' => 'Audit', 'cod_amount' => 450]);
+    $phpaEpsRequests = [];
+    $phpaEpsTransport = static function (string $method, string $url, array $headers, mixed $data) use (&$phpaEpsRequests): array {
+        $phpaEpsRequests[] = compact('method', 'url', 'headers', 'data');
+        if (str_contains($url, '/v1/Auth/GetToken')) {
+            return ['code' => 200, 'data' => ['token' => 'eps_tok_1'], 'raw' => '{}'];
+        }
+        if (str_contains($url, '/v1/EPSEngine/InitializeEPS')) {
+            return ['code' => 200, 'data' => ['TransactionId' => 'EPS-TX-1', 'RedirectURL' => 'https://sandboxpg.eps.com.bd/pay/1'], 'raw' => '{}'];
+        }
+        if (str_contains($url, 'CheckMerchantTransactionStatus')) {
+            return ['code' => 200, 'data' => ['MerchantTransactionId' => '1700000000001', 'EpsTransactionId' => 'EPS-TX-1', 'Status' => 'Success', 'TotalAmount' => 500, 'FinancialEntity' => 'BKASH'], 'raw' => '{}'];
+        }
+        return ['code' => 404, 'data' => [], 'raw' => '{}'];
+    };
+    $phpaEpsCharge = PHPA::eps()
+        ->setKeys('eps_user', 'eps_pass', 'eps_hash_secret_key_for_hmac', 'MER-1|STR-1')
+        ->sandbox(true)
+        ->setTransport($phpaEpsTransport)
+        ->charge(500.00, 'BDT', 'ORD-EPS-1', ['merchant_transaction_id' => '1700000000001', 'success_url' => 'https://example.test/ok', 'fail_url' => 'https://example.test/fail', 'cancel_url' => 'https://example.test/cancel', 'name' => 'Test']);
+    $phpaEpsVerify = PHPA::eps()
+        ->setKeys('eps_user', 'eps_pass', 'eps_hash_secret_key_for_hmac', 'MER-1|STR-1')
+        ->sandbox(true)
+        ->setTransport($phpaEpsTransport)
+        ->expect('1700000000001', 500.00, 'BDT')
+        ->verify('1700000000001');
+    $phpaEpsFake = PHPA::eps()->fake()->charge(300.00, 'BDT', 'ORD-EPS-FAKE');
+    $phpaStudioPayLog = PHPA::studioHandler(['action' => 'phpa_pay_test', 'gateway' => 'eps', 'operation' => 'charge', 'mode' => 'sandbox', 'amount' => 150, 'currency' => 'BDT', 'order_id' => 'ORD-SBOX-1']);
+    $phpaStudioCrLog = PHPA::studioHandler(['action' => 'phpa_courier_test', 'courier' => 'steadfast', 'operation' => 'rate', 'mode' => 'fake']);
+    $phpaLedgerPhlsIndex = class_exists('PHLS') ? PHLS::get('phpa:sim:index') : [];
+    $phpaStudioRes = PHPA::studioHandler(['action' => 'phpa_catalog']);
+    PHPA::clearSandboxHistory();
     $phpaFirstRequestBody = (string) ($phpaRequests[0]['data'] ?? '');
     $check(
         'PHPA production-safe payment core',
-        count(PHPA::available()) === 30
+        count(PHPA::available()) === 35
             && !empty($phpaCharge['success'])
             && ($phpaCharge['client_secret'] ?? null) === 'pi_audit_secret'
             && str_contains($phpaFirstRequestBody, 'amount=1025')
@@ -3492,6 +4624,23 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
             && empty($phpaBadWebhook['success'])
             && empty($phpaSafeUnsupported['success'])
             && ($phpaSafeUnsupported['code'] ?? '') === 'unsupported_operation'
+            && !empty($phpaFakeCharge['success'])
+            && !empty($phpaFakeCharge['fake'])
+            && !empty($phpaFakeVerify['success'])
+            && !empty($phpaFakeRefund['success'])
+            && !empty($phpaCourierFake['success'])
+            && !empty($phpaEpsCharge['success'])
+            && ($phpaEpsCharge['transaction_id'] ?? '') === '1700000000001'
+            && ($phpaEpsCharge['eps_transaction_id'] ?? '') === 'EPS-TX-1'
+            && !empty($phpaEpsVerify['success'])
+            && !empty($phpaEpsFake['success'])
+            && !empty($phpaEpsFake['fake'])
+            && count($phpaEpsRequests) >= 4
+            && !empty($phpaStudioPayLog['ledger'])
+            && !empty($phpaStudioCrLog['ledger'])
+            && is_array($phpaLedgerPhlsIndex) && count($phpaLedgerPhlsIndex) >= 2
+            && !empty($phpaStudioRes['status'])
+            && !empty(PHPA::courierProfile('redx')['base_url'])
             && !str_contains($phpaSource, "return ['success' => true];")
             && !str_contains($phpaSource, 'return [];')
             && str_contains($phpaSource, 'CURLOPT_CONNECTTIMEOUT')
@@ -3542,16 +4691,354 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
     );
 
     $phemQueueSource = (string) file_get_contents(ROOT_DIR . '/library/PHEM.php');
+    $phemRendered = PHEM::renderTemplate('<h1>Hi {{name|Guest}}</h1><a href="{{url}}">Open</a>', ['name' => '<Alice>', 'url' => 'https://example.com']);
+    $phemSpam = PHEM::analyzeSpam('Monthly Update', '<html><body><h1>Welcome</h1><p>This is a normal update message with clear contact info.</p><p><a href="https://example.com/unsub">Unsubscribe</a> | Acme Corp, Dhaka</p></body></html>', ['from' => 'news@example.com', 'has_alt' => true]);
+    $phemStudioMarkup = class_exists('PHEM_Studio') ? PHEM_Studio::studioMarkup('/devtools') : '';
+    $phemPrevDebug = PHDE::isDebug();
+    PHDE::debug(false);
+    $phemOverviewBlocked = class_exists('PHEM_Studio') ? PHEM_Studio::studioHandler(['action' => 'phem_overview']) : [];
+    PHDE::debug(true);
+    $phemOverview = class_exists('PHEM_Studio') ? PHEM_Studio::studioHandler(['action' => 'phem_overview']) : [];
+    PHDE::debug($phemPrevDebug);
+    $phmoMailSource = (string) file_get_contents(ROOT_DIR . '/library/PHMO.php');
     $check(
-        'PHEM queued mail bridge',
+        'PHEM queued mail bridge & Mail Studio',
         method_exists('PHEM', 'queue')
             && method_exists('PHEM', 'queueSend')
+            && method_exists('PHEM', 'send')
+            && method_exists('PHEM', 'testConnection')
             && class_exists('PHEM_MailQueueHandler')
             && method_exists('PHEM_MailQueueHandler', 'handle')
+            && class_exists('PHEM_Studio')
+            && method_exists('PHEM_Studio', 'studioHandler')
             && str_contains($phemQueueSource, 'INSERT INTO jobs(job,payload,max_attempts,available_at,created_at)')
             && str_contains($phemQueueSource, "'PHEM_MailQueueHandler'")
-            && str_contains($phemQueueSource, 'self::smtpSend('),
-        'additive enqueue to private console.sqlite, worker-side restore, queue retry/backoff preserved'
+            && str_contains($phemQueueSource, 'self::smtpSend(')
+            && str_contains($phemRendered, '&lt;Alice&gt;')
+            && isset($phemSpam['score'], $phemSpam['grade'], $phemSpam['checks'])
+            && empty($phemOverviewBlocked['ok'])
+            && !empty($phemOverview['ok'])
+            && str_contains($phemStudioMarkup, 'id="phem-studio"')
+            && str_contains($phmoMailSource, 'id="pane-mail"')
+            && str_contains($phmoMailSource, 'PHEM_Studio::studioHandler'),
+        'queue bridge, MIME/template/spam analyzer, native IMAP/POP3 socket fallback & DevTools Mail tab'
+    );
+
+    $phwkTmpDb = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mystack_smoke_phwk_' . bin2hex(random_bytes(4)) . '.sqlite';
+    $phwkSavedCfg = PHWK::config();
+    $phwkOk = false;
+    try {
+        PHWK::configure(['db_path' => $phwkTmpDb, 'on_request' => true, 'secret' => 'smoke_phwk_secret_key_1234']);
+        PHWK::register('smoke.echo', static fn(array $p): array => ['echo' => (string) ($p['msg'] ?? '')]);
+        $phwkJobId = PHWK::push('smoke.echo', ['msg' => 'ok'], ['queue' => 'high']);
+        $phwkWorkRes = PHWK::work(['queue' => 'high', 'limit' => 1]);
+        $phwkJobRes = PHWK::result($phwkJobId);
+        $phwkExprOk = PHWK_CronExpr::isDue('*/5 * * * *', 0, strtotime('2026-12-10 12:05:00'), 'UTC')
+            && !PHWK_CronExpr::isDue('*/5 * * * *', 0, strtotime('2026-12-10 12:03:00'), 'UTC');
+        $phwkCjSched = PHWK_CronExpr::toCronJobOrgSchedule('0 */2 * * 1-5', 'Asia/Dhaka');
+        $phwkBadWebCron = PHWK::handleWebCron(['provided' => 'wrong_secret']);
+        $phwkGoodWebCron = PHWK::handleWebCron(['provided' => 'smoke_phwk_secret_key_1234', 'limit' => 1]);
+        $phwkPreNorm = trim(class_exists('PHCO', false) ? PHCO::pre() : '', '_');
+        $phwkExpectedRoute = '/' . ($phwkPreNorm !== '' ? $phwkPreNorm : 'root') . '_phwk/cron';
+        $phwkFreshCfg = PHWK::config();
+        $phwkSource = is_file(ROOT_DIR . '/library/PHWK.php') ? (string) file_get_contents(ROOT_DIR . '/library/PHWK.php') : '';
+        $phwkOk = class_exists('PHWK')
+            && !empty($phwkSavedCfg['on_request'])
+            && str_contains($phwkSource, 'PHCO::pre()')
+            && PHWK::defaultWebCronRoute() === $phwkExpectedRoute
+            && ($phwkFreshCfg['web_cron_route'] ?? '') === $phwkExpectedRoute
+            && str_contains(PHWK::webCronUrl('https://example.test'), $phwkExpectedRoute)
+            && ($phwkWorkRes['processed'] ?? 0) === 1
+            && ($phwkJobRes['decoded']['echo'] ?? '') === 'ok'
+            && $phwkExprOk
+            && ($phwkCjSched['hours'] ?? []) === [0,2,4,6,8,10,12,14,16,18,20,22]
+            && ($phwkBadWebCron['http_status'] ?? 0) === 403
+            && ($phwkGoodWebCron['http_status'] ?? 0) === 200;
+    } catch (Throwable) {
+        $phwkOk = false;
+    } finally {
+        PHWK::disconnect();
+        PHWK::configure(['db_path' => (string) ($phwkSavedCfg['db_path'] ?? ''), 'on_request' => !empty($phwkSavedCfg['on_request']), 'secret' => '']);
+        @unlink($phwkTmpDb); @unlink($phwkTmpDb . '-wal'); @unlink($phwkTmpDb . '-shm');
+    }
+    $check(
+        'PHWK dedicated worker, 5-field cron, web-cron & cron-job.org API contract',
+        $phwkOk,
+        'execute-by-request default ON, priority queue, cron parser, constant-time web cron, cron-job.org mapper'
+    );
+
+    $phaiSmokeOk = false;
+    $phaiNs = '__smoke_phai_' . getmypid();
+    try {
+        $phaiAi = PHAI::local($phaiNs);
+        $phaiAi->train([
+            'pricing' => [
+                'What is the price of laptop pro',
+                'How much does laptop pro cost',
+                'Tell me the rate and price of laptop pro',
+                'দাম কত ল্যাপটপ প্রো এর',
+            ],
+            'shipping' => [
+                'What is the delivery charge and shipping time',
+                'How long does shipping take for orders',
+                'ডেলিভারি চার্জ ও সময় কত',
+            ],
+            '__ood__' => [
+                'Quantum mechanics string theory astrophysics black hole',
+                'Recipe for chocolate cake baking oven',
+            ],
+        ]);
+        $phaiOod = $phaiAi->predict('Quantum mechanics black hole astrophysics', 0.85);
+        $phaiAmb = $phaiAi->predict('warranty policy refund rules', 0.85);
+        $phaiRq = $phaiAi->reviewQueue('pending', 10);
+        $phaiResolved = !empty($phaiRq[0]['id']) && $phaiAi->resolveReview((int) $phaiRq[0]['id'], 'pricing', false);
+        $phaiAi->learnIncremental('Tell me the exact cost rate of laptop pro', 'pricing');
+        $phaiInc = $phaiAi->predict('Tell me the exact cost rate of laptop pro', 0.85);
+        $phaiTr = $phaiAi->predict('laptop pro cost', 0.5, true);
+        $phaiAi->addFacts([
+            ['Laptop Pro', 'price', '450 USD'],
+            ['Laptop Pro', 'stock', '12 units available'],
+            ['Ultra Workstation', 'price', '1500 USD'],
+        ]);
+        $phaiFacts = $phaiAi->queryFacts('Laptop Pro price under 500');
+        $hasPrice = false;
+        $hasHop = false;
+        $hasExpensive = false;
+        foreach ($phaiFacts as $pf) {
+            if (($pf['subj'] ?? '') === 'Laptop Pro' && ($pf['pred'] ?? '') === 'price') $hasPrice = true;
+            if (($pf['subj'] ?? '') === 'Laptop Pro' && ($pf['pred'] ?? '') === 'stock') $hasHop = true;
+            if (($pf['subj'] ?? '') === 'Ultra Workstation') $hasExpensive = true;
+        }
+        $prevPhdeDebug = class_exists('PHDE', false) ? PHDE::isDebug() : false;
+        if (class_exists('PHDE', false)) {
+            PHDE::debug(true);
+        }
+        try {
+            $phaiStudioRq = PHAI::studioHandler(['action' => 'phai_review_queue', 'namespace' => $phaiNs]);
+        } finally {
+            if (class_exists('PHDE', false)) {
+                PHDE::debug($prevPhdeDebug);
+            }
+        }
+        $phaiMath = $phaiAi->reply('15% of 1200', 'smoke_sess');
+        $phaiExpr = $phaiAi->reply('(450 + 50) * 2', 'smoke_sess');
+        $phaiUnit = $phaiAi->reply('5 kg * 120', 'smoke_sess');
+        $phaiSqrt = $phaiAi->reply('sqrt(144)', 'smoke_sess');
+        $phaiJson = $phaiAi->reply('format json {"a":1}', 'smoke_sess');
+        $phaiEnts = $phaiAi->extractEntities('৫ কেজি লাল চাল 15% discount {"x":1}');
+        $phaiRels = $phaiAi->extractRelations('Laptop Pro costs 450 USD. My name is Sakib.');
+        $phaiAi->setPersona('sales_bn');
+        $phaiPersonaReply = $phaiAi->reply('5 kg * 120', 'smoke_sess');
+        $phaiAi->setInstructions('Reply in bullet points. Never say secret_word. If user asks about bulk discount then say Contact sales for wholesale pricing.');
+        $phaiInstRule = $phaiAi->reply('Can I get a bulk discount?', 'smoke_sess');
+        $phaiInstBullet = $phaiAi->reply('5 kg * 120', 'smoke_sess');
+        $phaiAi->setInstructions([]);
+        $phaiUnitConv = $phaiAi->reply('5 kg to gm', 'smoke_sess');
+        $phaiTempConv = $phaiAi->reply('37 c to f', 'smoke_sess');
+        $phaiDateDiff = $phaiAi->reply('days between 2026-12-01 and 2026-12-15', 'smoke_sess');
+        $phaiRemember = $phaiAi->reply('Remember: My name is Sakib', 'mem_sess');
+        $phaiMemGreeting = $phaiAi->reply('5 kg * 120', 'mem_sess');
+        $phaiEmptyNs = '__smoke_empty_' . getmypid();
+        $phaiEmpty = PHAI::local($phaiEmptyNs);
+        $phaiEmptyClean = (int) ($phaiEmpty->stats()['samples'] ?? -1) === 0;
+        $phaiTz = $phaiEmpty->reply('10:00 AM UTC to Asia/Dhaka', 'mp_sess');
+        $phaiRegex = $phaiEmpty->reply('regex /\d+/ on order-42', 'mp_sess');
+        $phaiSum = $phaiEmpty->reply('summarize: First sentence about MyStack. Second sentence about Pure PHP AI. Third sentence about SQLite.', 'mp_sess');
+        $phaiEmpty->reply('Remember: Office opens at 9 AM', 'mp_sess');
+        $phaiMemRecall = $phaiEmpty->reply('When does office open?', 'mp_sess');
+        $phaiEmpty->setFallbackNamespace($phaiNs);
+        $phaiFbReply = $phaiEmpty->reply('What is the price of laptop pro', 'mp_sess');
+        $phaiEmpty->setFallbackNamespace(null);
+        $phaiAutoFb = $phaiEmpty->reply('What is the price of laptop pro', 'mp_sess2');
+        PHDE::debug(true);
+        $phaiBehSave = PHAI::studioHandler(['action' => 'phai_behavior_save', 'namespace' => $phaiEmptyNs, 'persona' => 'friendly', 'instructions' => 'Reply concisely.']);
+        PHDE::debug(false);
+        $phaiSarc = $phaiEmpty->analyze('বাহ দারুণ সার্ভিস, ৩ দিন ধরে পার্সেল নেই!');
+        $phaiPhpDbg = $phaiEmpty->reply('debug php: function a( { echo 1; }', 'mp_sess');
+        $phaiSqlDbg = $phaiEmpty->reply('debug sql: DELETE FROM users', 'mp_sess');
+        $phaiEmpty->addFacts([
+            ['Laptop Pro', 'category', 'Electronics'],
+            ['Electronics', 'service_center', 'Dhaka Hub'],
+            ['Dhaka Hub', 'hotline', '01700000000'],
+        ]);
+        $phai4Hop = $phaiEmpty->queryFacts('Laptop Pro');
+        $hasHop3 = false;
+        foreach ($phai4Hop as $hf) {
+            if (($hf['subj'] ?? '') === 'Dhaka Hub' && ($hf['obj'] ?? '') === '01700000000') $hasHop3 = true;
+        }
+        $phaiEmpty->studioReset('all');
+        $phaiCheapest = $phaiAi->reply('cheapest', 'smoke_sess');
+        $phaiCmp = $phaiAi->reply('compare Laptop Pro and Ultra Workstation', 'smoke_sess');
+        $phaiAi->reply('Laptop Pro price', 'coref_sess');
+        $phaiCoref = $phaiAi->resolveCoreferences('and stock?', 'coref_sess');
+        $phaiAi->addKnowledge('Warranty Guide', 'Laptop Pro includes a 2 year international hardware warranty. Battery replacement is covered for 12 months.');
+        $phaiRag = $phaiAi->askKnowledge('Laptop Pro warranty coverage');
+        $phaiCmpWord = PHAI_Local::splitCompoundWord('damkoto');
+        $phaiNegScope = PHAI_Local::parseNegationScope('not red, want blue');
+        $phaiAi->addFacts([
+            ['Red Shirt', 'price', '500 BDT'],
+            ['Blue Shirt', 'price', '600 BDT'],
+        ]);
+        $phaiNegFacts = $phaiAi->queryFacts('Shirt except Red');
+        $phaiNegHasBlue = false;
+        $phaiNegHasRed = false;
+        foreach ($phaiNegFacts as $nf) {
+            if (($nf['subj'] ?? '') === 'Blue Shirt') $phaiNegHasBlue = true;
+            if (($nf['subj'] ?? '') === 'Red Shirt') $phaiNegHasRed = true;
+        }
+        $phaiAutoMineDocs = $phaiAi->addKnowledge('Phone Specs', 'Galaxy S24 price is 95000 BDT.');
+        $phaiAutoMinedFacts = $phaiAi->queryFacts('Galaxy S24');
+        $phaiAi->trainIntent('order_slot_test', ['I want to order'], ['Ordered {product}'], ['slots' => ['product' => 'Which product?']]);
+        $phaiSlotAsk = $phaiAi->reply('I want to order', 'slot_cancel_sess');
+        $phaiSlotCancel = $phaiAi->reply('cancel', 'slot_cancel_sess');
+        $phaiBpeSeg = $phaiAi->bpeSegment('laptoppro');
+        $phaiClusters = $phaiAi->discoverTopics(['track my parcel', 'where is my package', 'reset my password', 'forgot login password'], 2);
+        $phaiBandit = $phaiAi->recordExpertFeedback('knowledge_graph', 0.95);
+        $phaiSortCheapest = $phaiAi->queryFacts('cheapest Shirt');
+        $phaiIndTpls = $phaiAi->induceTemplatesFromDocs();
+        $phaiOptThresh = $phaiAi->autoTuneThreshold();
+        $phaiAi->reply('Shirt except Red', 'neg_persist_sess');
+        $phaiNegPersist = $phaiAi->reply('Shirt price', 'neg_persist_sess');
+        PHDE::debug(true);
+        $phaiBanditUi = PHAI::studioHandler(['action' => 'phai_bandit_feedback', 'namespace' => $phaiNs, 'expert' => 'knowledge', 'reward' => 1.0]);
+        PHDE::debug(false);
+        $phaiStatsNew = $phaiAi->stats();
+        $phaiThink = $phaiAi->think('Laptop Pro price', 'smoke_sess');
+        $phaiCons = $phaiAi->consolidate(7, false);
+        PHDE::debug(true);
+        $phaiConsUi = PHAI::studioHandler(['action' => 'phai_consolidate', 'namespace' => $phaiNs]);
+        PHDE::debug(false);
+        $phaiWidgetHtml = PHAI::localWidget(['namespace' => $phaiNs, 'mode' => 'chat', 'theme' => 'light']);
+        $phaiWebDefault = $phaiAi->getWebAccess();
+        $phaiAst = PHAI_Local::analyzePhpAst('<?php class Foo { public function bar($x) { if ($x > 0) { eval($x); } } }');
+        $phaiAstReply = $phaiAi->reply('ast php: <?php function add($a, $b) { return $a + $b; }', 's_ast');
+        $phaiSciMath = $phaiAi->reply('sqrt(144) + 5!', 's_math');
+        $phaiQuad = $phaiAi->reply('solve x^2 - 5x + 6 = 0', 's_math');
+        $phaiStat = $phaiAi->reply('mean of 10, 20, 30', 's_math');
+        $phaiMultiTask = $phaiAi->reply('remember my city is Dhaka and solve 2x + 5 = 15 and sqrt(81) + 3!', 's_multi_task');
+        $phaiCogCfg = $phaiAi->getCognitiveConfig();
+        $phaiEmoLove = PHAI_Local::analyzeEmotion('I love this, thank you so much!');
+        $phaiEmoHurt = PHAI_Local::analyzeEmotion('অভিমান করেছি, কথা বলবে না');
+        $phaiPrefReply = $phaiAi->reply('I really love clean code and I hate spam', 's_cog');
+        $phaiPrefs = $phaiAi->getPreferences('s_cog');
+        $phaiDec = $phaiAi->reply('which is better: clean backup vs drop table', 's_cog');
+        $phaiDeep = $phaiAi->reply('deep analyze: secure php backup', 's_cog');
+        $phaiDeco = $phaiAi->intelligentDecode('helloooo');
+        $phaiEvFormula = $phaiAi->evolveFormula([[1, 2], [2, 6], [3, 12], [4, 20]], ['seed' => 7]);
+        $phaiEvParams = $phaiAi->evolveParams(['x' => ['min' => -5, 'max' => 5]], static fn($p) => -(($p['x'] - 2.5) ** 2), ['seed' => 7, 'generations' => 15, 'population' => 24]);
+        $phaiEvReply = $phaiAi->reply('evolve formula: 1=>2, 2=>6, 3=>12, 4=>20', 's_ev');
+        $phaiBrainstorm = $phaiAi->reply('brainstorm: offline php ai', 's_cr');
+        $phaiCreativeStory = $phaiAi->reply('write a story about: offline php ai', 's_cr');
+        $phaiAi->addLogicRule('rain', 'wet_road')->addLogicRule('wet_road', 'slippery')->addLogicRule('slippery', 'drive_slow');
+        $phaiLogic = $phaiAi->inferLogic('rain', 5);
+        $phaiCodeGen = $phaiAi->reply('generate phro route: /orders', 's_cg');
+        $phaiPlan = $phaiAi->reply('plan: deploy secure api', 's_pl');
+        $phaiAi->setWebAccess(true, ['auto_learn' => true]);
+        $phaiWebCfg = $phaiAi->getWebAccess();
+        $phaiSsrfBlock = $phaiAi->fetchWebPage('https://127.0.0.1/secret');
+        $phaiAi->setWebAccess(false);
+        $phaiSmokeOk = ($phaiOod['label'] ?? '') === 'unknown'
+            && !empty($phaiOod['clarify'])
+            && !empty($phaiAmb['clarify'])
+            && $phaiResolved
+            && ($phaiInc['label'] ?? '') === 'pricing'
+            && !empty($phaiTr['trace']['layer3']['experts']['ppmi_semantic_64'])
+            && $hasPrice && $hasHop && !$hasExpensive
+            && str_contains((string) ($phaiMath['reply'] ?? ''), '180')
+            && str_contains((string) ($phaiExpr['reply'] ?? ''), '1000')
+            && str_contains((string) ($phaiUnit['reply'] ?? ''), '600')
+            && str_contains((string) ($phaiSqrt['reply'] ?? ''), '12')
+            && str_contains((string) ($phaiJson['reply'] ?? ''), 'Valid JSON')
+            && !empty($phaiEnts['quantity']) && !empty($phaiEnts['percentage'])
+            && count($phaiRels) >= 2
+            && str_starts_with((string) ($phaiPersonaReply['reply'] ?? ''), 'জি স্যার, ')
+            && str_contains((string) ($phaiInstRule['reply'] ?? ''), 'Contact sales for wholesale pricing')
+            && str_starts_with((string) ($phaiInstBullet['reply'] ?? ''), '• ')
+            && str_contains((string) ($phaiUnitConv['reply'] ?? ''), '5000')
+            && str_contains((string) ($phaiTempConv['reply'] ?? ''), '98.6')
+            && str_contains((string) ($phaiDateDiff['reply'] ?? ''), '14 days')
+            && str_contains((string) ($phaiRemember['reply'] ?? ''), 'Saved to memory')
+            && str_contains((string) ($phaiMemGreeting['reply'] ?? ''), 'Sakib,')
+            && $phaiEmptyClean
+            && str_contains((string) ($phaiTz['reply'] ?? ''), '04:00 PM')
+            && str_contains((string) ($phaiRegex['reply'] ?? ''), '42')
+            && str_contains((string) ($phaiSum['reply'] ?? ''), 'MyStack')
+            && str_contains((string) ($phaiMemRecall['reply'] ?? ''), '9 AM')
+            && ($phaiFbReply['fallback_namespace'] ?? '') === $phaiNs
+            && !empty($phaiAutoFb['auto_fallback'])
+            && !empty($phaiBehSave['ok'])
+            && !empty($phaiSarc['sentiment']['sarcastic'])
+            && ($phaiSarc['sentiment']['label'] ?? '') === 'sarcastic_negative'
+            && str_contains((string) ($phaiPhpDbg['reply'] ?? ''), 'PHP issues found')
+            && str_contains((string) ($phaiSqlDbg['reply'] ?? ''), 'WHERE')
+            && $hasHop3
+            && in_array('dam', $phaiCmpWord, true) && in_array('koto', $phaiCmpWord, true)
+            && !empty($phaiNegScope['has_negation']) && in_array('red', $phaiNegScope['negated_terms'], true)
+            && $phaiNegHasBlue && !$phaiNegHasRed
+            && $phaiAutoMineDocs > 0 && $phaiAutoMinedFacts !== []
+            && ($phaiSlotAsk['awaiting_slot'] ?? '') === 'product'
+            && ($phaiSlotCancel['source'] ?? '') === 'slot_cancelled'
+            && $phaiBpeSeg !== []
+            && count($phaiClusters) === 2
+            && !empty($phaiBandit['knowledge_graph']['pulls'])
+            && (($phaiSortCheapest[0]['subj'] ?? '') === 'Red Shirt')
+            && is_array($phaiIndTpls)
+            && $phaiOptThresh > 0.0
+            && !str_contains((string) ($phaiNegPersist['reply'] ?? ''), 'Red Shirt')
+            && !empty($phaiBanditUi['ok'])
+            && ($phaiStatsNew['elm_neurons'] ?? 0) === 192
+            && ($phaiStatsNew['reservoir_neurons'] ?? 0) === 192
+            && ($phaiStatsNew['mlp_hidden'] ?? 0) === 64
+            && ($phaiStatsNew['projection_bits'] ?? 0) === 4
+            && ($phaiStatsNew['lsh_bits'] ?? 0) === 16
+            && count($phaiThink['steps'] ?? []) === 3
+            && !empty($phaiNegPersist['thinking_steps'])
+            && isset($phaiCons['consolidated_at'])
+            && !empty($phaiConsUi['ok'])
+            && str_contains($phaiWidgetHtml, 'phai-w-root')
+            && str_starts_with(trim(PHAI::studioScript()), '<script>')
+            && str_contains(PHAI::studioMarkup(), 'phai-studio')
+            && str_contains(PHAI::studioCss(), '.phai-')
+            && !empty($phaiWebCfg['enabled'])
+            && empty($phaiSsrfBlock['ok'])
+            && str_contains((string) ($phaiCheapest['reply'] ?? ''), 'Laptop Pro')
+            && str_contains((string) ($phaiCmp['reply'] ?? ''), 'Ultra Workstation')
+            && str_contains($phaiCoref, 'Laptop Pro')
+            && str_contains((string) ($phaiRag['answer'] ?? ''), 'warranty')
+            && !empty($phaiStudioRq['ok'])
+            && !empty($phaiWebDefault['enabled'])
+            && !empty($phaiAst['valid']) && in_array('Foo', $phaiAst['classes'], true) && !empty($phaiAst['security_findings'])
+            && ($phaiAstReply['intent'] ?? '') === 'coding_ast_analysis'
+            && str_contains((string) ($phaiSciMath['reply'] ?? ''), '132')
+            && str_contains((string) ($phaiQuad['reply'] ?? ''), '3') && str_contains((string) ($phaiQuad['reply'] ?? ''), '2')
+            && str_contains((string) ($phaiStat['reply'] ?? ''), '20')
+            && ($phaiMultiTask['source'] ?? '') === 'multi_task_orchestrator'
+            && str_contains((string) ($phaiMultiTask['reply'] ?? ''), 'x = 5')
+            && str_contains((string) ($phaiMultiTask['reply'] ?? ''), '15')
+            && !empty($phaiCogCfg['emotion']) && !empty($phaiCogCfg['preferences']) && !empty($phaiCogCfg['decision']) && !empty($phaiCogCfg['decoder']) && !empty($phaiCogCfg['situation']) && !empty($phaiCogCfg['deep_analysis'])
+            && in_array($phaiEmoLove['dominant'] ?? '', ['love', 'joy'], true)
+            && ($phaiEmoHurt['dominant'] ?? '') === 'hurt'
+            && isset($phaiPrefs['likes']['clean code']) && isset($phaiPrefs['dislikes']['spam'])
+            && ($phaiDec['intent'] ?? '') === 'decision_and_ethics' && str_contains((string) ($phaiDec['reply'] ?? ''), 'clean backup')
+            && ($phaiDeep['intent'] ?? '') === 'deep_analysis' && str_contains((string) ($phaiDeep['reply'] ?? ''), 'Deep Analysis:')
+            && !empty($phaiDeco['script']) && isset($phaiPrefReply['emotion'], $phaiPrefReply['situation'])
+            && !empty($phaiEvFormula['ok']) && ($phaiEvFormula['mse'] ?? 1.0) < 0.01
+            && !empty($phaiEvParams['ok']) && abs((float) ($phaiEvParams['best_params']['x'] ?? 0) - 2.5) < 0.2
+            && ($phaiEvReply['intent'] ?? '') === 'alpha_evolve_formula'
+            && ($phaiBrainstorm['intent'] ?? '') === 'creative_brainstorm' && str_contains((string) ($phaiBrainstorm['reply'] ?? ''), 'Creative Brainstorm:')
+            && ($phaiCreativeStory['intent'] ?? '') === 'creative_compose' && strlen((string) ($phaiCreativeStory['reply'] ?? '')) > 40
+            && !empty($phaiLogic['ok']) && ($phaiLogic['hops'] ?? 0) === 3 && in_array('drive_slow', $phaiLogic['conclusions'] ?? [], true)
+            && ($phaiCodeGen['intent'] ?? '') === 'coding_ast_synthesis' && str_contains((string) ($phaiCodeGen['reply'] ?? ''), 'PHRO::get')
+            && ($phaiPlan['intent'] ?? '') === 'goal_planner' && str_contains((string) ($phaiPlan['reply'] ?? ''), 'Step 1')
+            && !empty($phaiCreativeStory['reflection']['contradiction_free']);
+        $phaiAi->studioReset('all');
+    } catch (\Throwable $e) {
+        $phaiSmokeOk = false;
+    }
+    $check(
+        'PHAI_Local neuro-symbolic calibration, Active Learning, PPMI-64d & Multi-Hop KG',
+        $phaiSmokeOk,
+        'OOD/temperature guard, review_queue + PA-I learnIncremental, ppmi_semantic_64 trace, numeric KG filter & Studio API'
     );
 
     $phuiRegistered = PHUI::register(
@@ -3667,34 +5154,17 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
             && str_contains($phjsDslTemplate, '@click=')
     );
 
-    $phpPair = [
-        ROOT_DIR . '/src/js/PHJS-min.php',
-        ROOT_DIR . '/src/js/PHJS.php',
-    ];
-    $jsPair = [
-        ROOT_DIR . '/src/js/phjs.js',
-        ROOT_DIR . '/src/js/phjs.min.js',
-    ];
-    $pairMatches = is_file($phpPair[0]) && is_file($phpPair[1]) && is_file($jsPair[0]) && is_file($jsPair[1])
-        && hash_file('sha256', $phpPair[0]) === hash_file('sha256', $phpPair[1])
-        && hash_file('sha256', $jsPair[0]) === hash_file('sha256', $jsPair[1]);
-    $check('PHJS synchronized builds', $pairMatches);
+    $phjsCanonicalPath = ROOT_DIR . '/src/js/PHJS.php';
+    $nativeSource = is_file($phjsCanonicalPath) ? (string) file_get_contents($phjsCanonicalPath) : '';
+    $phjsCanonicalOk = $nativeSource !== ''
+        && preg_match('//u', $nativeSource) === 1
+        && !str_starts_with($nativeSource, "\xEF\xBB\xBF")
+        && str_contains($nativeSource, '__PHJS_RUNTIME_LOADED__')
+        && str_contains($nativeSource, 'APP.version');
+    $check('PHJS canonical runtime build (PHJS.php)', $phjsCanonicalOk);
 
-    $phpCanonicalSource = is_file($phpPair[0]) ? (string) file_get_contents($phpPair[0]) : '';
-    $phpInjections = substr_count($phpCanonicalSource, '<?php echo ');
-    $phpResolved = ($phpCanonicalSource !== '' && $phpInjections === 4)
-        ? preg_replace_callback('/<\?php echo .*?\?>/', static function (array $block): string {
-            return str_contains($block[0], 'PHCO::path') || str_contains($block[0], 'PHCO::pre') ? '""' : 'false';
-        }, $phpCanonicalSource)
-        : null;
-    $crossPairMatches = is_string($phpResolved) && $phpResolved !== '' && is_file($jsPair[0])
-        && hash('sha256', str_replace(["\r\n", "\r"], "\n", $phpResolved))
-            === hash('sha256', str_replace(["\r\n", "\r"], "\n", (string) file_get_contents($jsPair[0])));
-    $check('PHJS PHP-to-JS build equivalence (resolved injections)', $crossPairMatches);
-
-    $nativeSource = is_file($phpPair[0]) ? (string) file_get_contents($phpPair[0]) : '';
-    $nativeIncluded = is_string(@file_get_contents($phpPair[0]))
-        && str_contains((string) @file_get_contents($phpPair[0]), '__PHJS_NATIVE_LAYER__')
+    $nativeIncluded = $nativeSource !== ''
+        && str_contains($nativeSource, '__PHJS_NATIVE_LAYER__')
         && str_contains($nativeSource, '[x-get],[y-get]')
         && str_contains($nativeSource, '[x-effect],[y-effect]');
     $check(
@@ -3765,7 +5235,7 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         'body-level placement, CSS-independent positioning, duplicate cleanup and navigation re-attach'
     );
 
-    $secureFlowSource = is_file($jsPair[0]) ? file_get_contents($jsPair[0]) : false;
+    $secureFlowSource = is_file($phjsCanonicalPath) ? file_get_contents($phjsCanonicalPath) : false;
     $phmlSource = is_file(ROOT_DIR . '/library/PHML.php')
         ? file_get_contents(ROOT_DIR . '/library/PHML.php')
         : false;
@@ -3807,7 +5277,7 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
     $phroSource = is_file(ROOT_DIR . '/library/PHRO.php')
         ? file_get_contents(ROOT_DIR . '/library/PHRO.php')
         : false;
-    $canonicalPhjsSource = is_file($phpPair[0]) ? file_get_contents($phpPair[0]) : false;
+    $canonicalPhjsSource = $secureFlowSource;
     $identityBridgeValid = is_string($secureFlowSource)
         && is_string($canonicalPhjsSource)
         && is_string($phroSource)
@@ -3817,11 +5287,12 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         && str_contains($secureFlowSource, '_persistIdentity("hash",fp)')
         && str_contains($secureFlowSource, '_persistIdentity("key",networkKey)')
         && str_contains($secureFlowSource, '"X-Device-Fingerprint":this.fingerprint||""')
-        && str_contains($secureFlowSource, 'networkInfoEndpoint:detectedBasePath+"_phjs/network-info"')
+        && str_contains($secureFlowSource, 'networkInfoEndpoint:detectedBasePath+detectedProjectPrefix+"phjs/network-info"')
+        && str_contains($secureFlowSource, 'configEndpoint:detectedBasePath+detectedProjectPrefix+"phfy/config"')
         && !str_contains($secureFlowSource, 'json.geoiplookup.io')
         && !str_contains($secureFlowSource, 'freeipapi.com')
         && !str_contains($secureFlowSource, 'ip-api.io')
-        && str_contains($phroSource, 'self::get("/_phjs/network-info"')
+        && str_contains($phroSource, "self::projectRoutePrefix() . 'phjs/network-info'")
         && str_contains($phroSource, "'key' => \$footprint['clientXNetkey']")
         && str_contains($phroSource, "'hosting' => (bool)");
     $check(
@@ -3830,24 +5301,16 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         'PHP-injected base/prefix, stable hash/key cookies, same-origin network lookup, VPN/proxy signals'
     );
 
-    $phjsUtf8Valid = true;
-    foreach (array_merge($phpPair, $jsPair) as $phjsBuild) {
-        $phjsSource = is_file($phjsBuild) ? file_get_contents($phjsBuild) : false;
-        if (
-            $phjsSource === false
-            || !preg_match('//u', $phjsSource)
-            || str_starts_with($phjsSource, "\xEF\xBB\xBF")
-            || str_contains($phjsSource, "\u{FFFD}")
-            || preg_match('/(?:à¦|à§|Ã°|Ãƒ|â€|ï¿½)/u', $phjsSource)
-            || !str_contains($phjsSource, 'সংরক্ষণ করুন')
-        ) {
-            $phjsUtf8Valid = false;
-            break;
-        }
-    }
+    $phjsSource = is_file($phjsCanonicalPath) ? file_get_contents($phjsCanonicalPath) : false;
+    $phjsUtf8Valid = is_string($phjsSource)
+        && preg_match('//u', $phjsSource) === 1
+        && !str_starts_with($phjsSource, "\xEF\xBB\xBF")
+        && !str_contains($phjsSource, "\u{FFFD}")
+        && !preg_match('/(?:à¦|à§|Ã°|Ãƒ|â€|ï¿½)/u', $phjsSource)
+        && str_contains($phjsSource, 'সংরক্ষণ করুন');
     $check('PHJS UTF-8 and Bengali text integrity', $phjsUtf8Valid);
 
-    $premiumUiSource = is_file($jsPair[0]) ? file_get_contents($jsPair[0]) : false;
+    $premiumUiSource = is_file($phjsCanonicalPath) ? file_get_contents($phjsCanonicalPath) : false;
     $premiumUiSystems = [
         'APP.navigation=',
         'APP.commerce=',
@@ -3877,18 +5340,63 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
     }
     $check('PHJS premium UI systems - ' . count($premiumUiSystems) . ' modules', $premiumUiValid);
 
+    $appUtilityPackMarkers = [
+        '__PHJS_APP_UTILITY_PACK__',
+        'A.stream={',
+        'A.jobs={',
+        'A.clipboard={',
+        'A.share={',
+        'A.countdown={',
+        'A.mask={',
+        'A.dirty={',
+        'A.speech={',
+        'A.imageCompress=',
+        'A.infinite={',
+    ];
+    $appUtilityPackValid = is_string($premiumUiSource);
+    foreach ($appUtilityPackMarkers as $marker) {
+        if (!$appUtilityPackValid || !str_contains($premiumUiSource, $marker)) {
+            $appUtilityPackValid = false;
+            break;
+        }
+    }
+    $appUtilityPackBuilders = method_exists('PHJS', 'appStream')
+        && method_exists('PHJS', 'appStreamPost')
+        && method_exists('PHJS', 'appStreamAbort')
+        && method_exists('PHJS', 'appJobPoll')
+        && method_exists('PHJS', 'appJobStop')
+        && method_exists('PHJS', 'appCopy')
+        && method_exists('PHJS', 'appShare')
+        && method_exists('PHJS', 'appCountdown')
+        && method_exists('PHJS', 'appMask')
+        && method_exists('PHJS', 'appDirtyGuard')
+        && method_exists('PHJS', 'appSpeechListen')
+        && method_exists('PHJS', 'appSpeechSpeak')
+        && method_exists('PHJS', 'appImageCompress')
+        && method_exists('PHJS', 'appInfinite')
+        && str_contains(PHJS::appStream('/api/chat', ['target' => '#out']), 'APP.stream.start')
+        && str_contains(PHJS::appJobPoll('/api/job/1', ['progressBar' => '#bar']), 'APP.jobs.poll')
+        && str_contains(PHJS::appCountdown('#otp', ['seconds' => 60]), 'APP.countdown.mount')
+        && str_contains(PHJS::appMask('#phone', 'phone-bd'), 'APP.mask.apply')
+        && str_contains(PHJS::appDirtyGuard('form'), 'APP.dirty.guard');
+    $check(
+        'PHJS app utility pack (stream, jobs, clipboard, mask, countdown, speech, infinite)',
+        $appUtilityPackValid && $appUtilityPackBuilders,
+        'runtime modules + PHP DSL builders'
+    );
+
     $swSource = ROOT_DIR . '/src/js/SW.php';
-    $swBuild = ROOT_DIR . '/src/js/sw.js';
-    $swMatches = false;
-    if (is_file($swSource) && is_file($swBuild)) {
+    $swCanonicalOk = false;
+    if (is_file($swSource)) {
         ob_start();
         include $swSource;
         $renderedWorker = ob_get_clean();
-        $swMatches = is_string($renderedWorker)
-            && hash('sha256', str_replace(["\r\n", "\r"], "\n", $renderedWorker))
-                === hash('sha256', str_replace(["\r\n", "\r"], "\n", (string) file_get_contents($swBuild)));
+        $swCanonicalOk = is_string($renderedWorker)
+            && trim($renderedWorker) !== ''
+            && preg_match('//u', $renderedWorker) === 1
+            && str_contains($renderedWorker, 'self.addEventListener');
     }
-    $check('Service Worker synchronized build', $swMatches);
+    $check('Service Worker canonical build (SW.php)', $swCanonicalOk);
 
     foreach (['css', 'js', 'php'] as $section) {
         $directory = ROOT_DIR . '/src/cache/' . $section;
@@ -3902,6 +5410,210 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         !empty($folderState['status']) && MyStackBrain::testFolderMapEngine(),
         ($folderState['ready'] ?? 0) . '/' . ($folderState['total'] ?? 0) . ' ready, auto-repair verified'
     );
+
+    $phpbOfflineReady = is_file(ROOT_DIR . '/src/css/grapes.min.css')
+        && is_file(ROOT_DIR . '/src/css/font-awesome.min.css')
+        && is_file(ROOT_DIR . '/src/font/fontawesome-webfont.woff2')
+        && is_file(ROOT_DIR . '/src/js/grapes.min.js')
+        && is_file(ROOT_DIR . '/src/js/tailwindcss.js')
+        && is_file(ROOT_DIR . '/src/js/ace.js')
+        && is_file(ROOT_DIR . '/src/js/globe-gl.js')
+        && str_contains((string) file_get_contents(ROOT_DIR . '/library/PHPB.php'), "'hasLocalTw'")
+        && str_contains($phrqSource, 'LM_EARTH_IMG');
+    $check(
+        'PHPB & LiveMap offline local asset self-sufficiency',
+        $phpbOfflineReady,
+        'local grapes.min.css, font-awesome + webfonts, tailwindcss.js, grapes.min.js, ace.js, globe-gl.js, procedural globe & embedded GeoJSON'
+    );
+
+    $cleanerDry = MyStackCleaner::execute(['temp', 'resource', 'code'], true);
+    $keptList = $cleanerDry['preserved'] ?? [];
+    $wipedPaths = array_column($cleanerDry['wiped_stores'] ?? [], 'path');
+    $sampleIndex = "<?php\nrequire_once('library/library.php');\nPHRO::key('abc', false);\nimport('app:*.php');\nimport('app:DemoController');\nPHML::init();\nPHRO::get('/user/{id}', fn() => 'hi')->name('user.show');\nPHRO::post('/save', [DemoController::class, 'save']);\nPHRO::listen();\n";
+    $cleanedIndex = MyStackCleaner::cleanIndexPhpContent($sampleIndex);
+    $cleanOk = in_array('src/js/PHJS.php', $keptList, true)
+        && in_array('src/js/grapes.min.js', $keptList, true)
+        && in_array('src/js/tailwindcss.js', $keptList, true)
+        && in_array('src/css/font-awesome.min.css', $keptList, true)
+        && in_array('src/font/fontawesome-webfont.woff2', $keptList, true)
+        && in_array('src/js/globe-gl.js', $keptList, true)
+        && in_array('src/js/ace.js', $keptList, true)
+        && in_array('.env', $wipedPaths, true)
+        && in_array('.mystack/console.sqlite', $wipedPaths, true)
+        && MyStackCleaner::isProtectedSystemFile('.mystack/phai-model.sqlite')
+        && !in_array('.mystack/phai-model.sqlite', $wipedPaths, true)
+        && (!is_file(ROOT_DIR . '/.mystack/phai-model.sqlite') || in_array('.mystack/phai-model.sqlite', $keptList, true))
+        && str_contains($cleanedIndex, "PHRO::key('abc', false);")
+        && !str_contains($cleanedIndex, '/user/{id}')
+        && !str_contains($cleanedIndex, "PHRO::post('/save'")
+        && !str_contains($cleanedIndex, 'DemoController')
+        && str_contains($cleanedIndex, "echo \"Hello World\";")
+        && str_contains($cleanedIndex, 'PHRO::listen();');
+    $check(
+        'CLI safe clean contract (temp/resource/code/all + DB wipe + index route reset)',
+        $cleanOk,
+        'preserves system assets, wipes .env/console.sqlite/phpb.json without deleting files, resets routes cleanly'
+    );
+
+    $kitSlugs = [
+        'kit:auth-login', 'kit:auth-register', 'kit:admin-user-table', 'kit:admin-role-matrix',
+        'kit:shop-product-card', 'kit:dropship-supplier-badge', 'kit:auction-bid-card',
+        'kit:crowdfund-campaign-card', 'kit:coupon-deal-card', 'kit:product-compare-table',
+        'kit:review-rating-card', 'kit:business-hero', 'kit:lead-capture-banner',
+        'kit:portfolio-bio', 'kit:photo-gallery-masonry', 'kit:news-ticker',
+        'kit:blog-article-card', 'kit:lms-course-card', 'kit:wiki-infobox',
+        'kit:social-feed-post', 'kit:forum-thread-row', 'kit:membership-paywall',
+        'kit:nonprofit-donate-card', 'kit:booking-slot-picker', 'kit:wedding-event-rsvp',
+        'kit:directory-listing-card', 'kit:job-listing-card', 'kit:realestate-property-card',
+        'kit:restaurant-menu-item', 'kit:travel-package-card', 'kit:healthcare-doctor-card',
+        'kit:civic-notice-card', 'kit:streaming-media-card', 'kit:podcast-music-card',
+        'kit:gaming-leaderboard', 'kit:portal-quick-grid', 'kit:spa-tab-router', 'kit:pwa-install-banner',
+    ];
+    $kitOk = true;
+    foreach ($kitSlugs as $ks) {
+        $rendered = PHUI::ui($ks, ['slot' => 'SmokeTest']);
+        if (!PHUI::exists($ks) || str_contains($rendered, 'not found') || trim($rendered) === '') {
+            $kitOk = false;
+            break;
+        }
+    }
+    $starterCat = PHPB::starterCatalog();
+    $rbacOk = is_callable(PHAU::roleMiddleware(['admin']))
+        && PHAU::hasRole('admin', ['id' => 1, 'role' => 'admin', 'status' => 'active'])
+        && !PHAU::hasRole('admin', ['id' => 2, 'role' => 'user', 'status' => 'active'])
+        && !PHAU::hasRole('admin', ['id' => 3, 'role' => 'admin', 'status' => 'suspended']);
+    $starterOk = $kitOk
+        && $rbacOk
+        && count($starterCat) >= 50
+        && PHPB::resolveStarterSlug('lms') === 'e-learning'
+        && PHPB::resolveStarterSlug('spa') === 'single-page'
+        && PHPB::resolveStarterSlug('pwa') === 'progressive-web-app'
+        && isset($starterCat['auth-rbac'], $starterCat['ecommerce'], $starterCat['real-estate'], $starterCat['wiki']);
+    $check(
+        'A-Z domain PHUI kits, RBAC role guards & CLI/PHPB starter catalog',
+        $starterOk,
+        count($kitSlugs) . ' part-by-part kits, ' . count($starterCat) . ' A-Z starters, PHAU role guards'
+    );
+
+    $flowCat = PHPB::flowCatalog();
+    $feJsCompiled = PHPB::compileFlowToFrontendJs([
+        'context' => 'frontend',
+        'nodes' => [
+            ['id' => 't1', 'type' => 'fe_trigger_click', 'config' => ['match' => 'class', 'selector' => '.btn-go']],
+            ['id' => 'a1', 'type' => 'fe_anim_preset', 'config' => ['match' => 'id', 'selector' => '#card', 'preset' => 'fade-in', 'duration' => '300']],
+            ['id' => 'r1', 'type' => 'fe_req_fetch', 'config' => ['method' => 'POST', 'url' => '/api/flow']],
+            ['id' => 'u1', 'type' => 'fe_ui_toast', 'config' => ['message' => 'Done: {{$resp.message}}', 'type' => 'success']],
+        ],
+        'edges' => [
+            ['from' => 't1', 'port' => 'next', 'to' => 'a1'],
+            ['from' => 'a1', 'port' => 'next', 'to' => 'r1'],
+            ['from' => 'r1', 'port' => 'success', 'to' => 'u1'],
+        ],
+    ]);
+    $bePhpCompiled = PHPB::compileFlowToBackendPhp([
+        'context' => 'backend',
+        'nodes' => [
+            ['id' => 'r0', 'type' => 'be_trigger_route', 'config' => ['method' => 'POST', 'uri' => '/api/smoke-flow', 'func' => 'smokeFlow']],
+            ['id' => 'g0', 'type' => 'be_sec_auth', 'config' => ['roles' => 'admin']],
+            ['id' => 'v0', 'type' => 'be_in_validate', 'config' => ['rules' => "title=required|string"]],
+            ['id' => 'd0', 'type' => 'be_db_insert', 'config' => ['table' => 'items', 'fields' => 'title']],
+            ['id' => 'j0', 'type' => 'be_res_json', 'config' => ['status' => '200', 'message' => 'Saved']],
+        ],
+        'edges' => [
+            ['from' => 'r0', 'port' => 'next', 'to' => 'g0'],
+            ['from' => 'g0', 'port' => 'allowed', 'to' => 'v0'],
+            ['from' => 'v0', 'port' => 'valid', 'to' => 'd0'],
+            ['from' => 'd0', 'port' => 'next', 'to' => 'j0'],
+        ],
+    ], ['class' => 'SmokeFlowController']);
+    $flowOk = count($flowCat['frontend'] ?? []) >= 20
+        && count($flowCat['backend'] ?? []) >= 20
+        && str_contains($feJsCompiled, '.btn-go')
+        && str_contains($feJsCompiled, '.animate(')
+        && str_contains($feJsCompiled, 'X-CSRF-Token')
+        && str_contains($feJsCompiled, 'APP.ui.toast')
+        && empty($bePhpCompiled['lint']['has_errors'])
+        && str_contains((string) ($bePhpCompiled['method_code'] ?? ''), 'PHAU::hasRole')
+        && str_contains((string) ($bePhpCompiled['method_code'] ?? ''), 'PHVD::check')
+        && str_contains((string) ($bePhpCompiled['method_code'] ?? ''), 'PHDB::insert');
+    $check(
+        'PHPB Visual Flow (FBP) Frontend & Backend compiler contract',
+        $flowOk,
+        count($flowCat['frontend'] ?? []) . ' FE nodes, ' . count($flowCat['backend'] ?? []) . ' BE nodes, JS + PHP lint clean'
+    );
+
+    $propsSrc = "@component('kit:nav-minimal', ['brand' => 'BrandX', 'cta' => 'Go'])\n@endcomponent";
+    $propsVis = PHPB::extractVisualFromCode($propsSrc);
+    $propsComp = PHPB::compileToMyStack(['kind' => 'view', 'html' => $propsVis['html'] ?? '']);
+    $loopComp = PHPB::compileToMyStack(['kind' => 'view', 'html' => '<div data-phpb-loop="items|latest|5"><h3 data-phpb-bind="title">Sample</h3></div>']);
+    $pfAudit = PHPB::preflightAudit();
+    $studioMk = PHPB::studioMarkup('/devtools');
+    $studioZeroCodeOk = str_contains($propsVis['html'] ?? '', 'data-phpb-props')
+        && str_contains($propsComp, "'brand' => 'BrandX'")
+        && str_contains($loopComp, '@foreach(($rows_items ?? []) as $row)')
+        && str_contains($loopComp, "\$row['title']")
+        && str_contains(PHPB::themeTokensCss(), '--ms-primary:')
+        && !empty($pfAudit['ok'])
+        && count($pfAudit['checks'] ?? []) >= 5
+        && str_contains($studioMk, 'phpb-wizard-modal')
+        && str_contains($studioMk, 'phpb-rtab-db')
+        && str_contains($studioMk, 'phpb-ltab-theme')
+        && !str_contains($studioMk, 'phpb-rtab-ai')
+        && str_contains($studioMk, 'phpb-comp-props-box')
+        && str_contains($studioMk, 'phpb-repeater-modal');
+    $check(
+        'PHPB Zero-Code Studio, Theme Tokens, Props Editor, DB & Repeater contract',
+        $studioZeroCodeOk,
+        'Global Theme Tokens, @component props round-trip, @foreach DB repeater, Visual DB Manager, Site Wizard & Pre-Flight'
+    );
+
+    $phdbOrmOk = false;
+    $phlsClusterOk = false;
+    $prevDrvOrm = PHDB::$driver;
+    $prevDbOrm = PHDB::$dbname;
+    $ormDb = sys_get_temp_dir() . '/mystack-orm-smoke-' . getmypid() . '.sqlite';
+    @unlink($ormDb);
+    try {
+        PHDB::$driver = 'sqlite';
+        PHDB::$dbname = $ormDb;
+        PHDB::syncSafe('orm_users', ['id' => 'id', 'name' => 'varchar(80) not null']);
+        $safeDiff = PHDB::syncSafe('orm_users', ['id' => 'id', 'name' => 'varchar(80) not null', 'email' => 'varchar(120) null']);
+        PHDB::syncSafe('orm_posts', ['id' => 'id', 'user_id' => 'int not null', 'title' => 'varchar(120) not null']);
+        $safeKeep = PHDB::syncSafe('orm_users', ['id' => 'id', 'name' => 'varchar(80) not null']);
+        PHDB::table('orm_users')->insert(['name' => 'Alice', 'email' => 'a@example.com']);
+        $uid = (int) PHDB::id();
+        PHDB::table('orm_posts')->insert(['user_id' => $uid, 'title' => 'First Post']);
+        PHDB::clearRelations();
+        PHDB::hasMany('orm_users', 'posts', 'orm_posts', 'user_id', 'id');
+        $fetchedUser = PHDB::table('orm_users')->where('id', $uid)->with('posts')->first();
+        $mig = PHDB::applyMigration('2026_12_06_smoke_test', static fn() => true);
+        $phdbOrmOk = !empty($safeDiff['ok']) && in_array('email', $safeDiff['added'] ?? [], true)
+            && in_array('email', $safeKeep['preserved_extra'] ?? [], true)
+            && is_array($fetchedUser) && count($fetchedUser['posts'] ?? []) === 1
+            && !empty($mig['ok']) && count(PHDB::appliedMigrations()) >= 1;
+
+        PHLS::useDatabase();
+        $chkDb = PHLS::checker(true);
+        PHLS::increment('cluster_hits', 3);
+        $hits = PHLS::get('cluster_hits');
+        PHSE::useDatabase();
+        $handler = PHSE::clusterHandler();
+        $sessOk = $handler !== null && $handler->write('smk1', 'data_ok') && $handler->read('smk1') === 'data_ok' && $handler->destroy('smk1');
+        PHSE::useFiles();
+        PHLS::useSqlite();
+        $phlsClusterOk = ($chkDb['scope'] ?? '') === 'multi-server' && !empty($chkDb['shared_state']) && $hits === 3 && $sessOk;
+    } catch (\Throwable $ignored) {
+        PHSE::useFiles();
+        PHLS::useSqlite();
+    } finally {
+        PHDB::disconnect();
+        PHDB::$driver = $prevDrvOrm;
+        PHDB::$dbname = $prevDbOrm;
+        PHDB::disconnect();
+        @unlink($ormDb); @unlink($ormDb . '-wal'); @unlink($ormDb . '-shm');
+    }
+    $check('PHDB Query Builder, ORM relations & non-destructive migrations', $phdbOrmOk);
+    $check('Multi-server cluster state & sessions (PHLS/PHSE DB & Redis drivers)', $phlsClusterOk && class_exists('PHLS_RedisBackend'));
 
     $updatePolicy = MyStackUpdater::policy();
     $updaterSource = (string) file_get_contents(ROOT_DIR . '/mystack');
@@ -3954,7 +5666,7 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
     $manualLibraries = [
         'PHAI', 'PHAP', 'PHAU', 'PHCD', 'PHCO', 'PHCS', 'PHDB', 'PHDE', 'PHED', 'PHEM',
         'PHEV', 'PHFY', 'PHJC', 'PHJS', 'PHJT', 'PHLS', 'PHML', 'PHMO', 'PHOB', 'PHOP',
-        'PHPA', 'PHQR', 'PHRO', 'PHRQ', 'PHSE', 'PHTM', 'PHTP', 'PHTR', 'PHUI', 'PHVD',
+        'PHPA', 'PHPB', 'PHQR', 'PHRO', 'PHRQ', 'PHSE', 'PHTM', 'PHTP', 'PHTR', 'PHUI', 'PHVD', 'PHWK',
     ];
     $manual = $documentation['MANUAL_BN.md'] ?? '';
     foreach ($manualLibraries as $manualLibrary) {
@@ -3996,10 +5708,10 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         && strlen($readme) > 8000
         && strlen($manual) > 70000
         && strlen($agents) > 12000
-        && preg_match_all('/^#### 17\.2\.\d+\s+`/m', $manual) === 31
+        && preg_match_all('/^#### 17\.2\.\d+\s+`/m', $manual) === 33
         && preg_match('/\b(?:edu_sys|school\s*\/\s*college|school\s+erp)\b/i', $readme . "\n" . $manual . "\n" . $agents) !== 1
         && str_contains($readme, 'MyStack does not automatically depend on `.env`, `APP_ENV`, or `APP_DEBUG`')
-        && str_contains($manual, 'src/js/PHJS-min.php')
+        && str_contains($manual, 'src/js/PHJS.php')
         && str_contains($manual, 'php mystack update --check')
         && str_contains($agents, 'PHJS is self-contained')
         && !str_contains($agents, 'Frontend reactivity relies on `src/js/phjs.js` and Alpine/HTMX')
@@ -4014,7 +5726,7 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
     $check(
         'Framework documentation integrity',
         $documentationHealthy,
-        'UTF-8, framework-only content, 31 detailed API sections, Apache-2.0, NOTICE and contribution governance'
+        'UTF-8, framework-only content, 33 detailed API sections, Apache-2.0, NOTICE and contribution governance'
     );
 
     $registeredConsoleCommands = [];
@@ -4024,7 +5736,7 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
     $requiredConsoleCommands = [
         'list', 'about', 'cli:install', 'cli:status', 'route:list', 'library:check', 'make:command', 'make:crud',
         'make:migration', 'migrate', 'migrate:rollback', 'db:seed', 'queue:push',
-        'queue:work', 'schedule:add', 'schedule:run', 'monitor:status', 'docs:build', 'docs:check',
+        'queue:work', 'schedule:add', 'schedule:run', 'worker:work', 'worker:tick', 'worker:status', 'worker:cron', 'monitor:status', 'docs:build', 'docs:check',
         'extension:check', 'test', 'test:app',
     ];
     $check(

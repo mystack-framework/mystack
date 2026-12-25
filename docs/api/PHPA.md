@@ -1,9 +1,9 @@
 # PHPA API
 
 Source: `library/PHPA.php`  
-SHA-256: `79e8fdb46d47ca555765f771d97911d3c2bc48c9f3d33c2d7f6a9d4fec5afe68`
+SHA-256: `23b147d856bbe41008add80888203a0ce3d6d38dd55531bac0ba4693794e8c17`
 
-Classes: `PHPAGatewayInterface`, `PHPA_BaseGateway`, `PHPACourierInterface`, `PHPA_Courier`, `PHPA`, `PHPA_Stripe`, `PHPA_Paypal`, `PHPA_Razorpay`, `PHPA_Braintree`, `PHPA_Authorize`, `PHPA_Twocheckout`, `PHPA_Payoneer`, `PHPA_Square`, `PHPA_Adyen`, `PHPA_Mollie`, `PHPA_Coinbase`, `PHPA_Binance`, `PHPA_Coinpayments`, `PHPA_Bitpay`, `PHPA_Nowpayments`, `PHPA_Cryptocom`, `PHPA_Coingate`, `PHPA_Trustwallet`, `PHPA_Btcpay`, `PHPA_Metamask`, `PHPA_Bkash`, `PHPA_Nagad`, `PHPA_Rocket`, `PHPA_Sslcommerz`, `PHPA_Aamarpay`, `PHPA_Surjopay`, `PHPA_Portwallet`, `PHPA_Upay`, `PHPA_Shurjomukhi`, `PHPA_Nexuspay`
+Classes: `PHPAGatewayInterface`, `PHPA_BaseGateway`, `PHPACourierInterface`, `PHPA_Courier`, `PHPA`, `PHPA_Stripe`, `PHPA_Paypal`, `PHPA_Razorpay`, `PHPA_Braintree`, `PHPA_Authorize`, `PHPA_Twocheckout`, `PHPA_Payoneer`, `PHPA_Square`, `PHPA_Adyen`, `PHPA_Mollie`, `PHPA_Paystack`, `PHPA_Flutterwave`, `PHPA_Paddle`, `PHPA_Lemonsqueezy`, `PHPA_Coinbase`, `PHPA_Binance`, `PHPA_Coinpayments`, `PHPA_Bitpay`, `PHPA_Nowpayments`, `PHPA_Cryptocom`, `PHPA_Coingate`, `PHPA_Trustwallet`, `PHPA_Btcpay`, `PHPA_Metamask`, `PHPA_Bkash`, `PHPA_Nagad`, `PHPA_Rocket`, `PHPA_Sslcommerz`, `PHPA_Aamarpay`, `PHPA_Surjopay`, `PHPA_Portwallet`, `PHPA_Upay`, `PHPA_Shurjomukhi`, `PHPA_Nexuspay`, `PHPA_Eps`, `PHPA_Studio`
 
 ## Public methods
 
@@ -52,6 +52,14 @@ See executable source and call sites for the behavioral contract.
 See executable source and call sites for the behavioral contract.
 
 ### `sandbox(bool $status = true): self`
+
+See executable source and call sites for the behavioral contract.
+
+### `fake(bool|array $config = true): self`
+
+Enables built-in local simulator mode for key-free offline/sandbox testing.
+
+### `isFake(): bool`
 
 See executable source and call sites for the behavioral contract.
 
@@ -119,6 +127,14 @@ See executable source and call sites for the behavioral contract.
 
 See executable source and call sites for the behavioral contract.
 
+### `fake(bool|array $config = true): self`
+
+See executable source and call sites for the behavioral contract.
+
+### `isFake(): bool`
+
+See executable source and call sites for the behavioral contract.
+
 ### `setKeys(string $key1, string $key2 = '', string $key3 = '', string $key4 = ''): self`
 
 See executable source and call sites for the behavioral contract.
@@ -172,6 +188,70 @@ See executable source and call sites for the behavioral contract.
 See executable source and call sites for the behavioral contract.
 
 ### `call(string $operation, array $payload = [], array $options = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static fake(bool $enabled = true): void`
+
+See executable source and call sites for the behavioral contract.
+
+### `static isFake(): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `static recordSandboxEntry(string $kind, string $id, array $record): void`
+
+See executable source and call sites for the behavioral contract.
+
+### `static findSandboxEntry(string $kind, string $id): ?array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static sandboxHistory(int $limit = 30): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static clearSandboxHistory(): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `static gateway(string $name): PHPAGatewayInterface`
+
+See executable source and call sites for the behavioral contract.
+
+### `static charge(float $amount, string $currency, string|PHPAGatewayInterface $gateway, string $orderId = '', array $options = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static verify(string|PHPAGatewayInterface $gateway, string $transactionId, array $options = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static refund(string|PHPAGatewayInterface $gateway, string $transactionId, ?float $amount = null, array $options = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static handleWebhook(string|PHPAGatewayInterface $gateway, string $payload, array $headers = [], array $context = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static gatewayProfiles(): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static studioHandler(array $input = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static studioMarkup(string $dataUrl = ''): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static studioCss(): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static studioScript(string $dataUrl = ''): string`
 
 See executable source and call sites for the behavioral contract.
 
@@ -348,6 +428,66 @@ See executable source and call sites for the behavioral contract.
 See executable source and call sites for the behavioral contract.
 
 ### `refund(string $transactionId, ?float $amount = null): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `webhook(string $payload, array $headers = [], array $context = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `verify(string $transactionId): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `refund(string $transactionId, ?float $amount = null): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `webhook(string $payload, array $headers = [], array $context = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `verify(string $transactionId): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `refund(string $transactionId, ?float $amount = null): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `webhook(string $payload, array $headers = [], array $context = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `verify(string $transactionId): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `refund(string $transactionId, ?float $amount = null): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `webhook(string $payload, array $headers = [], array $context = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `verify(string $transactionId): array`
 
 See executable source and call sites for the behavioral contract.
 
@@ -555,15 +695,7 @@ See executable source and call sites for the behavioral contract.
 
 See executable source and call sites for the behavioral contract.
 
-### `refund(string $transactionId, ?float $amount = null): array`
-
-See executable source and call sites for the behavioral contract.
-
-### `charge(float $amount, string $currency, string $orderId, array $options = []): array`
-
-See executable source and call sites for the behavioral contract.
-
-### `verify(string $transactionId): array`
+### `webhook(string $payload, array $headers = [], array $context = []): array`
 
 See executable source and call sites for the behavioral contract.
 
@@ -616,6 +748,58 @@ See executable source and call sites for the behavioral contract.
 See executable source and call sites for the behavioral contract.
 
 ### `refund(string $transactionId, ?float $amount = null): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `verify(string $transactionId): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `refund(string $transactionId, ?float $amount = null): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `setIds(string $merchantId, string $storeId): self`
+
+See executable source and call sites for the behavioral contract.
+
+### `setBaseUrl(string $baseUrl): self`
+
+See executable source and call sites for the behavioral contract.
+
+### `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `verify(string $transactionId): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `webhook(string $payload, array $headers = [], array $context = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `refund(string $transactionId, ?float $amount = null): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static handle(array $input): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static css(): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static markup(string $dataUrl = ''): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static script(string $dataUrl = ''): string`
 
 See executable source and call sites for the behavioral contract.
 

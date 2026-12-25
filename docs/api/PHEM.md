@@ -1,21 +1,25 @@
 # PHEM API
 
 Source: `library/PHEM.php`  
-SHA-256: `2c1f894f1e35598334db00b387cf15e489259cbd87f5b404332e3a90d72ee661`
+SHA-256: `54bcc8240a76b9f5f261738b25b0e7c51c9ccbd7743461128127624e48878a7e`
 
-Classes: `PHEM`, `PHEM_MailQueueHandler`
+Classes: `PHEM`, `PHEM_MailQueueHandler`, `PHEM_Studio`
 
 ## Public methods
 
-### `static smtp($smtpHost, $smtpPort, $smtpSecure)`
+### `static getLog(): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static smtp($smtpHost, $smtpPort, $smtpSecure = 'tls')`
 
 Configure SMTP settings.
 
-### `static imap($imapHost, $imapPort, $imapSecure, $folder = 'INBOX')`
+### `static imap($imapHost, $imapPort, $imapSecure = '/ssl', $folder = 'INBOX')`
 
 Configure IMAP settings.
 
-### `static pop($popHost, $popPort, $popSecure, $folder = 'INBOX')`
+### `static pop($popHost, $popPort, $popSecure = '/pop3/ssl', $folder = 'INBOX')`
 
 Configure POP3 settings.
 
@@ -31,7 +35,7 @@ Set IMAP login credentials.
 
 Set POP3 login credentials.
 
-### `static smtpGet($filter, $limit)`
+### `static smtpGet($filter = 'ALL', $limit = 20)`
 
 Retrieve emails using SMTP settings (alias for IMAP get).
 
@@ -43,23 +47,71 @@ Send an email using IMAP settings (alias for SMTP send).
 
 Send an email using POP3 settings (alias for SMTP send).
 
-### `static imapGet($filter, $limit)`
+### `static imapGet($filter = 'ALL', $limit = 20, array $options = [])`
 
-Retrieve emails using IMAP settings.
+Retrieve emails using IMAP settings (`ext-imap` with automatic native TCP/SSL socket fallback).
 
-### `static popGet($filter, $limit)`
+### `static popGet($filter = 'ALL', $limit = 20, array $options = [])`
 
-Retrieve emails using POP3 settings.
+Retrieve emails using POP3 settings (`ext-imap` or automatic native TCP/SSL socket fallback).
 
-### `static smtpSend($from, $name, $to, $cc, $bcc, $subject, $message)`
+### `static send($to, string $subject, string $message, array $options = []): array`
+
+Quick-send helper matching docblock signature (`PHEM::send($to, $subject, $message, $options)`).
+
+### `static smtpSend($from, $name, $to, $cc, $bcc, $subject, $message, array $options = [])`
 
 Send an email using SMTP settings.
 
+### `static testConnection(string $protocol = 'smtp', array $cfg = []): array`
+
+Test SMTP, IMAP, or POP3 server connectivity & authentication without sending an email.
+
+### `static testSmtpConnection(array $cfg = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static testImapConnection(array $cfg = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static testPopConnection(array $cfg = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static renderTemplate(string $template, array $vars = [], bool $escapeHtml = true): string`
+
+Render `{{var}}` (HTML-escaped) and optional `{{{raw_var}}}` template placeholders.
+
+### `static analyzeSpam(string $subject, string $html, array $meta = []): array`
+
+Strict heuristic email deliverability & spam risk checker (0-100 score; not live DNS/SpamAssassin).
+
 ### `static showLog()`
 
-Display the SMTP log.
+Display the SMTP log safely as HTML.
 
-### `static queue($from, $name, $to, $cc, $bcc, $subject, $message, $delay = 0, $tries = 3)`
+### `static loadSavedProfile(string $protocol = 'all'): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static saveProfiles(array $input): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static saveTemplate(string $name, string $subject, string $html, string $preheader = '', array $blocks = [], string $slug = ''): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static listTemplates(): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static deleteTemplate(string $slug): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `static queue($from, $name, $to, $cc, $bcc, $subject, $message, $delay = 0, $tries = 3, array $options = [])`
 
 Queue an SMTP email for asynchronous delivery through the local console queue.
 
@@ -68,6 +120,22 @@ Queue an SMTP email for asynchronous delivery through the local console queue.
 Restore a queued SMTP configuration and deliver one email message.
 
 ### `static handle(array $payload): void`
+
+See executable source and call sites for the behavioral contract.
+
+### `static studioHandler(array $input = []): array`
+
+See executable source and call sites for the behavioral contract.
+
+### `static studioMarkup(string $dataUrl = ''): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static studioCss(): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static studioScript(string $dataUrl = ''): string`
 
 See executable source and call sites for the behavioral contract.
 

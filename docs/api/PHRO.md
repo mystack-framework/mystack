@@ -1,7 +1,7 @@
 # PHRO API
 
 Source: `library/PHRO.php`  
-SHA-256: `d34d50a3188aef0c37edb845b32dc603c2de9d58fcf58f62014a54d8826b5faf`
+SHA-256: `4ec1db129443b1938dc37ff5d5f12ae5bac078205e97fd837c08db7987b554ff`
 
 Classes: `PhroSecurityException`, `PhroShield`, `PhroGuard`, `PhroContentTypeShield`, `PhroSqlInjectionShield`, `PhroXssShield`, `PhroRateLimitShield`, `PhroAttemptShield`, `PhroFileUploadShield`, `PhroHeaderInspectionShield`, `PhroHoneypotShield`, `PhroOpenRedirectShield`, `PhroCsrfShield`, `PhroChannel`, `PHRO`
 
@@ -107,9 +107,45 @@ See executable source and call sites for the behavioral contract.
 
 Initializes the router. This can be called manually to set a custom base path,
 
+### `static recordCaptchaFailure(string $scope = 'default', int $ttlMinutes = 15): int`
+
+See executable source and call sites for the behavioral contract.
+
+### `static resetCaptchaFailures(string $scope = 'default'): void`
+
+See executable source and call sites for the behavioral contract.
+
+### `static getCaptchaFailures(string $scope = 'default'): int`
+
+See executable source and call sites for the behavioral contract.
+
+### `static isCaptchaRequired(string $scope = 'default', ?int $threshold = null): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `static issueCaptcha(string $scope = 'default', ?int $forceType = null): array`
+
+Issue a randomized 3-mode server-bound CAPTCHA challenge (svg_text, math_logic, or shape_pick).
+
+### `static verifyCaptcha(string $challengeId, string $answer, string $scope = 'default', bool $issuePass = true): array`
+
+Verify a single-use CAPTCHA challenge & issue a scoped server-side pass token on success.
+
+### `static consumeCaptchaPass(string $passToken, string $scope = 'default'): bool`
+
+Validate and consume a single-use CAPTCHA pass token issued by verifyCaptcha().
+
+### `static enforceCaptcha(string $scope = 'default', ?array $input = null, ?int $threshold = null): bool`
+
+See executable source and call sites for the behavioral contract.
+
+### `static captchaMiddleware(string $scope = 'default', ?int $threshold = null): callable`
+
+Route middleware helper for zero-bypass CAPTCHA enforcement on protected routes.
+
 ### `static guard(array $config = [])`
 
-Configures and enables the security guard (WAF).
+See executable source and call sites for the behavioral contract.
 
 ### `static secure(): bool`
 
@@ -195,6 +231,14 @@ Assigns a name to the most recently defined route or group of routes.
 
 Attach middleware(s) to the most recently defined route.
 
+### `csrf(bool $enabled = true): self`
+
+Enable or disable CSRF verification for the most recently defined route or group.
+
+### `withoutCsrf(): self`
+
+Exempt the most recently defined route or group from CSRF verification.
+
 ### `header($header, ?string $value = null): self`
 
 Attaches response headers to the most recently defined route or group.
@@ -243,9 +287,13 @@ Finds routes, generates URLs, or returns the current route details.
 
 Get the source code of the callback for the specified route.
 
+### `static ifHost(string|array $hosts, callable $callback): bool`
+
+Execute a configuration/callback when the current request host or IP matches.
+
 ### `static getUserIP()`
 
-Get the user's IP address.
+See executable source and call sites for the behavioral contract.
 
 ### `static gatherHeaders()`
 

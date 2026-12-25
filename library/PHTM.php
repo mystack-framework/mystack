@@ -115,7 +115,7 @@ class PHTM {
             'hours'   => $interval->h,    
             'minutes' => $interval->i,    
             'seconds' => $interval->s,    
-            'expire'  => !$isExpired  
+            'expire'  => $isExpired  
         ];    
     }
 
@@ -136,21 +136,20 @@ class PHTM {
         }
 
         // Normalize the modifier string
-        $modifier = self::normalizeModifier($modifier, $first_sign);
+        $rawModifier = trim((string) $modifier);
+        $modifier = self::normalizeModifier($rawModifier, $first_sign);
 
         // Create a DateTime object with the base datetime
         $date = new DateTime($datetime);
+        if ($modifier === '' && $rawModifier !== '') {
+            if (@$date->modify($rawModifier) === false) {
+                throw new InvalidArgumentException('Invalid date/time modifier');
+            }
+            return $date->format($format);
+        }
 
-        // Check if the modifier starts with '+' or '-'
-        if ($first_sign === '+' || $first_sign === '-') {
-            if ($date->modify($modifier) === false) {
-                throw new InvalidArgumentException('Invalid date/time modifier');
-            }
-        } else {
-            // Default behavior if no explicit sign is provided (considering '+' by default)
-            if ($date->modify('+' . $modifier) === false) {
-                throw new InvalidArgumentException('Invalid date/time modifier');
-            }
+        if (@$date->modify($modifier) === false) {
+            throw new InvalidArgumentException('Invalid date/time modifier');
         }
 
         return $date->format($format);
@@ -165,17 +164,18 @@ class PHTM {
      */
     protected static function normalizeModifier($modifier, $first_sign) {
         // Remove extra spaces and normalize white spaces
-        $modifier = trim(preg_replace('/\s+/', ' ', $modifier));
-        $parts = explode(' ', $modifier);
+        $modifier = trim((string) preg_replace('/\s+/', ' ', (string) $modifier));
+        if ($modifier === '') {
+            return '';
+        }
         $normalizedParts = [];
-
-        foreach ($parts as $part) {
-            preg_match('/(\+|\-)?(\d+)([a-zA-Z]+)/', $part, $matches);
-            if ($matches) {
-                $sign = $matches[1] ?? '';
-                if ($sign === "") {
-                    $sign = $first_sign;
-                }
+        if (preg_match_all('/([+\-]?)\s*(\d+)\s*([a-zA-Z]+)/', $modifier, $allMatches, PREG_SET_ORDER)) {
+            $matchedFull = implode(' ', array_map(static fn($m) => trim($m[0]), $allMatches));
+            if (strlen(str_replace(' ', '', $matchedFull)) !== strlen(str_replace(' ', '', $modifier))) {
+                return '';
+            }
+            foreach ($allMatches as $matches) {
+                $sign = $matches[1] !== '' ? $matches[1] : $first_sign;
                 $number = $matches[2];
                 $unit = strtolower($matches[3]);
 
@@ -184,6 +184,11 @@ class PHTM {
                     case 'day':
                     case 'days':
                         $unit = 'day';
+                        break;
+                    case 'w':
+                    case 'week':
+                    case 'weeks':
+                        $unit = 'week';
                         break;
                     case 'm':
                     case 'month':
@@ -201,19 +206,23 @@ class PHTM {
                         $unit = 'hour';
                         break;
                     case 'i':
+                    case 'min':
+                    case 'mins':
                     case 'minute':
                     case 'minutes':
                         $unit = 'minute';
                         break;
                     case 's':
+                    case 'sec':
+                    case 'secs':
                     case 'second':
                     case 'seconds':
                         $unit = 'second';
                         break;
                     default:
-                        throw new InvalidArgumentException("Unknown unit: $unit");
+                        return '';
                 }
-                
+
                 $normalizedParts[] = "$sign$number $unit";
             }
         }
@@ -272,7 +281,7 @@ class PHTM {
         }
 
         if ($to12h) {
-            $outputFormat = str_replace('H', 'g', str_replace('h', 'g', $outputFormat));
+            $outputFormat = (string) preg_replace('/(?<!\\\\)[HhG]/', 'g', (string) $outputFormat);
         }
 
         return $date->format($outputFormat);

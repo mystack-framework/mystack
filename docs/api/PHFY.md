@@ -1,7 +1,7 @@
 # PHFY API
 
 Source: `library/PHFY.php`  
-SHA-256: `e4ef374bdb3e72bf1d16f7a18a9956a086ddfd1b01aea2f2e4b884eb491a78cd`
+SHA-256: `befc444922ae8436d901718bde110efa27585a2e28977d8a46c390f14a059f1b`
 
 Classes: `PHFY`
 

@@ -1,7 +1,7 @@
 # PHAP API
 
 Source: `library/PHAP.php`  
-SHA-256: `689f4eeaab5d848490fc74f17a456ba6cdc6b585f9ee11d83df733b4931b07d1`
+SHA-256: `6faef63d8bbe7710ecc84a300d3abebe45ebfdad73d5c3bb789d7c8bf6e054f9`
 
 Classes: `PHAP`
 
@@ -35,7 +35,7 @@ PHAP::rm('users', 5) -> Deletes data
 
 A-Z API EXECUTION ENGINE
 
-### `static input(?string $key = null, mixed $default = null): mixed`
+### `static input(?string $key = null, mixed $default = null, bool $escapeStrings = false): mixed`
 
 Universal Input Handler (JSON, POST, GET, Route Params)
 

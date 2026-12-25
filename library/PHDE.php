@@ -18,7 +18,7 @@
  * ```php
  * PHDE::debug(true);
  * PHDE::memory('512M');
- * PHDE::logError($exception);
+ * PHDE::errors(PHDE::isDebug());
  * ```
  * 
  * @package    MyStack
@@ -56,6 +56,7 @@ class PHDE {
         } elseif ($state === false) {
             self::disableErrorReporting();
         } else {
+            self::$debugEnabled = false;
             self::disableErrorReporting();
         }
     }
@@ -103,6 +104,9 @@ class PHDE {
                         'icon' => self::getErrorIcon(self::getErrorType($error['type'])),
                         'solution' => self::attemptAutoFix($error['type'], $error['message'])
                     ];
+                    if (!empty($GLOBALS['__mystack_report_core_error']) && is_callable($GLOBALS['__mystack_report_core_error'])) {
+                        $GLOBALS['__mystack_report_core_error']('FatalError', $mainMessage, (string) $error['file'], (int) $error['line']);
+                    }
                     self::displayErrors();
                 }
             });
@@ -126,8 +130,8 @@ class PHDE {
             define('DEBUG_MODE', false);
         }
         error_reporting(E_ALL);
-        ini_set('display_errors', 0);
-        ini_set('log_errors', 1);
+        ini_set('display_errors', '0');
+        ini_set('log_errors', '1');
         if (self::$errorHandlerInstalled) {
             restore_error_handler();
             self::$errorHandlerInstalled = false;
@@ -155,6 +159,9 @@ class PHDE {
             return false;
         }
         $errorType = self::getErrorType($errno);
+        if (!empty($GLOBALS['__mystack_report_core_error']) && is_callable($GLOBALS['__mystack_report_core_error'])) {
+            $GLOBALS['__mystack_report_core_error'](ucfirst($errorType), (string) $errstr, (string) $errfile, (int) $errline);
+        }
         if (class_exists('PHMO', false)) {
             PHMO::log($errorType, 'php.' . $errorType, [
                 'errno' => (int) $errno,
@@ -176,6 +183,44 @@ class PHDE {
             ];
         }
         return true;
+    }
+
+    /**
+     * Record a caught Throwable/ParseError into the debug error buffer when debug mode is enabled.
+     *
+     * @param \Throwable $e Caught exception or error.
+     * @return void
+     */
+    public static function captureThrowable(\Throwable $e): void {
+        if (!empty($GLOBALS['__mystack_report_core_error']) && is_callable($GLOBALS['__mystack_report_core_error'])) {
+            $GLOBALS['__mystack_report_core_error'](get_class($e), (string) $e->getMessage(), (string) $e->getFile(), (int) $e->getLine());
+        }
+        if (!self::$debugEnabled) {
+            return;
+        }
+        $errno = ($e instanceof \ParseError) ? E_PARSE : E_ERROR;
+        $msg = get_class($e) . ': ' . $e->getMessage();
+        if (class_exists('PHMO', false)) {
+            PHMO::log('error', 'php.throwable', [
+                'errno' => $errno,
+                'class' => get_class($e),
+                'message' => (string) $e->getMessage(),
+                'file' => (string) $e->getFile(),
+                'line' => (int) $e->getLine(),
+                'solution' => self::attemptAutoFix($errno, $msg),
+            ]);
+        }
+        if (self::$captureErrors) {
+            self::$errorBuffer[] = [
+                'errno' => $errno,
+                'message' => $msg,
+                'file' => (string) $e->getFile(),
+                'line' => (int) $e->getLine(),
+                'type' => 'error',
+                'icon' => self::getErrorIcon('error'),
+                'solution' => self::attemptAutoFix($errno, $msg),
+            ];
+        }
     }
 
     /**
@@ -1120,11 +1165,6 @@ class PHDE {
         }
 
         // Handle race condition errors
-        if (stripos($errstr, 'race condition') !== false) {
-            return "A race condition occurred due to";
-        }
-
-        // Handle race condition errors (continued)
         if (stripos($errstr, 'race condition') !== false) {
             return "A race condition occurred due to unpredictable timing of events. Review the code for potential race conditions and implement appropriate synchronization mechanisms.";
         }
@@ -2124,6 +2164,7 @@ class PHDE {
         if ($state) {
             self::enableErrorReporting();
         } else {
+            self::$debugEnabled = false;
             self::disableErrorReporting();
         }
     }
@@ -2141,12 +2182,17 @@ class PHDE {
     public static function errors($state = true) {
         self::$displayErrors = $state;
         if ($state === true) {
+            $wasDebug = self::$debugEnabled;
             self::disableErrorReporting();
+            self::$debugEnabled = $wasDebug;
             $errors = self::$errorBuffer;
-            self::displayErrors($state);
-        } else {
-            self::$displayErrors = false;
+            if ($wasDebug) {
+                self::displayErrors($state);
+            }
+            return $errors;
         }
+        self::$displayErrors = false;
+        return self::$errorBuffer;
     }
 
     /**
@@ -2159,87 +2205,89 @@ class PHDE {
      * @return string The formatted source code.
      */
     private static function getErrorSourceCode($file, $line, $contextLines = 3) {
-        if (!file_exists($file)) {
+        if (is_string($file) && preg_match("/^(.*)\((\d+)\)\s*:\s*eval\(\)'d code$/", $file, $evalMatch)) {
+            $file = $evalMatch[1];
+            $line = (int) $evalMatch[2];
+        }
+        $line = (int) $line;
+        if (!is_string($file) || $file === '' || !is_file($file) || !is_readable($file)) {
             return "Source code not available: File not found\n";
         }
-
-        $fileObject = new SplFileObject($file);
-        $fileObject->seek($line - 1); // PHP lines are 1-based, SplFileObject is 0-based
-
-        $errorLineContent = $fileObject->current();
-        $startLine = max($line - $contextLines - 1, 0);
-        $endLine = $line + $contextLines;
-
-        // Capture the surrounding code
-        $fileObject->rewind();
-        $sourceCode = "";
-        $inFunction = false;
-
-        foreach (new LimitIterator($fileObject, $startLine, $endLine - $startLine) as $key => $codeLine) {
-            $currentLine = $key + 1; // Line number
-
-            // Detect if we're inside a function
-            if (strpos($codeLine, 'function') !== false || $inFunction) {
-                $inFunction = true;
-                $sourceCode .= ($currentLine === $line) ? ">> " : "   ";
-                $sourceCode .= "$codeLine"; // Mark the error line
-                if (strpos($codeLine, '}') !== false) {
-                    $inFunction = false;
-                }
-            } else {
-                // Otherwise just show the context lines
-                $sourceCode .= ($currentLine === $line) ? ">> " : "   ";
-                $sourceCode .= "$codeLine"; // Mark the error line
-            }
+        if ($line < 1) {
+            return "Source code not available: Line number unavailable\n";
         }
 
-        return $sourceCode;
+        try {
+            $fileObject = new SplFileObject($file);
+            $fileObject->seek($line - 1); // PHP lines are 1-based, SplFileObject is 0-based
+
+            $startLine = max($line - $contextLines - 1, 0);
+            $endLine = $line + $contextLines;
+
+            // Capture the surrounding code
+            $fileObject->rewind();
+            $sourceCode = "";
+            $inFunction = false;
+
+            foreach (new LimitIterator($fileObject, $startLine, $endLine - $startLine) as $key => $codeLine) {
+                $currentLine = $key + 1; // Line number
+
+                // Detect if we're inside a function
+                if (strpos($codeLine, 'function') !== false || $inFunction) {
+                    $inFunction = true;
+                    $sourceCode .= ($currentLine === $line) ? ">> " : "   ";
+                    $sourceCode .= "$codeLine"; // Mark the error line
+                    if (strpos($codeLine, '}') !== false) {
+                        $inFunction = false;
+                    }
+                } else {
+                    // Otherwise just show the context lines
+                    $sourceCode .= ($currentLine === $line) ? ">> " : "   ";
+                    $sourceCode .= "$codeLine"; // Mark the error line
+                }
+            }
+
+            return $sourceCode;
+        } catch (\Throwable $e) {
+            return "Source code not available\n";
+        }
     }
 
     /**
-     * Processes errors from the error buffer and returns a structured JSON representation of the errors.
+     * Processes errors from the error buffer and returns a structured array of the errors.
      *
-     * @return string JSON encoded string containing error information.
+     * @return array Error details formatted for JSON output.
      */
     public static function errorJSON() {
+        $errorJSON = [];
         if (!empty(self::$errorBuffer)) {
             $errors = self::$errorBuffer;
-            if (!empty($errors)) {
-                $errorJSON = [];
-                foreach ($errors as $error) {
-                    $errno = $error['errno'];
-                    $errtype = $error['icon'] . ' ' . $error['type'];
-                    $message = str_replace(["\n", "\r", '"'], ['', '', '\"'], $error['message']);
-                    $file = $error['file'];
-                    $line = $error['line'];
-                    $source = base64_encode(self::getErrorSourceCode($error['file'], $error['line']));
-                    $solution = $error['solution'];
-                    
-                    if (count($errors) > 1) {
-                        $errorJSON['debug'][] = [
-                            'errno' => $errno,
-                            'type' => $errtype,
-                            'message' => $message,
-                            'file' => $file,
-                            'line' => $line,
-                            'source' => $source,
-                            'solution' => $solution
-                        ];
-                    } else {
-                        $errorJSON['debug'] = [
-                            'errno' => $errno,
-                            'type' => $errtype,
-                            'message' => $message,
-                            'file' => $file,
-                            'line' => $line,
-                            'source' => $source,
-                            'solution' => $solution
-                        ];
-                    }
+            foreach ($errors as $error) {
+                $errno = $error['errno'];
+                $errtype = $error['icon'] . ' ' . $error['type'];
+                $message = str_replace(["\r\n", "\n", "\r"], ' ', (string) $error['message']);
+                $file = $error['file'];
+                $line = $error['line'];
+                $source = base64_encode(self::getErrorSourceCode($error['file'], $error['line']));
+                $solution = $error['solution'];
+
+                $entry = [
+                    'errno' => $errno,
+                    'type' => $errtype,
+                    'message' => $message,
+                    'file' => $file,
+                    'line' => $line,
+                    'source' => $source,
+                    'solution' => $solution
+                ];
+                if (count($errors) > 1) {
+                    $errorJSON['debug'][] = $entry;
+                } else {
+                    $errorJSON['debug'] = $entry;
                 }
-                return $errorJSON;
             }
         }
+        return $errorJSON;
     }
 
     /**
@@ -2329,12 +2377,17 @@ class PHDE {
                 $output = ob_get_contents();
 
                 if ($type === "json") {
-                    $decoded = json_decode($output, true);
+                    $decoded = json_decode((string) $output, true);
                     $debug = self::errorJSON();
-                    if (json_last_error() === JSON_ERROR_NONE) {
-                        ob_end_clean();
+                    if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                        if (ob_get_level() > 0) {
+                            ob_end_clean();
+                        }
                         echo json_encode(array_merge($decoded, $debug));
                     } else {
+                        if (ob_get_level() > 0) {
+                            ob_end_clean();
+                        }
                         echo json_encode($debug);
                     }
                 } elseif ($type === "html") {
@@ -2360,6 +2413,48 @@ class PHDE {
                         | JSON_INVALID_UTF8_SUBSTITUTE
                     ) . ';';
                     $html .= base64_decode("CgogICAgICAgICAgICBlcnJvcnMuZm9yRWFjaChlcnJvciA9PiB7CiAgICAgICAgICAgICAgICBjb25zdCBsaSA9IGRvY3VtZW50LmNyZWF0ZUVsZW1lbnQoJ2xpJyk7CiAgICAgICAgICAgICAgICBsaS50ZXh0Q29udGVudCA9IGAke2Vycm9yLm1lc3NhZ2V9YDsgLy8gaW4gJHtlcnJvci5maWxlfSBvbiBsaW5lICR7ZXJyb3IubGluZX0KICAgICAgICAgICAgICAgIGxpLmFkZEV2ZW50TGlzdGVuZXIoJ2NsaWNrJywgZnVuY3Rpb24gKCkgewogICAgICAgICAgICAgICAgICAgIGVycm9yU291cmNlQ29udGVudC50ZXh0Q29udGVudCA9IGBTb3VyY2U6ICR7ZXJyb3IuZmlsZX0sIExpbmU6ICR7ZXJyb3IubGluZX1cblxuJHthdG9iKGVycm9yLnNvdXJjZSl9YDsKICAgICAgICAgICAgICAgICAgICBSYWluYm93LmNvbG9yKCk7CiAgICAgICAgICAgICAgICAgICAgZXJyb3JTb2x1dGlvbkNvbnRlbnQudGV4dENvbnRlbnQgPSBgU29sdXRpb246ICR7ZXJyb3Iuc29sdXRpb259YDsKICAgICAgICAgICAgICAgIH0pOwogICAgICAgICAgICAgICAgZXJyb3JMaXN0Q29udGVudC5hcHBlbmRDaGlsZChsaSk7CiAgICAgICAgICAgIH0pOwoKICAgICAgICAgICAgLy8gUmVzaXppbmcgbG9naWMKICAgICAgICAgICAgZnVuY3Rpb24gbWFrZVJlc2l6YWJsZUJhcihiYXIsIGRpcmVjdGlvbikgewogICAgICAgICAgICAgICAgbGV0IHN0YXJ0WCwgc3RhcnRZLCBzdGFydFdpZHRoLCBzdGFydEhlaWdodDsKICAgICAgICAgICAgICAgIGNvbnN0IE1JTl9IRUlHSFQgPSA0MDsKCiAgICAgICAgICAgICAgICBiYXIuYWRkRXZlbnRMaXN0ZW5lcignbW91c2Vkb3duJywgKGUpID0+IHsKICAgICAgICAgICAgICAgICAgICBzdGFydFggPSBlLmNsaWVudFg7CiAgICAgICAgICAgICAgICAgICAgc3RhcnRZID0gZS5jbGllbnRZOwogICAgICAgICAgICAgICAgICAgIHN0YXJ0V2lkdGggPSBwYXJzZUludChkb2N1bWVudC5kZWZhdWx0Vmlldy5nZXRDb21wdXRlZFN0eWxlKGRlYnVnQmFyKS53aWR0aCwgMTApOwogICAgICAgICAgICAgICAgICAgIHN0YXJ0SGVpZ2h0ID0gcGFyc2VJbnQoZG9jdW1lbnQuZGVmYXVsdFZpZXcuZ2V0Q29tcHV0ZWRTdHlsZShkZWJ1Z0JhcikuaGVpZ2h0LCAxMCk7CiAgICAgICAgICAgICAgICAgICAgZG9jdW1lbnQuZG9jdW1lbnRFbGVtZW50LmFkZEV2ZW50TGlzdGVuZXIoJ21vdXNlbW92ZScsIGRvRHJhZywgZmFsc2UpOwogICAgICAgICAgICAgICAgICAgIGRvY3VtZW50LmRvY3VtZW50RWxlbWVudC5hZGRFdmVudExpc3RlbmVyKCdtb3VzZXVwJywgc3RvcERyYWcsIGZhbHNlKTsKICAgICAgICAgICAgICAgIH0pOwoKICAgICAgICAgICAgICAgIGZ1bmN0aW9uIGRvRHJhZyhlKSB7CiAgICAgICAgICAgICAgICAgICAgaWYgKGRpcmVjdGlvbiA9PT0gJ2V3JykgewogICAgICAgICAgICAgICAgICAgICAgICBkZWJ1Z0Jhci5zdHlsZS53aWR0aCA9IChzdGFydFdpZHRoICsgZS5jbGllbnRYIC0gc3RhcnRYKSArICdweCc7CiAgICAgICAgICAgICAgICAgICAgfSBlbHNlIGlmIChkaXJlY3Rpb24gPT09ICducycpIHsKICAgICAgICAgICAgICAgICAgICAgICAgbGV0IG5ld0hlaWdodCA9IHN0YXJ0SGVpZ2h0IC0gZS5jbGllbnRZICsgc3RhcnRZOwogICAgICAgICAgICAgICAgICAgICAgICBpZiAobmV3SGVpZ2h0IDwgTUlOX0hFSUdIVCkgewogICAgICAgICAgICAgICAgICAgICAgICAgICAgbmV3SGVpZ2h0ID0gTUlOX0hFSUdIVDsKICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgICAgICBkZWJ1Z0Jhci5zdHlsZS5oZWlnaHQgPSBuZXdIZWlnaHQgKyAncHgnOwogICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgIH0KCiAgICAgICAgICAgICAgICBmdW5jdGlvbiBzdG9wRHJhZygpIHsKICAgICAgICAgICAgICAgICAgICBkb2N1bWVudC5kb2N1bWVudEVsZW1lbnQucmVtb3ZlRXZlbnRMaXN0ZW5lcignbW91c2Vtb3ZlJywgZG9EcmFnLCBmYWxzZSk7CiAgICAgICAgICAgICAgICAgICAgZG9jdW1lbnQuZG9jdW1lbnRFbGVtZW50LnJlbW92ZUV2ZW50TGlzdGVuZXIoJ21vdXNldXAnLCBzdG9wRHJhZywgZmFsc2UpOwogICAgICAgICAgICAgICAgfQogICAgICAgICAgICB9CiAgICAgICAgICAgIC8vIFJlc2l6YWJsZSBzZWN0aW9ucwogICAgICAgICAgICBmdW5jdGlvbiBtYWtlUmVzaXphYmxlKHJlc2l6ZXIsIHByZXZpb3VzRWxlbWVudCwgbmV4dEVsZW1lbnQpIHsKICAgICAgICAgICAgICAgIGxldCBzdGFydFgsIHN0YXJ0V2lkdGhQcmV2LCBzdGFydFdpZHRoTmV4dDsKCiAgICAgICAgICAgICAgICByZXNpemVyLmFkZEV2ZW50TGlzdGVuZXIoJ21vdXNlZG93bicsIGZ1bmN0aW9uKGUpIHsKICAgICAgICAgICAgICAgICAgICBzdGFydFggPSBlLmNsaWVudFg7CiAgICAgICAgICAgICAgICAgICAgc3RhcnRXaWR0aFByZXYgPSBwcmV2aW91c0VsZW1lbnQub2Zmc2V0V2lkdGg7CiAgICAgICAgICAgICAgICAgICAgc3RhcnRXaWR0aE5leHQgPSBuZXh0RWxlbWVudC5vZmZzZXRXaWR0aDsKCiAgICAgICAgICAgICAgICAgICAgZG9jdW1lbnQuYWRkRXZlbnRMaXN0ZW5lcignbW91c2Vtb3ZlJywgcmVzaXplKTsKICAgICAgICAgICAgICAgICAgICBkb2N1bWVudC5hZGRFdmVudExpc3RlbmVyKCdtb3VzZXVwJywgc3RvcFJlc2l6ZSk7CiAgICAgICAgICAgICAgICB9KTsKCiAgICAgICAgICAgICAgICBmdW5jdGlvbiByZXNpemUoZSkgewogICAgICAgICAgICAgICAgICAgIGNvbnN0IG9mZnNldCA9IGUuY2xpZW50WCAtIHN0YXJ0WDsKICAgICAgICAgICAgICAgICAgICBwcmV2aW91c0VsZW1lbnQuc3R5bGUuZmxleEJhc2lzID0gYCR7c3RhcnRXaWR0aFByZXYgKyBvZmZzZXR9cHhgOwogICAgICAgICAgICAgICAgICAgIG5leHRFbGVtZW50LnN0eWxlLmZsZXhCYXNpcyA9IGAke3N0YXJ0V2lkdGhOZXh0IC0gb2Zmc2V0fXB4YDsKICAgICAgICAgICAgICAgIH0KCiAgICAgICAgICAgICAgICBmdW5jdGlvbiBzdG9wUmVzaXplKCkgewogICAgICAgICAgICAgICAgICAgIGRvY3VtZW50LnJlbW92ZUV2ZW50TGlzdGVuZXIoJ21vdXNlbW92ZScsIHJlc2l6ZSk7CiAgICAgICAgICAgICAgICAgICAgZG9jdW1lbnQucmVtb3ZlRXZlbnRMaXN0ZW5lcignbW91c2V1cCcsIHN0b3BSZXNpemUpOwogICAgICAgICAgICAgICAgfQogICAgICAgICAgICB9CgogICAgICAgICAgICBtYWtlUmVzaXphYmxlKHJlc2l6ZXIxLCBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnZXJyb3ItbGlzdCcpLCBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnZXJyb3Itc291cmNlJykpOwogICAgICAgICAgICBtYWtlUmVzaXphYmxlKHJlc2l6ZXIyLCBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnZXJyb3Itc291cmNlJyksIGRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdlcnJvci1zb2x1dGlvbicpKTsKICAgICAgICAgICAgbWFrZVJlc2l6YWJsZUJhcih0b3BSZXNpemVyLCAnbnMnKTsKICAgICAgICB9KTsKICAgIDwvc2NyaXB0Pgo8L2JvZHk+CjwvaHRtbD4=");
+                    $listHtml = '';
+                    $firstSourceText = '';
+                    $firstSolutionText = '';
+                    foreach ($safeErrors as $idx => $item) {
+                        $msgEsc = htmlspecialchars($item['message'], ENT_QUOTES, 'UTF-8');
+                        $listHtml .= '<li data-phde-idx="' . (int) $idx . '">' . $msgEsc . '</li>';
+                        if ($idx === 0) {
+                            $decodedSrc = base64_decode((string) $item['source'], true);
+                            $firstSourceText = htmlspecialchars(
+                                'Source: ' . $item['file'] . ', Line: ' . $item['line'] . "\n\n" . ($decodedSrc !== false ? $decodedSrc : ''),
+                                ENT_QUOTES,
+                                'UTF-8'
+                            );
+                            $firstSolutionText = htmlspecialchars('Solution: ' . $item['solution'], ENT_QUOTES, 'UTF-8');
+                        }
+                    }
+                    $html = str_replace(
+                        [
+                            'atob(error.source)',
+                            "document.addEventListener('DOMContentLoaded', function () {",
+                            'Rainbow.color();',
+                            '<!-- Error list items will be injected here by JavaScript -->',
+                            '<code id="error-source-content" class="language-php php" data-language="php"></code>',
+                            '<!-- Error solution will be provided here by JavaScript -->',
+                            'errorListContent.appendChild(li);',
+                            "</head>\n\n<body>",
+                            "</body>\n</html>",
+                        ],
+                        [
+                            '((b)=>{try{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new TextDecoder().decode(u);}catch(_){return "";}})(error.source)',
+                            "(function(fn){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',fn);else fn();})(function () {",
+                            'try{Rainbow.color();}catch(_){}',
+                            $listHtml,
+                            '<code id="error-source-content" class="language-php php" data-language="php">' . $firstSourceText . '</code>',
+                            $firstSolutionText,
+                            '/* server-rendered with JS click binding */ errorListContent.querySelectorAll("li[data-phde-idx]").forEach(el=>el.remove()); errorListContent.appendChild(li);',
+                            '',
+                            '',
+                        ],
+                        $html
+                    );
+                    $html = str_replace(['</head>', '<body>', '</body>', '</html>'], '', $html);
                     echo $html;
                 }
                 
@@ -2381,49 +2476,19 @@ class PHDE {
     }
 
     /**
-     * Initializes the API testing tool (APIBAR) with a specified URL path.
+     * Initializes the API testing tool (APIBAR).
      *
      * This method sets up a route for an API testing interface at the given URL. 
      * The API testing tool (APIBAR) provides a web-based interface that allows users 
      * to test API requests by selecting HTTP methods, adding headers, body parameters, 
-     * and viewing responses including status codes, headers, and content.
-     *
-     * @param string $url The URL path where the API testing tool will be accessible. 
-     *                    Default is '/apibar'. This is the route where the API testing UI is displayed.
-     *                    
-     * Usage Example:
-     * PHDE::apibar('/api-tester'); // Sets the API testing tool at '/api-tester'
+     * and viewing responses including status codes, headers, and conttester'
      */
-    public static function apibar($url = '/apibar') {
-        if (!self::isDebug()) {
-            return;
+    public static function apibar(bool $allowAuthorizedDevtools = false) {
+        if (!self::isDebug() && !$allowAuthorizedDevtools) {
+            return '';
         }
-        PHRO::get($url, function() {
-            if (!self::isDebug()) {
-                http_response_code(404);
-                return;
-            }
-            PHRQ::header("GET", "*", "text/html; charset=UTF-8", []);
-            print <<<'EOT'
-            <!DOCTYPE html>
-            <html lang="en">
-            <head>
-                <meta charset="UTF-8">
-                <meta http-equiv="X-UA-Compatible" content="IE=edge">
-                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <meta name="icon" content="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAMAAABhEH5lAAAB3VBMVEVHcEydiSEAAAChNxsbCQSQfR9HGwi+RCELBALApykQEAepOh2xPR6wmCVVMw7cTiWGdB14KhUAAABkWBd5aRu+QiDVSSPPtCqUMxrGRSG5QB+GfEaJMBg+NQZ/KhOtn02okiTWUi2YNhvAQiC+QyLAmildURVfEADWh3G9fG1pXBjEqihNRBOELxikORyKbR29pCcuKQ2QPxrrWCjxZirx0ij63R/jUSZ/jKv94B44PWPpaiqircLoVCbuZChgao7vYSnuzymUnbjqei/Iw4OPl5/glCOWp8bzthitv9nsxCn11yXE0t+KmbyOm7OHjaNzf6Lk6vLatyayvNLxbzrByNN3gqakuNjlxyy1rZJbZo+5qDjobjrpyizfwiyanLGWiJWGfFm9jDd6a2rddR/dvx2UbVL340Oqm3y2eCbtzSBue53akx311xZ+h56bizvx1i6/p3fzpS7qqhq5vszshi5OV4GhmaW0oYW2sr7Fj331glGbrc3xbDLKaENpc5jGmIzSn5bbhmXQ3OmqUkKur76Hb32zblc/RWx6em5UWn3jyivpyyvUwU1teJu/dV3JwHXCw7jcdU3rzxuQkorb0Hnx1B6wq3RgZ4DErC5tcoDgtCrLZTmAd0vjXybI0qtxAAAAM3RSTlMAtQJvD50l1wjYFYKX2j7+jVcBb3zc+PpY8KzqRjA188Twh73N11Ea59tk90p1r6zjM6B1d64/AAABMUlEQVQY02MQUhJlBwNVTjBg5WBg4DE3BgFrL1MQiGUECnGbm5g4O1uXBnl7ZVmaxbIyMTAwA4Wsc9w8it0yUy3NIgQYGBgk+B1CqotyvT1SktItzeJEgEIyYiEN5RWFkRlpya4uBUFaQCE5xUY/e/8S/zwLK3t3F3E1oBCbRqBNgFNoqE22VYCnjzwfUEhdM96iJswn0LPMyt3XT1oWKMSi0tIaXt8c7BvVEe6az8sGFOJQNq5rCwu26Yvq6ox25OUCCjFJ2dY2VSY42U+Z2GtmqsACFGLgsY2pau93mhE9dUK3I8g/IB/Z2dlNip8VOX2yWQ/IPyAfOZiYxCRYWCROg/gH6CNJfltjhzmJc2c6xmkLg4U4+HT1RMXmzRY3YBTR4WKAAg42QSN9YUOwbQwA5ztHGpIVCvUAAAAASUVORK5CYII=">
-                <meta name="description" content="PHKing Dev | PHP Framework">
-                <meta name="author" content="sakibweb">
-                <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAMAAABhEH5lAAAB3VBMVEVHcEydiSEAAAChNxsbCQSQfR9HGwi+RCELBALApykQEAepOh2xPR6wmCVVMw7cTiWGdB14KhUAAABkWBd5aRu+QiDVSSPPtCqUMxrGRSG5QB+GfEaJMBg+NQZ/KhOtn02okiTWUi2YNhvAQiC+QyLAmildURVfEADWh3G9fG1pXBjEqihNRBOELxikORyKbR29pCcuKQ2QPxrrWCjxZirx0ij63R/jUSZ/jKv94B44PWPpaiqircLoVCbuZChgao7vYSnuzymUnbjqei/Iw4OPl5/glCOWp8bzthitv9nsxCn11yXE0t+KmbyOm7OHjaNzf6Lk6vLatyayvNLxbzrByNN3gqakuNjlxyy1rZJbZo+5qDjobjrpyizfwiyanLGWiJWGfFm9jDd6a2rddR/dvx2UbVL340Oqm3y2eCbtzSBue53akx311xZ+h56bizvx1i6/p3fzpS7qqhq5vszshi5OV4GhmaW0oYW2sr7Fj331glGbrc3xbDLKaENpc5jGmIzSn5bbhmXQ3OmqUkKur76Hb32zblc/RWx6em5UWn3jyivpyyvUwU1teJu/dV3JwHXCw7jcdU3rzxuQkorb0Hnx1B6wq3RgZ4DErC5tcoDgtCrLZTmAd0vjXybI0qtxAAAAM3RSTlMAtQJvD50l1wjYFYKX2j7+jVcBb3zc+PpY8KzqRjA188Twh73N11Ea59tk90p1r6zjM6B1d64/AAABMUlEQVQY02MQUhJlBwNVTjBg5WBg4DE3BgFrL1MQiGUECnGbm5g4O1uXBnl7ZVmaxbIyMTAwA4Wsc9w8it0yUy3NIgQYGBgk+B1CqotyvT1SktItzeJEgEIyYiEN5RWFkRlpya4uBUFaQCE5xUY/e/8S/zwLK3t3F3E1oBCbRqBNgFNoqE22VYCnjzwfUEhdM96iJswn0LPMyt3XT1oWKMSi0tIaXt8c7BvVEe6az8sGFOJQNq5rCwu26Yvq6ox25OUCCjFJ2dY2VSY42U+Z2GtmqsACFGLgsY2pau93mhE9dUK3I8g/IB/Z2dlNip8VOX2yWQ/IPyAfOZiYxCRYWCROg/gH6CNJfltjhzmJc2c6xmkLg4U4+HT1RMXmzRY3YBTR4WKAAg42QSN9YUOwbQwA5ztHGpIVCvUAAAAASUVORK5CYII=">
-                <meta name="color-scheme" content="light dark">
-                <title>♾️API Bar</title>
+    $html = <<<'EOT'
                 <style>
-                    body {
-                        margin: 0;
-                        padding: 0;
-                        font-family: Arial, sans-serif;
-                    }
-
                     #api-bar {
                         position: fixed;
                         bottom: 0;
@@ -2433,6 +2498,7 @@ class PHDE {
                         height: 400px;
                         background-color: #333;
                         color: white;
+                        font-family: Arial, sans-serif;
                         z-index: 1000;
                         border-top: 2px solid #444;
                         transition: height 0.3s ease;
@@ -2498,15 +2564,122 @@ class PHDE {
 
                     .dropdown {
                         position: absolute;
-                        top: 100%;
-                        width: auto;
-                        background-color: #333;
-                        border: 1px solid #444;
-                        border-radius: 4px;
+                        top: calc(100% + 6px);
+                        left: 0;
+                        width: min(100%, 540px);
+                        background-color: #0f172a;
+                        border: 1px solid #334155;
+                        border-radius: 10px;
+                        box-shadow: 0 16px 38px rgba(2, 6, 23, .55);
                         display: none;
-                        max-height: 150px;
+                        flex-direction: column;
+                        max-height: min(60vh, 360px);
+                        overflow: hidden;
+                        z-index: 60;
+                    }
+
+                    .api-dd-head {
+                        display: flex;
+                        align-items: center;
+                        gap: 8px;
+                        padding: 8px 10px;
+                        border-bottom: 1px solid #1e293b;
+                        background: #172033;
+                        flex: 0 0 auto;
+                    }
+
+                    .api-dd-search {
+                        flex: 1 1 auto;
+                        min-width: 0;
+                        padding: 6px 10px;
+                        border-radius: 6px;
+                        border: 1px solid #334155;
+                        background: #090f1d;
+                        color: #e2e8f0;
+                        font-size: 12.5px;
+                    }
+
+                    .api-dd-count {
+                        flex: 0 0 auto;
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: #94a3b8;
+                        white-space: nowrap;
+                    }
+
+                    .api-dd-list {
+                        flex: 1 1 auto;
+                        min-height: 0;
                         overflow-y: auto;
-                        z-index: 10;
+                    }
+
+                    .dropdown-option {
+                        display: flex;
+                        align-items: center;
+                        gap: 9px;
+                        padding: 9px 12px;
+                        border-bottom: 1px solid #1e293b;
+                        cursor: pointer;
+                        font-size: 12.5px;
+                        transition: background .12s ease;
+                    }
+
+                    .dropdown-option:last-child {
+                        border-bottom: 0;
+                    }
+
+                    .dropdown-option:hover,
+                    .dropdown-option.is-active {
+                        background-color: rgba(56, 189, 248, .12);
+                    }
+
+                    .api-dd-method {
+                        flex: 0 0 auto;
+                        min-width: 54px;
+                        text-align: center;
+                        padding: 2px 7px;
+                        border-radius: 5px;
+                        font-size: 10.5px;
+                        font-weight: 800;
+                        letter-spacing: .04em;
+                        font-family: ui-monospace, monospace;
+                        background: rgba(56, 189, 248, .16);
+                        color: #38bdf8;
+                    }
+
+                    .api-dd-method.m-post { background: rgba(16, 185, 129, .16); color: #34d399; }
+                    .api-dd-method.m-put, .api-dd-method.m-patch { background: rgba(245, 158, 11, .16); color: #fbbf24; }
+                    .api-dd-method.m-delete { background: rgba(244, 63, 94, .16); color: #fb7185; }
+                    .api-dd-method.m-options { background: rgba(168, 85, 247, .16); color: #c084fc; }
+
+                    .api-dd-meta {
+                        flex: 1 1 auto;
+                        min-width: 0;
+                        display: flex;
+                        align-items: baseline;
+                        justify-content: space-between;
+                        gap: 8px;
+                        flex-wrap: wrap;
+                    }
+
+                    .api-dd-path {
+                        font-family: ui-monospace, monospace;
+                        font-size: 12.5px;
+                        font-weight: 600;
+                        word-break: break-all;
+                    }
+
+                    .api-dd-short {
+                        font-size: 11px;
+                        color: #94a3b8;
+                        word-break: break-all;
+                    }
+
+                    .api-dd-empty {
+                        padding: 16px 12px;
+                        text-align: center;
+                        font-size: 12.5px;
+                        color: #94a3b8;
                     }
 
                     .dropdown option {
@@ -2685,7 +2858,7 @@ class PHDE {
                         padding: 5px;
                     }
 
-                    h1 {
+                    #api-bar h1 {
                         text-align: center;
                         display: block;
                         font-size: 2em;
@@ -2697,7 +2870,7 @@ class PHDE {
                         unicode-bidi: isolate;
                     }
 
-                    pre {
+                    #api-bar pre {
                         background-color: #1d1f21;
                         color: #c5c8c6;
                         word-wrap: break-word;
@@ -2713,10 +2886,10 @@ class PHDE {
                     }
 
                     /* Responsive API Bar polish */
-                    :root { color-scheme: dark; }
-                    *, *::before, *::after { box-sizing: border-box; }
-                    button, input, select, textarea { font: inherit; }
-                    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+                    #api-bar { color-scheme: dark; box-sizing: border-box; }
+                    #api-bar *, #api-bar *::before, #api-bar *::after { box-sizing: border-box; }
+                    #api-bar button, #api-bar input, #api-bar select, #api-bar textarea { font: inherit; }
+                    #api-bar button:focus-visible, #api-bar input:focus-visible, #api-bar select:focus-visible, #api-bar textarea:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
                     #api-bar { min-width: 0; min-height: 42px; border-color: #334155; background: #0f172a; }
                     #api-bar-header { gap: 10px; padding: 8px 12px; background: #172033; }
                     #api-bar-title { gap: 12px; min-width: 0; width: 100%; }
@@ -2745,25 +2918,25 @@ class PHDE {
                     #result-actions { display: inline-flex; gap: 6px; margin-left: auto; }
                     #result-actions button { padding: 5px 9px; border: 1px solid #334155; border-radius: 6px; color: #cbd5e1; background: #172033; cursor: pointer; font-size: 12px; }
                     #result-actions button:hover { background: #26354d; }
-                    @media (max-width: 900px) {
-                        #api-bar-title { flex-wrap: wrap; }
+                        @media (max-width: 900px) {
+                        #api-bar-title { flex-wrap: wrap; gap: 8px; }
                         #left-title { width: 100%; }
-                        .input-container { width: 100%; justify-content: stretch; }
+                        .input-container { width: 100%; justify-content: stretch; flex-wrap: wrap; }
+                        .grouped-button { flex: 1 1 100%; min-width: 0; }
+                        #api-bar-content, #api-result-content { flex-direction: column; overflow: auto; }
+                        .api-section { flex: 0 0 auto !important; width: 100% !important; min-height: 120px; }
+                        .resizer { display: none; }
                     }
                     @media (max-width: 640px) {
-                        #api-bar { height: min(78vh, 620px); max-height: 88vh; }
-                        #api-bar-header { padding: 7px 9px; }
-                        .input-container { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+                        #api-bar { height: min(82vh, 660px); max-height: 90vh; }
+                        #api-bar-header { padding: 8px 10px; }
+                        .input-container { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
                         .grouped-button { grid-column: 1 / -1; }
                         #custom-method-input { grid-column: 1 / -1; width: 100%; }
-                        #api-bar-content, #api-result-content { flex-direction: column; overflow: auto; }
-                        .api-section { flex: 1 1 auto !important; min-height: 120px; }
-                        .resizer { display: none; }
                         #result h1 { flex-wrap: wrap; justify-content: flex-start !important; }
-                        #result-actions { width: 100%; margin-left: 0; }
+                        #result-actions { width: auto; margin-left: auto; }
                     }
                 </style>
-            </head>
 
             <body>
                 <div id="result">
@@ -2773,7 +2946,7 @@ class PHDE {
                         <br style="display: none;">
                         <dt style="font-size: 14px;">0B</dt>
                     </div>
-                    <small style="margin-left: 5px;">()</small>
+                    <small style="margin-left: 5px;"></small>
                     <span id="result-actions"><button type="button" id="copy-response">Copy</button><button type="button" id="clear-response">Clear</button></span>
                 </h1>
                     <div id="api-result-content">
@@ -2797,7 +2970,7 @@ class PHDE {
                     <div id="api-bar-header">
                         <div id="api-bar-title">
                             <div id="left-title">
-                                <a href="https://github.com/sakibweb" target="_blank">♾️API Bar (PHDE)</a>
+                                <a href="https://github.com/mystack-framework" target="_blank">♾️API Bar (PHDE)</a>
                             </div>
                             <div class="input-container">
                                 <div class="grouped-button">
@@ -2919,7 +3092,7 @@ class PHDE {
 
                         function setResult(text, status) {
                             resultOutput.textContent = text || '';
-                            resultTime.textContent = status || '()';
+                            resultTime.textContent = status || '';
                         }
 
                         copyResponseButton.addEventListener('click', async () => {
@@ -2935,14 +3108,15 @@ class PHDE {
 
                         clearResponseButton.addEventListener('click', () => {
                             resultHeader.textContent = '';
-                            setResult('', '()');
+                            setResult('', '');
+                            resultTime.style.color = '';
                             resultMS.textContent = '0ms';
                             resultDT.textContent = '0B';
                         });
 
                         const apiInfo = [
             EOT;
-            $routes = PHRO::routes();
+            $routes = class_exists('PHRO', false) ? PHRO::routes() : [];
             $routeValue = static function ($route, array $keys, $default = '') {
                 foreach ($keys as $key) {
                     $value = is_array($route) ? ($route[$key] ?? null) : (is_object($route) ? ($route->{$key} ?? null) : null);
@@ -2963,34 +3137,131 @@ class PHDE {
                     'link' => is_scalar($link) ? (string) $link : '/',
                 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
             }, $routeList);
-            echo implode(",\n", $routeStrings);
-            print <<<'EOT'
+            $html .= implode(",\n", $routeStrings);
+            $html .= <<<'EOT'
                         ];
 
-                        // Populate the dropdown with API info
-                        apiInfo.forEach(info => {
-                            const option = document.createElement('div');
-                            option.textContent = `${info.method} ${info.short}`;
-                            option.setAttribute('data-url', info.link);
-                            option.setAttribute('data-method', info.method);
-                            option.classList.add('dropdown-option');
-                            option.style.padding = "10px";
-                            urlDropdown.appendChild(option);
+                        // Build searchable, responsive route picker dropdown
+                        const ddHead = document.createElement('div');
+                        ddHead.className = 'api-dd-head';
+                        const ddSearch = document.createElement('input');
+                        ddSearch.type = 'search';
+                        ddSearch.className = 'api-dd-search';
+                        ddSearch.placeholder = 'Search route URL, name or method...';
+                        ddSearch.setAttribute('aria-label', 'Filter routes');
+                        const ddCount = document.createElement('span');
+                        ddCount.className = 'api-dd-count';
+                        const ddList = document.createElement('div');
+                        ddList.className = 'api-dd-list';
+                        ddHead.appendChild(ddSearch);
+                        ddHead.appendChild(ddCount);
+                        urlDropdown.innerHTML = '';
+                        urlDropdown.appendChild(ddHead);
+                        urlDropdown.appendChild(ddList);
+
+                        const renderRouteOptions = (filterText = '') => {
+                            const q = String(filterText || '').trim().toLowerCase();
+                            ddList.innerHTML = '';
+                            let shown = 0;
+                            apiInfo.forEach(info => {
+                                const hay = `${info.method} ${info.link} ${info.short}`.toLowerCase();
+                                if (q && !hay.includes(q)) return;
+                                shown++;
+                                const option = document.createElement('div');
+                                option.className = 'dropdown-option';
+                                option.setAttribute('data-url', info.link);
+                                option.setAttribute('data-method', info.method);
+
+                                const mBadge = document.createElement('span');
+                                mBadge.className = `api-dd-method m-${String(info.method || 'get').toLowerCase()}`;
+                                mBadge.textContent = info.method || 'GET';
+
+                                const meta = document.createElement('div');
+                                meta.className = 'api-dd-meta';
+
+                                const pathEl = document.createElement('span');
+                                pathEl.className = 'api-dd-path';
+                                pathEl.textContent = info.link || '/';
+                                meta.appendChild(pathEl);
+
+                                if (info.short && info.short !== info.link) {
+                                    const shortEl = document.createElement('span');
+                                    shortEl.className = 'api-dd-short';
+                                    shortEl.textContent = info.short;
+                                    meta.appendChild(shortEl);
+                                }
+
+                                option.appendChild(mBadge);
+                                option.appendChild(meta);
+                                ddList.appendChild(option);
+                            });
+                            ddCount.textContent = `${shown} / ${apiInfo.length}`;
+                            if (shown === 0) {
+                                const emptyEl = document.createElement('div');
+                                emptyEl.className = 'api-dd-empty';
+                                emptyEl.textContent = 'No matching routes found.';
+                                ddList.appendChild(emptyEl);
+                            }
+                        };
+                        renderRouteOptions();
+
+                        const closeUrlDropdown = () => {
+                            urlDropdown.style.display = 'none';
+                            urlSelectBtn.setAttribute('aria-expanded', 'false');
+                        };
+                        const openUrlDropdown = () => {
+                            renderRouteOptions(ddSearch.value);
+                            urlDropdown.style.display = 'flex';
+                            urlSelectBtn.setAttribute('aria-expanded', 'true');
+                            adjustDropdownPosition(urlDropdown, urlInput.closest('.grouped-button') || urlSelectBtn);
+                            window.setTimeout(() => { try { ddSearch.focus(); } catch (_) {} }, 10);
+                        };
+                        urlSelectBtn.setAttribute('aria-expanded', 'false');
+                        urlSelectBtn.setAttribute('title', 'Browse registered routes');
+
+                        ddSearch.addEventListener('input', () => renderRouteOptions(ddSearch.value));
+                        ddSearch.addEventListener('keydown', (e) => {
+                            if (e.key === 'Escape') {
+                                closeUrlDropdown();
+                                urlInput.focus();
+                            } else if (e.key === 'Enter') {
+                                const first = ddList.querySelector('.dropdown-option');
+                                if (first) first.click();
+                            }
                         });
 
                         // Toggle dropdown visibility
-                        urlSelectBtn.addEventListener('click', () => {
-                            urlDropdown.style.display = urlDropdown.style.display === 'none' || !urlDropdown.style.display ? 'block' : 'none';
-                            adjustDropdownPosition(urlDropdown, urlSelectBtn);
+                        urlSelectBtn.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            if (urlDropdown.style.display === 'flex' || urlDropdown.style.display === 'block') {
+                                closeUrlDropdown();
+                            } else {
+                                openUrlDropdown();
+                            }
                         });
 
-                        // Handle dropdown selection
+                        document.addEventListener('click', (e) => {
+                            if (urlDropdown.style.display !== 'none' && !urlDropdown.contains(e.target) && e.target !== urlSelectBtn) {
+                                closeUrlDropdown();
+                            }
+                        });
+
+                        // Handle dropdown selection (supports clicking child spans/badges cleanly)
                         urlDropdown.addEventListener('click', (e) => {
-                            if (e.target.classList.contains('dropdown-option')) {
-                                urlInput.value = e.target.getAttribute('data-url');
-                                const selectedUrl = e.target.getAttribute('data-url');
-                                methodSelect.value = e.target.getAttribute('data-method');
-                                urlDropdown.style.display = 'none';
+                            const opt = e.target.closest('.dropdown-option');
+                            if (opt) {
+                                const selectedUrl = opt.getAttribute('data-url') || '/';
+                                const selectedMethod = opt.getAttribute('data-method') || 'GET';
+                                urlInput.value = selectedUrl;
+                                if (Array.from(methodSelect.options).some(o => o.value === selectedMethod)) {
+                                    methodSelect.value = selectedMethod;
+                                    customMethodInput.style.display = 'none';
+                                } else {
+                                    methodSelect.value = 'CUSTOM';
+                                    customMethodInput.style.display = 'inline-block';
+                                    customMethodInput.value = selectedMethod;
+                                }
+                                closeUrlDropdown();
 
                                 // Clear existing parameter inputs
                                 paramsContainer.innerHTML = '';
@@ -2999,13 +3270,21 @@ class PHDE {
                                 const urlParts = selectedUrl.split('/');
                                 urlParts.forEach(part => {
                                     if (part.startsWith('@')) {
-                                        const paramName = part.substring(1);  // Remove '@' to get the parameter key
+                                        const paramName = part.substring(1);
                                         const paramPair = document.createElement('div');
                                         paramPair.className = 'key-value-pair';
-                                        paramPair.innerHTML = `
-                                            <input type="text" placeholder="Key" class="param-key" value="${paramName}" readonly>
-                                            <input type="text" placeholder="Value" class="param-value">
-                                        `;
+                                        const keyInp = document.createElement('input');
+                                        keyInp.type = 'text';
+                                        keyInp.placeholder = 'Key';
+                                        keyInp.className = 'param-key';
+                                        keyInp.readOnly = true;
+                                        keyInp.value = paramName;
+                                        const valInp = document.createElement('input');
+                                        valInp.type = 'text';
+                                        valInp.placeholder = 'Value';
+                                        valInp.className = 'param-value';
+                                        paramPair.appendChild(keyInp);
+                                        paramPair.appendChild(valInp);
                                         paramsContainer.appendChild(paramPair);
                                     }
                                 });
@@ -3079,18 +3358,17 @@ class PHDE {
 
                         // Toggle maximize
                         maximizeButton.addEventListener('click', function () {
+                            isFullScreen = !isFullScreen;
                             if (isFullScreen) {
                                 previousHeight = apiBar.style.height;
                                 apiBar.style.height = '100%';
                                 apiBar.classList.add('fullscreen');
                                 this.textContent = '❐';
                             } else {
-                                previousHeight = apiBar.style.height;
-                                apiBar.style.height = '40%';
+                                apiBar.style.height = previousHeight || '40%';
                                 apiBar.classList.remove('fullscreen');
                                 this.textContent = '☐';
                             }
-                            isFullScreen = !isFullScreen;
                         });
 
                         // Close button functionality
@@ -3176,6 +3454,12 @@ class PHDE {
                         }
 
                         function adjustResultContentHeight() {
+                            if (apiBar && apiBar.closest('#pane-apibar')) {
+                                apiResultContent.style.height = '';
+                                resultHeader.style.minHeight = '';
+                                resultOutput.style.minHeight = '';
+                                return;
+                            }
                             const screenHeight = window.innerHeight;
                             const apiBarHeight = apiBar.getBoundingClientRect().height;
                             apiResultContent.style.height = `${screenHeight - apiBarHeight - 100}px`;
@@ -3184,32 +3468,34 @@ class PHDE {
                         }
 
                         function adjustDropdownPosition(dropdown, trigger) {
-                            const triggerRect = trigger.getBoundingClientRect();
-                            const dropdownHeight = dropdown.offsetHeight;
-                            const screenHeight = window.innerHeight;
+                            const anchorEl = (trigger && trigger.closest('.grouped-button')) || trigger;
+                            const parentEl = dropdown.offsetParent || anchorEl.parentElement;
+                            const anchorRect = anchorEl.getBoundingClientRect();
+                            const parentRect = parentEl ? parentEl.getBoundingClientRect() : anchorRect;
+                            const vw = window.innerWidth;
+                            const vh = window.innerHeight;
+                            const desiredW = Math.min(Math.max(anchorRect.width, 320), vw - 20, 620);
+                            let leftPx = anchorRect.left - parentRect.left;
+                            if (parentRect.left + leftPx + desiredW > vw - 10) {
+                                leftPx = Math.max(-parentRect.left + 10, vw - 10 - desiredW - parentRect.left);
+                            }
+                            if (parentRect.left + leftPx < 10) {
+                                leftPx = 10 - parentRect.left;
+                            }
+                            dropdown.style.left = `${Math.round(leftPx)}px`;
+                            dropdown.style.right = 'auto';
+                            dropdown.style.width = `${Math.round(desiredW)}px`;
 
-                            const spaceBelow = screenHeight - triggerRect.bottom;
-                            const spaceAbove = triggerRect.top;
-
-                            // Check where more space is available
-                            if (spaceBelow >= dropdownHeight) {
-                                // Enough space below the trigger, position below
-                                dropdown.style.top = '100%'; // positioned below the trigger
+                            const spaceBelow = Math.max(120, vh - anchorRect.bottom - 14);
+                            const spaceAbove = Math.max(120, anchorRect.top - 14);
+                            if (spaceBelow >= 220 || spaceBelow >= spaceAbove) {
+                                dropdown.style.top = 'calc(100% + 6px)';
                                 dropdown.style.bottom = 'auto';
-                            } else if (spaceAbove >= dropdownHeight) {
-                                // Enough space above the trigger, position above
-                                dropdown.style.top = 'auto';
-                                dropdown.style.bottom = '100%'; // positioned above the trigger
-                            } else if (spaceBelow > spaceAbove) {
-                                // Not enough space in both directions, but more space below
-                                dropdown.style.top = '100%';
-                                dropdown.style.bottom = 'auto';
-                                dropdown.style.maxHeight = `${spaceBelow}px`;
+                                dropdown.style.maxHeight = `${Math.min(360, spaceBelow)}px`;
                             } else {
-                                // Not enough space in both directions, but more space above
                                 dropdown.style.top = 'auto';
-                                dropdown.style.bottom = '100%';
-                                dropdown.style.maxHeight = `${spaceAbove}px`;
+                                dropdown.style.bottom = 'calc(100% + 6px)';
+                                dropdown.style.maxHeight = `${Math.min(360, spaceAbove)}px`;
                             }
                         }
 
@@ -3302,8 +3588,9 @@ class PHDE {
 
                             // Gather headers
                             const headers = {};
-                            document.querySelectorAll('.header-key').forEach((keyElem, index) => {
-                                const valueElem = document.querySelectorAll('.header-value')[index];
+                            headersContainer.querySelectorAll('.key-value-pair').forEach((pair) => {
+                                const keyElem = pair.querySelector('.header-key');
+                                const valueElem = pair.querySelector('.header-value');
                                 if (keyElem && valueElem) {
                                     const key = keyElem.value.trim();
                                     const value = valueElem.value;
@@ -3388,20 +3675,33 @@ class PHDE {
                                     responseHeaders[key] = value;
                                 }
 
+                                const statusReasonMap = {
+                                    100: 'Continue', 101: 'Switching Protocols',
+                                    200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content',
+                                    301: 'Moved Permanently', 302: 'Found', 304: 'Not Modified', 307: 'Temporary Redirect', 308: 'Permanent Redirect',
+                                    400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found',
+                                    405: 'Method Not Allowed', 408: 'Request Timeout', 409: 'Conflict', 410: 'Gone',
+                                    413: 'Payload Too Large', 415: 'Unsupported Media Type', 422: 'Unprocessable Entity', 429: 'Too Many Requests',
+                                    500: 'Internal Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout'
+                                };
+                                const resolvedStatusText = (response.statusText || '').trim() || statusReasonMap[response.status] || '';
+                                const statusLabel = resolvedStatusText ? `(${response.status} ${resolvedStatusText})` : `(${response.status})`;
+
                                 // Display headers in pretty format
                                 resultHeader.textContent = JSON.stringify({
                                     status: response.status,
-                                    statusText: response.statusText,
+                                    statusText: resolvedStatusText,
                                     headers: responseHeaders,
                                     cookies: document.cookie // Client-side cookies if available
                                 }, null, 2);
 
                                 resultMS.textContent = `${duration}`;
                                 resultDT.textContent = formatResponseSize(new Blob([responseText]).size);
-                                resultTime.textContent = `(${response.status}:${response.statusText})`;
-                                setResult(typeof responseData === 'string' ? responseData : JSON.stringify(responseData, null, 2), `(${response.status}:${response.statusText})`);
+                                resultTime.style.color = response.status >= 400 ? '#ef4444' : (response.status >= 300 ? '#0284c7' : '#10b981');
+                                setResult(typeof responseData === 'string' ? responseData : JSON.stringify(responseData, null, 2), statusLabel);
                             } catch (error) {
                                 const message = error && error.name === 'AbortError' ? 'Request timed out after 30 seconds.' : (error && error.message ? error.message : String(error));
+                                resultTime.style.color = '#ef4444';
                                 setResult(`Error: ${message}`, '(network error)');
                             } finally {
                                 window.clearTimeout(timeoutId);
@@ -3455,8 +3755,19 @@ class PHDE {
                         makeResizable(resizer1, paramsArea, headersArea, 3);
                         makeResizable(resizer2, headersArea, bodyArea, 3);
 
-                        window.addEventListener('load', adjustResultContentHeight);
-                        window.addEventListener('resize', adjustResultContentHeight);
+                        const syncResponsiveApiBar = () => {
+                            adjustResultContentHeight();
+                            if (window.innerWidth <= 900) {
+                                [headerRes, bodyRes, paramsArea, headersArea, bodyArea].forEach(el => {
+                                    if (el) el.style.flexBasis = '';
+                                });
+                            }
+                            if (urlDropdown.style.display === 'flex' || urlDropdown.style.display === 'block') {
+                                adjustDropdownPosition(urlDropdown, urlInput.closest('.grouped-button') || urlSelectBtn);
+                            }
+                        };
+                        window.addEventListener('load', syncResponsiveApiBar);
+                        window.addEventListener('resize', syncResponsiveApiBar);
                         const apiBarObserver = new ResizeObserver(() => {
                             adjustResultContentHeight();
                         });
@@ -3464,7 +3775,7 @@ class PHDE {
 
                         function setCurrentURL() {
                             const urlInput = document.getElementById('url-input');
-                            if (urlInput) {
+                            if (urlInput && !String(urlInput.value || '').trim()) {
                                 urlInput.value = window.location.href;
                             }
                         }
@@ -3472,13 +3783,11 @@ class PHDE {
                         enableRemoveFunctionality('headers-container');
                         enableRemoveFunctionality('params-container');
                         enableRemoveFunctionality('body-key-value-pairs');
-                        window.onload = setCurrentURL;
+                        window.addEventListener('load', setCurrentURL);
                     });
                 </script>
-            </body>
-            </html>
             EOT;
-        });
+     return $html;
     }
 
     /**
@@ -3488,13 +3797,17 @@ class PHDE {
      * @param int $length Length of the file being downloaded.
      */
     public static function file($name, $length) {
+        $safeName = str_replace(['"', "\r", "\n"], '', basename((string) $name));
+        if ($safeName === '') {
+            $safeName = 'download';
+        }
         header('Content-Description: File Transfer');
         header('Content-Type: application/octet-stream');
-        header('Content-Disposition: attachment; filename="'.$name.'"');
+        header('Content-Disposition: attachment; filename="'.$safeName.'"');
         header('Expires: 0');
         header('Cache-Control: must-revalidate');
         header('Pragma: public');
-        header('Content-Length: '.$length);
+        header('Content-Length: ' . max(0, (int) $length));
     }
     
     /**
@@ -3504,10 +3817,14 @@ class PHDE {
      *      examples: 256M, 512K, 1G.
      */
     public static function memory($limit) {
-        ini_set('memory_limit', $limit);
-        ini_set('upload_max_filesize', $limit);
-        ini_set('post_max_size', $limit);
-        ini_set('xdebug.max_nesting_level', ($limit < 1024) ? $limit : 1024);
+        $limitStr = (string) $limit;
+        ini_set('memory_limit', $limitStr);
+        ini_set('upload_max_filesize', $limitStr);
+        ini_set('post_max_size', $limitStr);
+        $nesting = (is_numeric($limit) && (int) $limit > 0 && (int) $limit < 1024)
+            ? (string) (int) $limit
+            : '1024';
+        @ini_set('xdebug.max_nesting_level', $nesting);
     }
 }
 ?>

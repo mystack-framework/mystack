@@ -4,7 +4,7 @@
 > Documentation: https://mystack-framework.github.io/mystack/
 > License: Apache-2.0
 
-MyStack is a zero-Composer PHP full-stack framework. Executable code in library/, src/js/PHJS-min.php and mystack is authoritative. Never invent APIs; verify exact signatures.
+MyStack is a zero-Composer PHP full-stack framework. Executable code in library/, src/js/PHJS.php and mystack is authoritative. Never invent APIs; verify exact signatures.
 
 ## Canonical resources
 - AGENTS.md: agent contract
@@ -25,16 +25,16 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 ## Source API map
 
 ### PHAI — library/PHAI.php
-26 public methods: setAccounts, setPriority, setModels, setTimeout, getModels, registerBridgeProcess, getBridgeProcess, cleanup, serve, clusterAPI, cluster, getInstance, routes, tool, prompt, resource, resourceTemplate, alias, middleware, handleRequest, bridge, __construct, retries, set, …
+175 public methods: setAccounts, addAccount, setPriority, setModels, setTimeout, setCooldown, setFallback, getModels, clearCooldowns, registerBridgeProcess, getBridgeProcess, cleanup, serve, clusterAPI, isAccountInCooldown, markAccountCooldown, cluster, useLocalFallback, local, localWidget, localRoutes, chat, stream, embed, …
 
 ### PHAP — library/PHAP.php
 18 public methods: api, all, get, add, up, rm, run, input, resource, ok, fail, valid, page, auth, send, item, collection, clean
 
 ### PHAU — library/PHAU.php
-8 public methods: identityLib, make, check, verifyMake, verifyCheck, socialProviders, socialUrl, listenCallback
+14 public methods: identityLib, make, check, verifyMake, verifyCheck, socialProviders, socialUrl, listenCallback, loginSession, currentUser, logoutSession, hasRole, roleMiddleware, roleMatrix
 
 ### PHCD — library/PHCD.php
-3 public methods: initialize, handleRequest, get
+5 public methods: setAuthorize, renderWebUI, webUI, handleRequest, get
 
 ### PHCO — library/PHCO.php
 13 public methods: isSecure, path, pre, add, update, remove, get, exists, expired, active, getExpiredDetails, makeExpired, getAll
@@ -43,19 +43,19 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 13 public methods: __construct, config, HTML, addHtml, CSS, addCss, process, build, registerUtilityHandler, processHtml, processCss, generateCss, buildCss
 
 ### PHDB — library/PHDB.php
-58 public methods: error, id, affected, checker, connect, disconnect, query, fast, first, scalar, save, insert, batchInsert, update, delete, select, find, specificSelect, getValue, getSpecificValue, addDB, createTable, dropTable, alterTable, …
+136 public methods: timestamps, enableQueryLog, getQueryLog, flushQueryLog, error, id, affected, checker, connect, disconnect, querySystem, query, fast, first, scalar, save, insert, batchInsert, update, delete, select, find, specificSelect, getValue, …
 
 ### PHDE — library/PHDE.php
-14 public methods: __construct, enableErrorReporting, disableErrorReporting, customErrorHandler, debug, isDebug, errors, errorJSON, getType, displayErrors, api, apibar, file, memory
+15 public methods: __construct, enableErrorReporting, disableErrorReporting, customErrorHandler, captureThrowable, debug, isDebug, errors, errorJSON, getType, displayErrors, api, apibar, file, memory
 
 ### PHED — library/PHED.php
 4 public methods: hide, make, score, key
 
 ### PHEM — library/PHEM.php
-16 public methods: smtp, imap, pop, smtpLogin, imapLogin, popLogin, smtpGet, imapSend, popSend, imapGet, popGet, smtpSend, showLog, queue, queueSend, handle
+33 public methods: getLog, smtp, imap, pop, smtpLogin, imapLogin, popLogin, smtpGet, imapSend, popSend, imapGet, popGet, send, smtpSend, testConnection, testSmtpConnection, testImapConnection, testPopConnection, renderTemplate, analyzeSpam, showLog, loadSavedProfile, saveProfiles, saveTemplate, …
 
 ### PHEV — library/PHEV.php
-19 public methods: allowWebWorker, initialize, start, restart, stop, running, clients, debugClients, getHandler, handler, message, broadcast, disconnect, initHeaders, sendSE, setRetry, stream, streamUInew, streamUI
+27 public methods: publish, __construct, getTopic, allowWebWorker, initialize, start, restart, stop, running, clients, debugClients, getHandler, handler, message, setTransport, usePhfy, poll, useRedis, clientConfig, broadcast, disconnect, initHeaders, sendSE, setRetry, …
 
 ### PHFY — library/PHFY.php
 8 public methods: configure, config, send, clientConfig, webPushCapability, cryptoCapability, registerRoutes, privateFeed
@@ -64,19 +64,19 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 48 public methods: fastUI, ui, icon, slot, layout, clearCache, view, includeView, startLoop, currentLoop, endLoop, share, directive, minify, metaPreset, breadcrumb, reset, once, classes, head, buildHead, newHTML, singleHTML, mergeHTML, …
 
 ### PHJS — library/PHJS.php
-167 public methods: __construct, code, __toString, assets, js, __callStatic, render, parse, alpineData, alpineStore, alpineBind, el, refs, store, watch, dispatch, nextTick, root, data, id, state_magic, params_magic, route_magic, ui_magic, …
+181 public methods: __construct, code, __toString, assets, js, __callStatic, render, parse, alpineData, alpineStore, alpineBind, el, refs, store, watch, dispatch, nextTick, root, data, id, state_magic, params_magic, route_magic, ui_magic, …
 
 ### PHJT — library/PHJT.php
 5 public methods: key, rotate, algorithm, create, verify
 
 ### PHLS — library/PHLS.php
-20 public methods: disconnect, setFile, checker, add, addIfAbsent, update, remove, expire, expireAllExpired, isExpired, getExpiredDetails, getActiveDetails, limitizer, get, getAll, remember, increment, decrement, flushByTag, removeAll
+28 public methods: useSqlite, useDatabase, useRedis, clusterDriver, disconnect, setFile, checker, add, addIfAbsent, update, set, remove, expire, expireAllExpired, isExpired, getExpiredDetails, getActiveDetails, limitizer, get, getAll, remember, increment, decrement, flushByTag, …
 
 ### PHML — library/PHML.php
 25 public methods: share, partial, layout, block, yieldBlock, component, hasComponent, getFlatAttrMap, render, __callStatic, __construct, __toString, init, autoAssets, meta, title, js, css, uiConfig, head, footer, html, body, clearCache, …
 
 ### PHMO — library/PHMO.php
-12 public methods: configure, config, requestId, traceId, isProbeRequest, registerRoutes, dashboard, report, health, metrics, log, finishRequest
+12 public methods: configure, config, requestId, traceId, isProbeRequest, registerRoutes, report, health, metrics, log, finishRequest, devtools
 
 ### PHOB — library/PHOB.php
 3 public methods: capability, build, deviceID
@@ -85,19 +85,22 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 4 public methods: img, video, zip, text
 
 ### PHPA — library/PHPA.php
-36 public methods: setKeys, setLogic, charge, verify, setRefundLogic, setWebhookLogic, setTransport, timeout, expect, sandbox, capabilities, refund, webhook, configure, create, track, rate, cancel, label, pickup, call, __construct, profile, name, …
+55 public methods: setKeys, setLogic, charge, verify, setRefundLogic, setWebhookLogic, setTransport, timeout, expect, sandbox, fake, isFake, capabilities, refund, webhook, configure, create, track, rate, cancel, label, pickup, call, __construct, …
+
+### PHPB — library/PHPB.php
+59 public methods: configure, config, isEnabled, registerRoutes, handleApi, renderPreview, listAll, load, save, delete, history, restore, lintSource, formatSource, compileToMyStack, extractVisualFromCode, extractMeta, scaffoldController, saveConnection, saveRoute, deleteRoute, phuiCatalog, mediaLibrary, uploadMedia, …
 
 ### PHQR — library/PHQR.php
 64 public methods: make, __construct, getTypeNumber, setTypeNumber, getErrorCorrectLevel, setErrorCorrectLevel, addData, clearData, addDataImpl, getDataCount, getData, isDark, getModuleCount, hex2rgb, getBestMaskPattern, createNullArray, makeImpl, mapData, setupPositionAdjustPattern, setupPositionProbePattern, setupTimingPattern, setupTypeNumber, setupTypeInfo, createData, …
 
 ### PHRO — library/PHRO.php
-67 public methods: __construct, inspect, addShield, getShield, removeShield, protect, block, checkAndIncrementAttempt, performAttemptReset, authorize, worker, listen, initialize, guard, secure, getToken, csrfField, regenerateToken, trustProxies, root, getCallbackContext, get, post, put, …
+79 public methods: __construct, inspect, addShield, getShield, removeShield, protect, block, checkAndIncrementAttempt, performAttemptReset, authorize, worker, listen, initialize, recordCaptchaFailure, resetCaptchaFailures, getCaptchaFailures, isCaptchaRequired, issueCaptcha, verifyCaptcha, consumeCaptchaPass, enforceCaptcha, captchaMiddleware, guard, secure, …
 
 ### PHRQ — library/PHRQ.php
-8 public methods: php, js, header, cross, status, file, livemap, stream
+9 public methods: php, js, header, cross, status, file, liveMapHostInfo, livemap, stream
 
 ### PHSE — library/PHSE.php
-11 public methods: start, add, update, remove, get, isActive, expireAll, removeAll, regenerateId, getAll, getExpiryTime
+24 public methods: useFiles, usePhls, useDatabase, useRedis, driver, clusterHandler, start, add, update, remove, get, isActive, expireAll, removeAll, regenerateId, getAll, getExpiryTime, __construct, open, close, read, write, destroy, gc
 
 ### PHTM — library/PHTM.php
 9 public methods: setZone, getZone, getTime, setTime, calculate, modify, format, to12h, to24h
@@ -113,6 +116,9 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 
 ### PHVD — library/PHVD.php
 3 public methods: unique, exists, check
+
+### PHWK — library/PHWK.php
+79 public methods: isValid, isDue, toCronJobOrgSchedule, __construct, withoutOverlapping, timezone, enabled, persist, listJobs, getJob, createJob, updateJob, enableJob, deleteJob, history, historyItem, syncWebCron, request, configure, defaultWebCronRoute, config, enableOnRequest, boot, resolveDbPath, …
 
 ### library — library/library.php
 11 public methods: initialize, path, link, raw, secureRequire, getRootDir, getBaseUrl, getInstance, setContext, clearContext, load

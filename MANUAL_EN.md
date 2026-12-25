@@ -1,6 +1,6 @@
 # MyStack Framework — Complete English Manual
 
-This manual mirrors `MANUAL_BN.md` one-to-one for English readers. It was verified against the current executable codebase: the 30 framework libraries plus the `library.php` loader, the canonical PHJS runtime in `src/js/PHJS-min.php`, and the root `mystack` CLI. It describes only the reusable MyStack framework and its public contracts.
+This manual mirrors `MANUAL_BN.md` one-to-one for English readers. It was verified against the current executable codebase: the 30 framework libraries plus the `library.php` loader, the canonical PHJS runtime in `src/js/PHJS.php`, and the root `mystack` CLI. It describes only the reusable MyStack framework and its public contracts.
 
 > Important: the framework's real code is the final source of truth. Before using any live payment, courier, OAuth, mail, AI or push provider, end-to-end test with that provider's current credentials, sandbox and production approval.
 
@@ -458,7 +458,7 @@ Responsive, state, dark-mode, layout, color, typography, animation and advanced 
 
 ## 10. PHJS self-contained browser runtime
 
-`/app.js` is served by PHRO directly from the canonical `src/js/PHJS-min.php`. The runtime initializes once and keeps in-flight request and page-cache de-duplication so the same page/request is not fetched again unnecessarily.
+`/app.js` is served by PHRO directly from the canonical `src/js/PHJS.php`. The runtime initializes once and keeps in-flight request and page-cache de-duplication so the same page/request is not fetched again unnecessarily.
 
 ### PHP to JavaScript
 
@@ -494,17 +494,12 @@ State/store, component lifecycle, async components, props/slots/context, forms, 
 
 In debug mode, `Ctrl+Shift+D` opens PHJS DevTools and `Ctrl+K` opens the command palette.
 
-### Synchronization
+### Canonical Runtime (PHJS.php & SW.php)
 
-When changing PHJS behavior, keep at least these equivalent:
+- `src/js/PHJS.php` — primary canonical PHP-aware runtime for `/app.js`.
+- `src/js/SW.php` — primary canonical source for the `/sw.js` Service Worker.
 
-- `src/js/PHJS-min.php` — main/canonical
-- `src/js/PHJS.php`
-- `src/js/phjs.js`
-- `src/js/phjs.min.js`
-- the related runtime copy of the changed section
-
-Do not copy PHP interpolation verbatim into plain JS; keep the resolved equivalent. Finally pass the synchronized-build and Bengali UTF-8 tests of `php mystack smoke`. The canonical Service Worker source is `src/js/SW.php`; keep `sw.js` synchronized when Service Worker behavior changes.
+Apply runtime or Service Worker updates directly to those two canonical files, and pass the canonical build and Bengali UTF-8 checks in `php mystack smoke`.
 
 ## 11. Authentication, JWT, encryption and 2FA
 
@@ -661,31 +656,39 @@ if (!empty($payment['success'])) {
 }
 ```
 
-Check capabilities first:
+Check capabilities first, and test locally without keys via `->fake()`:
 
 ```php
-$available = PHPA::available();
+$available = PHPA::available(); // 35 gateways (Global, Crypto, BD — incl. EPS)
 $capability = PHPA::gatewayCapabilities('bkash');
+
+// Local simulator (Fake Mode — test without live keys in code or DevTools Pay tab)
+$sim = PHPA::bkash()->fake()->charge(250, 'BDT', 'ORD-101');
+$verified = PHPA::bkash()->fake()->verify($sim['transaction_id']);
+
+// Facade shorthands
+$res = PHPA::charge(25.00, 'USD', 'stripe', 'ORD-102', ['keys' => ['sk_test_...']]);
+$hook = PHPA::handleWebhook('stripe', $payload, $headers, ['secret' => 'whsec_...']);
 ```
 
-`charge`, `verify`, `execute`, `refund`, `webhook` support differs per gateway. Without a live merchant account, keys, approval, callback URL and the official provider contract, "an adapter exists" does not mean live payment is confirmed. Verify webhook signatures and keep order fulfillment idempotent. Private gateway overrides:
+`charge`, `verify`, `execute`, `refund`, `webhook` support differs per gateway. Without a live merchant account, keys, approval, callback URL and the official provider contract, "an adapter exists" does not mean live payment is confirmed. Verify webhook signatures and keep order fulfillment idempotent. You can also test payment gateways, webhooks, and couriers from the DevTools **Pay** tab (`PHMO::devtools()`). Private gateway overrides:
 
 ```php
-PHPA::extend('privatepay', fn() => $customGateway);
+PHPA::extend('privatepay', PrivatePayGateway::class);
 ```
 
 ### Courier
 
 ```php
 $profile = PHPA::courierProfile('pathao');
-$courier = PHPA::courier('pathao')
-    ->configure(['token' => 'merchant-token'])
-    ->sandbox(true);
+$courier = PHPA::courier('redx')
+    ->fake(); // or ->configure(['token' => 'merchant-token'])->sandbox(true)
 
-$result = $courier->track('CONSIGNMENT-ID');
+$parcel = $courier->create(['recipient_name' => 'Rahim', 'cod_amount' => 550]);
+$result = $courier->track($parcel['tracking_id']);
 ```
 
-The facade carries 10 Bangladesh and 10 international courier profiles. Check `courierAvailable()` and `courierProfile()` before the exact operation/profile. Merchant-specific contracts can be injected via `extendCourier()`. The tracking UI uses the same-origin secure helper in PHUI/PHJS.
+The facade carries 10 Bangladesh (Pathao, Steadfast, RedX OpenAPI, eCourier plus configurable carriers) and 10 international courier profiles. Check `courierAvailable()` and `courierProfile()` before the exact operation/profile. Merchant-specific contracts can be injected via `extendCourier()`. The tracking UI uses the same-origin secure helper in PHUI/PHJS.
 
 ## 14. PHFY notifications and Web Push
 
@@ -810,13 +813,13 @@ Below is the primary public API inventory. Dynamic gateway subclasses, QR intern
 | `PHDB` | database/ORM | `error`, `id`, `affected`, `checker`, `connect`, `disconnect`, `query`, `fast`, `first`, `scalar`, `save`, `insert`, `batchInsert`, `update`, `delete`, `select`, `find`, `specificSelect`, `getValue`, `getSpecificValue`, `addDB`, `createTable`, `dropTable`, `alterTable`, `truncateTable`, `findBy`, `search`, `columns`, `deleteBy`, `paginate`, `sum`, `avg`, `max`, `min`, `count`, `exists`, `api`, `transaction`, `clean`, `array`, `array_get`, `array_set`, `close` |
 | `PHDE` | debug/error | `enableErrorReporting`, `disableErrorReporting`, `customErrorHandler`, `debug`, `isDebug`, `errors`, `errorJSON`, `getType`, `displayErrors`, `api`, `apibar`, `file`, `memory` |
 | `PHED` | encryption | `hide`, `make`, `score`, `key` |
-| `PHEM` | SMTP/IMAP/POP3 | `smtp`, `imap`, `pop`, `smtpLogin`, `imapLogin`, `popLogin`, `smtpGet`, `imapSend`, `popSend`, `imapGet`, `popGet`, `smtpSend`, `showLog`, `queue`, `queueSend` |
+| `PHEM` | SMTP/IMAP/POP3 & Mail Studio | `smtp`, `imap`, `pop`, `smtpLogin`, `imapLogin`, `popLogin`, `smtpGet`, `imapSend`, `popSend`, `imapGet`, `popGet`, `smtpSend`, `send`, `showLog`, `getLog`, `testConnection`, `testSmtpConnection`, `testImapConnection`, `testPopConnection`, `renderTemplate`, `analyzeSpam`, `loadSavedProfile`, `saveProfiles`, `saveTemplate`, `listTemplates`, `deleteTemplate`, `queue`, `queueSend` |
 | `PHEV` | WebSocket/SSE/StreamUI | `allowWebWorker`, `initialize`, `start`, `restart`, `stop`, `running`, `clients`, `debugClients`, `getHandler`, `handler`, `message`, `broadcast`, `disconnect`, `initHeaders`, `sendSE`, `setRetry`, `stream`, `streamUInew`, `streamUI` |
 | `PHFY` | ntfy/Web Push | `configure`, `config`, `public`, `private`, `send`, `clientConfig`, `webPushCapability`, `cryptoCapability`, `registerRoutes`, `privateFeed` |
 | `PHJC` | component/view compiler | `fastUI`, `ui`, `icon`, `slot`, `layout`, `clearCache`, `view`, `includeView`, loop helpers, `share`, `directive`, `minify`, `metaPreset`, `breadcrumb`, `head`, `buildHead`, `newHTML`, `singleHTML`, `mergeHTML`, `p2j`, `h2p`, `css`, `generateId`, `import`, `header`, `body`, `streamJS`, `newJS`, `phjs`, `use`, `render`, builder magic methods |
 | `PHJS` | PHP→JS/PHJS bridge | typed values (`expr`, `value`, `arrayValue`, `object`, `template`), declarations, DOM, events, storage, network, application helpers, OAuth/2FA/payment helpers, control flow, function/class/module builders, `script`, `moduleScript`, `gen` |
 | `PHJT` | JWT | `key`, `rotate`, `algorithm`, `create`, `verify` |
-| `PHLS` | local SQLite state | `disconnect`, `setFile`, `checker`, `add`, `addIfAbsent`, `update`, `remove`, `expire`, `expireAllExpired`, `isExpired`, `getExpiredDetails`, `getActiveDetails`, `limitizer`, `get`, `getAll`, `remember`, `increment`, `decrement`, `flushByTag`, `removeAll` |
+| `PHLS` | local SQLite state | `disconnect`, `setFile`, `checker`, `add`, `set`, `addIfAbsent`, `update`, `remove`, `expire`, `expireAllExpired`, `isExpired`, `getExpiredDetails`, `getActiveDetails`, `limitizer`, `get`, `getAll`, `remember`, `increment`, `decrement`, `flushByTag`, `flushTag`, `removeAll` |
 | `PHML` | markup/composition | `share`, `partial`, `layout`, `block`, `yieldBlock`, `component`, `hasComponent`, `render`, `init`, `autoAssets`, `use`, `meta`, `title`, `js`, `css`, `uiConfig`, `head`, `footer`, `html`, `body`, `clearCache`, `process` |
 | `PHMO` | observability | `configure`, `config`, `requestId`, `traceId`, `isProbeRequest`, `registerRoutes`, `dashboard`, `report`, `health`, `metrics`, `log`, `finishRequest` |
 | `PHOB` | code-protection bridge | `capability`, `build`, `use`, `deviceID` |
@@ -956,6 +959,7 @@ In the list below, "no variables" means the class configuration is private and m
 | --- | --- |
 | `enableErrorReporting()` / `disableErrorReporting()` | Enable/disable PHP error reporting and the framework handler. Keep detailed display off in production. |
 | `customErrorHandler(...)` | Routes PHP warnings/errors into the framework error pipeline; normally not called directly. |
+| `captureThrowable(\Throwable $e): void` | Records a caught `Throwable`/`ParseError` into the error buffer and `PHMO` log when debug mode is enabled. |
 | `debug($state = true)` | Sets the runtime debug boolean; chain/config bootstrap entry point. |
 | `isDebug(): bool` | Returns the current debug state. Debug-only routes/UIs follow this value. |
 | `errors($state = true)` / `displayErrors($state = true)` | Apply the error capture/display policy. |
@@ -974,12 +978,12 @@ In the list below, "no variables" means the class configuration is private and m
 | --- | --- |
 | Bootstrap | `initialize($basePath)` sets a custom route base; `guard($config)` enables session/security shields; `listen($errorHandler)` dispatches asset/system/application routes and ends the request. |
 | HTTP routes | `get`, `post`, `put`, `patch`, `delete`, `head`, `options`, generic `add` register routes; each returns a fluent route object. |
-| Route composition | `group` prefix scope, `crud` standard CRUD, `gap` generated API pattern, `sgap` secure/generated API pattern. |
+| Route composition | `group` prefix scope, `ifHost($hosts, $callback)` host-scoped callbacks, `crud` standard CRUD, `gap` generated API pattern, `sgap` secure/generated API pattern. |
 | Fluent metadata | `name` route name, `middleware` authorization/transform chain, `header` response header, `mcp` gives the route MCP metadata. |
-| CSRF/security | `secure()` whether the request is secure; `getToken()` returns/creates the token; `csrfField()` hidden input; `regenerateToken()` rotates the token. |
+| CSRF/security | `secure()` whether the request is secure; `getToken()` returns/creates the token; `csrfField()` hidden input; `regenerateToken()` rotates the token; `csrf($enabled)` and `withoutCsrf()` enable/disable per-route CSRF. |
 | Proxy/IP | `trustProxies(array)` sets trusted proxies/CIDRs; `getUserIP()` validated client IP; `gatherHeaders()` normalized headers; `getGeolocationData()` available network/location context. |
 | Request context | `root()` base URL/path, `getCallbackContext()` active callback data, `gatherRequestData()` merged query/body/files, `routes()` route list, `route()` named/identifier lookup, `source()` route source metadata. |
-| Abuse control | `attempt()` event/user/IP attempt check and increment; `resetAttempt()` resets the counter after success. The guard's own rate limiting is PHLS-backed. |
+| Abuse control & CAPTCHA | `attempt()` event/user/IP attempt check and increment; `resetAttempt()` resets the counter after success. `recordCaptchaFailure`, `resetCaptchaFailures`, `getCaptchaFailures`, `isCaptchaRequired`, `issueCaptcha`, `verifyCaptcha`, `consumeCaptchaPass`, `enforceCaptcha`, `captchaMiddleware` provide adaptive 3-mode (SVG/Math/Shape) zero-bypass CAPTCHA. The guard's own rate limiting is PHLS-backed. |
 | Task/stream/channel | `task(...$tasks)` background-compatible task dispatch; `stream($provider)` streaming response; `channel($id)` worker channel; `publish($id,$command,$data)` channel message. |
 | Identity/tracking | `netKey`, `deviceKey`, `extractIdentityFromCookie`, `setIdentityCookie`, `userAgentInfo`, `track`, `footprint`, `decrypt`, `key` manage device/network identity and the encrypted footprint. |
 | SEO/PWA | `createSlug`, fluent `sitemap`, `allow`, `disallow`, `getSitemapRoutes`, `manifest`, `addSitemapEntry`, `addRobotsRule`. |
@@ -1008,6 +1012,7 @@ In the list below, "no variables" means the class configuration is private and m
 | Clients | `clients`, `debugClients`, `disconnect($clientId)`, `message($clientId,$message)`, `broadcast($message)`. |
 | Handlers | `handler($requestPath,$action,$handler)` binds event/route actions; `getHandler($message)` resolves the matching handler. |
 | SSE | `initHeaders`, `sendSE($data,$event,$id)`, `setRetry($ms)`, `stream($callback,$interval)`. |
+| Pub/Sub Transport | `usePhfy($topic,$title,$options)` wires PHFY/ntfy.sh transport; `useRedis($host,$port,$password,$prefix,$timeout)` configures Redis Pub/Sub transport. |
 | StreamUI | `streamUInew($key,$interval)` and `streamUI($name,$interval)` register live UI endpoints/bridges. |
 
 #### 17.2.6 `PHEM`
@@ -1018,10 +1023,11 @@ In the list below, "no variables" means the class configuration is private and m
 | --- | --- |
 | Server config | `smtp(host,port,secure)`, `imap(host,port,secure,folder)`, `pop(host,port,secure,folder)` set connection profiles. |
 | Login | `smtpLogin`, `imapLogin`, `popLogin` set the respective username/password. Do not log secrets. |
-| Read | `smtpGet`, `imapGet`, `popGet` collect messages/results by filter/limit. |
-| Send | `smtpSend`, `imapSend`, `popSend` run send operations with from/name/to/cc/bcc/subject/message. |
+| Read | `smtpGet`, `imapGet`, `popGet` collect messages/results by filter/limit (`ext-imap` with automatic native PHP TCP/SSL socket fallback). |
+| Send | `smtpSend`, `send`, `imapSend`, `popSend` run send operations with HTML/Plain `multipart/alternative`, attachments, Reply-To and optional auth. |
 | Queue bridge | `queue(...)` enqueues the current SMTP config + message into the private console queue; `queueSend($payload)` restores and delivers in worker context. |
-| Diagnostics | `showLog()` returns the protocol transaction log; do not expose sensitive content in production output. |
+| Diagnostics & Connection Test | `testConnection`, `testSmtpConnection`, `testImapConnection`, `testPopConnection` and `showLog()` / `getLog()` provide live TCP/TLS/AUTH diagnostics and credential-redacted transaction logs. |
+| Template & Spam Analysis | `renderTemplate`, `analyzeSpam`, `loadSavedProfile`, `saveProfiles`, `saveTemplate`, `listTemplates`, `deleteTemplate` plus `PHEM_Studio` (`studioHandler`, `studioMarkup`, `studioCss`, `studioScript`) power the DevTools `Mail` tab. |
 
 #### 17.2.7 `PHML`
 
@@ -1037,7 +1043,7 @@ In the list below, "no variables" means the class configuration is private and m
 
 **`PHML::init()` — bootstrap and auto-asset pipeline:** `index.php` must call `PHML::init()` **once** before `PHRO::listen()`. It sets meta defaults and opens an output buffer whose callback is `PHML::process()`. At request end `process()` takes the buffered HTML and: (1) runs PHCS — builds the per-route CSS cache file (`src/cache/css/<route>.css`) from used utility classes, (2) runs PHJS — builds the per-route JS cache file from `data-phjs`/`x-on` directives, (3) injects SEO `meta` tags, `<link>` (CSS) and, when `autoAssets` is on, `<script src="/app.js">` (the PHJS runtime). If the content already contains `<html>…</head>…</body>`, injection happens inside them; otherwise the shell is built.
 
-- To serve the runtime, the `/app.js` route must be registered separately (`PHJC::app('/app.js', producer)` returning canonical `src/js/PHJS-min.php`).
+- To serve the runtime, the `/app.js` route must be registered separately (`PHJC::app('/app.js', producer)` returning canonical `src/js/PHJS.php`).
 - `PHML::autoAssets(false)` disables the auto `<script src="/app.js">` tag (to place your own script).
 - Under `php -S` (without a router), extension-less `/app.js` is treated as a static file and 404s; Apache/nginx rewrite routes it correctly. CSS cache files are real files and serve everywhere.
 - Calling `init()` again in the same request does not duplicate the buffer (`$bufferStarted` guard).
@@ -1074,16 +1080,17 @@ In the list below, "no variables" means the class configuration is private and m
 | Network/app | `fetch`, `appReady`, `appNavigate`, `appLink`, `appApi`, `appRoutePath`, `appRequest`, `appUpload` bridge the PHJS request/router. |
 | UI/service helpers | `appToast`, `appModal`, `appProgress`, theme, validation, SEO, i18n, store/DB sync, search/index, hardware/DRM, filesystem, media/chart, worker, inspector, palette, accessibility trap, design, time, animation, font, AI, XR, PWA, hydrate. |
 | Auth/payment helpers | `appAuthTotp`, `appOAuthStart`, `appOAuthCallback`, `appTwoFactorSubmit`, `appPaymentStart`, `appPaymentStatus` generate same-origin/CSRF/idempotent UI flows; they do not replace server verification. |
+| App utility pack | `appStream`, `appStreamPost`, `appStreamAbort`, `appJobPoll`, `appJobStop`, `appCopy`, `appShare`, `appCountdown`, `appMask`, `appDirtyGuard`, `appSpeechListen`, `appSpeechSpeak`, `appImageCompress`, `appInfinite` — Fetch SSE/NDJSON streaming, background job status polling (`APP.jobs`), clipboard/Web Share (`APP.clipboard`, `APP.share`), OTP countdown (`APP.countdown`), input mask (`APP.mask`), dirty-form/SPA navigation guard (`APP.dirty`), speech recognition/TTS (`APP.speech`), client-side Canvas image compression (`APP.imageCompress`), and IntersectionObserver infinite scroll (`APP.infinite`). Self-contained for end-user apps without third-party runtimes. |
 | Typed compiler | `expr`, `value`, `translate`, `arrayValue`, `object`, `template`, `statement`, `program`, `compile`, `module`, `build` turn PHP values/AST into safe JS. |
 | Flow/function/class | `arrow`, `functionDef`, `assign`, `returnValue`, `throwValue`, `awaitValue`, `invoke`, `construct`, `dynamicImport`, `ternary`, `ifBlock`, loops, `switchBlock`, `tryCatch`, `classDef`. |
 | Modules/scripts | `importModule`, `exportDefault`, `exportNamed`, `call`, `script`, `moduleScript` build ES module/script output. |
 | Browser conveniences | `confirm`, `prompt`, `open`, `back`, `print`, `focus`, `blur`, `scrollTo`, `copy`, `stopPropagation`, `matchMedia`, `raf`, `geolocation`, `debounce`, `throttle` — pure browser-JS emitters (no runtime subsystem needed); companions to `alert`/`redirect`/`reload`. |
 
-The browser-side `APP` runtime subsystems — state, directive compiler, component lifecycle, request de-duplication, SPA, CSS preparation, page cache, keymap, accessibility, PWA, PHFY, devtools — are described in section 10. The canonical source is always `src/js/PHJS-min.php`.
+The browser-side `APP` runtime subsystems — state, directive compiler, component lifecycle, request de-duplication, SPA, CSS preparation, page cache, keymap, accessibility, PWA, PHFY, and declarative `[ph-stream]`, `[ph-job-poll]`, `[ph-copy]`, `[ph-share]`, `[ph-countdown]`, `[ph-mask]`, `[ph-dirty-guard]`, `[ph-voice-input]`, `[ph-speak]`, `[ph-infinite]` directives — are described in section 10. The canonical source is always `src/js/PHJS.php`.
 
 **PHJS usage guide:**
 
-*1) Runtime wiring:* calling `PHML::init()` in `index.php` auto-injects `<script src="/app.js">` into every HTML response; PHRO itself serves the `/app.js` route (`src/js/PHJS-min.php`). Nothing else must be added.
+*1) Runtime wiring:* calling `PHML::init()` in `index.php` auto-injects `<script src="/app.js">` into every HTML response; PHRO itself serves the `/app.js` route (`src/js/PHJS.php`). Nothing else must be added.
 
 *2) Declarative actions (HTML attribute):* put `phjs="event: instruction"` or `x-on:event="instruction"` on an element and the runtime executes it. Supported verbs: `toggle <sel>`, `open/close <sel>`, `show/hide <sel>`, `addClass/removeClass/toggleClass`, `toast "msg"`, `navigate <url>`, `redirect <url>`, `scroll <sel|top|bottom>`, `copy <text>`, `confirm <msg>`, `store <key> <value>`, `emit <event>`, `fetch <url>`, `submit`, `set`, `theme <name>`, `switch`, `tab`, `modal`.
 ```php
@@ -1151,6 +1158,7 @@ PHUI::ui('ui:button-primary', ['slot' => 'Save', 'phjs' => ['click' => 'toast "S
 | `remove` / `removeAll` | Remove one or all values. |
 | `isActive`, `getExpiryTime`, `expireAll` | Expiry checks and expired-value cleanup. |
 | `regenerateId()` | Rotates the session ID to prevent fixation; use after login/privilege change. |
+| `useFiles`, `usePhls`, `useDatabase`, `useRedis`, `driver`, `clusterHandler` | Configures shared multi-server session handlers backed by `PHLS`, shared SQL (`PHDB`), or pure-PHP TCP Redis. |
 
 #### 17.2.13 `PHLS`
 
@@ -1159,10 +1167,11 @@ PHUI::ui('ui:button-primary', ['slot' => 'Save', 'phjs' => ['click' => 'toast "S
 | Method group | Work |
 | --- | --- |
 | Storage lifecycle | `setFile($path)` custom DB path before the first connection; `disconnect()` releases the connection; `checker()` integrity/WAL/write health report. |
-| CRUD/TTL | `add`, `addIfAbsent`, `update`, `remove`, `get`, `getAll`, `expire`, `isExpired`, expiry detail methods. |
+| CRUD/TTL | `add` (`set` alias), `addIfAbsent`, `update`, `remove`, `get`, `getAll`, `expire`, `isExpired`, expiry detail methods. |
 | Cleanup | `expireAllExpired()` removes expired rows; `removeAll()` removes selected/all local data. Scope carefully. |
 | Rate/atomic | `limitizer(...)` rate window/block state; `increment`/`decrement` atomic counters. |
-| Cache | `remember($key,$ttl,$callback,$tags)` cache-aside; `flushByTag($tag)` invalidates related cache. |
+| Cache | `remember($key,$ttl,$callback,$tags)` cache-aside; `flushByTag($tag)` (`flushTag` alias) invalidates related cache. |
+| Cluster Backend | `useSqlite()` restores single-host SQLite; `useDatabase($table,$tagTable)` switches to shared `PHDB` cluster tables and `useRedis(...)` enables the zero-extension Redis RESP2 backend (`clusterDriver()`). |
 
 The default path is private storage under `.mystack`. When lock retries are exhausted or the DB is malformed, preserve the caller-facing non-fatal fallback and the checker/recovery behavior.
 
@@ -1182,14 +1191,15 @@ The default path is private storage under `.mystack`. When lock retries are exha
 | Method group | Work |
 | --- | --- |
 | Status/connection | `connect`, `disconnect`, `close`, `checker`, `error`, `id`, `affected` connection and last-operation state. |
-| Query | `query($sql,$params,$single)`, `specificSelect`, `first`, `scalar`, value helpers — always use placeholders in raw SQL. |
+| Query | `query($sql,$params,$single)`, `querySystem($sql,$params,$single)`, `specificSelect`, `first`, `scalar`, `table($table)` (`PHDB_Query` fluent builder: `where`/`whereIn`/`whereNotIn`/`orWhereIn`/`whereBetween`/`whereGroup`/`whereFullText`/`join`/`groupBy`/`having`/`distinct`/`orderBy`/`paginate`/`with`/`stream`/`chunk`/`lockForUpdate`/`withoutTrashed`/`onlyTrashed`/`firstOrCreate`/`updateOrCreate`), `quoteName`, `enableQueryLog`, `getQueryLog`, `flushQueryLog` — always use placeholders in raw SQL. |
+| ORM Relations | `relate`, `hasOne`, `hasMany`, `belongsTo`, `belongsToMany`, `loadRelations` (with nested `posts.comments` chains), `clearRelations` — batch eager loading preventing N+1 queries. |
 | Streaming | `fast($sql,$params,$columns): Generator` unbuffered row stream; no query on the same connection during iteration. |
-| Write | `save` upsert-like save, `insert`, `batchInsert`, `update`, `delete`, `deleteBy` prepared writes. Respect the empty-where/all-delete guard. |
-| Read | `select`, `find`, `findBy`, `search`, `columns`, `exists`, `paginate` filtered/prepared reads. |
+| Write | `save` upsert-like save, `insert`, `batchInsert`, `update`, `increment`, `decrement`, `softDelete`, `restore`, `delete`, `deleteBy`, `timestamps($enabled)` prepared writes. Respect the empty-where/all-delete guard. |
+| Read | `select`, `find`, `findBy`, `search`, `columns`, `primaryKey`, `tables`, `exists`, `paginate` filtered/prepared reads. |
 | Analytics | `sum`, `avg`, `max`, `min`, `count` aggregate results. |
-| Database/schema | `addDB`, `createTable`, `alterTable`, `dropTable`, `truncateTable` database/schema lifecycle. Destructive operations need explicit approval and backups. |
-| API/transaction | `api` table result API envelope; `transaction(callable)` atomic commit/rollback. |
-| Maintenance | `clean($table,$options)` bounded cleanup/maintenance. |
+| Database/schema | `addDB`, `createTable`, `alterTable`, `dropTable`, `truncateTable`, `indexes`, `createIndex`, `dropIndex`, `diffSchema`, `syncSafe`, `applyMigration`, `rollbackMigration`, `appliedMigrations` — `syncSafe()` inspects schema diffs and applies non-destructive additive updates with tracked `_phdb_migrations` rollbacks. |
+| API/transaction | `api` table result API envelope; `transaction(callable)` atomic commit/rollback and nested `SAVEPOINT`s. |
+| Maintenance & Data Studio | `clean($table,$options)` bounded cleanup/maintenance; `studioHandler`, `studioMarkup`, `studioCss`, `studioScript` — DevTools `Data` tab phpMyAdmin + HeidiSQL + Builder DB studio UI & handler (debug-gated). |
 | JSON/array columns | `array($action,...)`, `array_get`, `array_set` safely read/write nested values in encoded columns. |
 
 **Multi-driver (opt-in):** `PHDB::$driver` is only `'mysqli'` (default), `'sqlite'` or `'pgsql'`. The mysqli path is untouched line by line; `'sqlite'` and `'pgsql'` give identical return shapes for connect/query/fast/CRUD/transaction/createTable/checker (SQLite is backtick and `?` placeholder compatible). Limitations: `clean()`, FULLTEXT `MATCH...AGAINST` and schema-sync reorder/type-change are mysqli-only; on other drivers they return clear errors/no-ops and never silently wrong results. `createTable()` on sqlite creates plus adds missing columns. pgsql details below.
@@ -1208,7 +1218,8 @@ The default path is private storage under `.mystack`. When lock retries are exha
 | `cross($enable,$origin,$credentials)` | Activates the framework CSP/CORS policy; true is self-aware, an array is an explicit allowlist. |
 | `status($code,$msg)` | Sets/emits the HTTP status and an optional message. |
 | `file($name,$length)` | File response headers. |
-| `livemap($url,$skipList,$limit,$time)` | Request/network visualization route/UI; debug-only. |
+| `livemap($url,$skipList,$limit,$time)` | Request/network visualization route/UI used in debug or authorized DevTools. |
+| `liveMapHostInfo()` | Resolves server/host IP and geolocation metadata array for LiveMap. |
 | `stream($sleep,$type,$callback)` | Incremental response stream. |
 
 #### 17.2.16 `PHQR`
@@ -1266,8 +1277,9 @@ The default path is private storage under `.mystack`. When lock retries are exha
 
 | Method | Work |
 | --- | --- |
-| `initialize($state='/cdn',$css,$js,?callable $authorize)` | Registers the manager route, storage paths and authorization. Provide an authorizer for the remote UI. |
+| `initialize($state='/cdn',$css,$js,?callable $authorize)` / `setAuthorize(?callable $authorize)` | Registers or updates the manager route, storage paths and authorization. Provide an authorizer for the remote UI. |
 | `handleRequest()` | Validates and dispatches search/install/update/remove requests; normally reached from the initialize route. |
+| `renderWebUI($apiBase)` / `webUI($apiBase)` | Returns (`renderWebUI`) or outputs (`webUI`) the responsive CDN package manager UI. |
 | `get($package,$type,$skipPKG,$skipFILE)` | Collects installed/remote package metadata or selected assets (returns an array). |
 | `use($package,$type,$skipPKG,$skipFILE,$defer)` | Produces installed CSS/JS tags/output. |
 
@@ -1305,6 +1317,12 @@ Install/update keeps staging, safe filename/path filters, atomic activation and 
 | `socialProviders(): array` | Returns the built-in OAuth/OIDC provider/mode catalog. |
 | `socialUrl($provider,$config): array` | Builds the state/PKCE/nonce-aware authorization URL/context. |
 | `listenCallback($route,$configs,$onSuccess)` | Registers the provider callback route, validates/normalizes state/code/token/userinfo and runs the success callback. |
+| `loginSession($user,$sessionKey,$regenerate): array` | Stores authenticated user and role in `PHSE` session after stripping secret fields. |
+| `currentUser($sessionKey): ?array` | Returns the authenticated user from `PHSE` session or Bearer JWT. |
+| `logoutSession($sessionKey): void` | Clears session auth state and rotates the session ID. |
+| `hasRole($roles,$user,$sessionKey): bool` | Checks whether an active user holds one of the allowed roles. |
+| `roleMiddleware($allowedRoles,$options): callable` | Returns a server-side `PHRO` authentication and RBAC role guard closure. |
+| `roleMatrix(): array` | Returns the canonical RBAC role-to-capability map. |
 
 #### 17.2.25 `PHOP`
 
@@ -1320,11 +1338,12 @@ Note: `video(...)` requires host `exec()` enabled and an `ffmpeg` binary on PATH
 
 | Method group | Work |
 | --- | --- |
-| Provider config | `setAccounts`, `setPriority`, `setModels`, `setTimeout`, `getModels` configure/read credentials/model/fallback order. |
+| Provider config | `setAccounts`, `addAccount`, `setPriority`, `setModels`, `setTimeout`, `setCooldown`, `setFallback`, `getModels` configure/read credentials, custom GPT endpoints, model lists, cooldowns and fallbacks. |
 | Process lifecycle | `registerBridgeProcess`, `getBridgeProcess`, `cleanup` track and release external bridge processes/pipes. |
-| AI endpoints | `serve($prefix,$apiKey)`, `clusterAPI($path,$apiKey)` compatible API routes; `cluster($input,$options)` provider selection/fallback execution. |
-| MCP | `routes`, `tool`, `prompt`, `resource`, `resourceTemplate`, `alias`, `middleware`, `handleRequest` register/dispatch MCP capabilities. The builder's `middleware()` and `retries()` give per-item policy. |
-| Bridge | `bridge($target,$method,$params,$options)` guarded local/remote bridge call. Keep URL allowlist, TLS, timeout, response size and SSRF boundaries. |
+| AI endpoints & helpers | `serve($prefix,$apiKey)`, `clusterAPI($path,$apiKey)` OpenAI (`/chat/completions`, `/responses`, `/models`), Anthropic, Gemini and Ollama routes; `cluster`, `chat`, `stream`, `ask`, `json`, `embed`, `cosineSimilarity` automatic failover, PHLS TTL response cache (`cache_ttl`), agentic tool-calling loop (`auto_tools`), SSE streaming and vector/structured helpers; `isAccountInCooldown`, `markAccountCooldown`, `clearCooldowns` cooldown management; `local($ns)`, `localWidget($options)`, `localRoutes($prefix,$options)`, `useLocalFallback($enabled,$ns)`, `PHAI_Local::languageRegistry()`, `learnIncremental`, `reviewQueue`, `resolveReview`, `extractRelations`, `setPersona`, `getPersona`, `setInstructions`, `getInstructions`, `setFallbackNamespace`, `getFallbackNamespace`, `setAutoFallback`, `splitCompoundWord`, `parseNegationScope`, `extractAndStoreAutoFacts`, `trainBpeFromCorpus`, `bpeSegment`, `discoverTopics`, `recordExpertFeedback`, `getBanditStats`, `induceTemplatesFromDocs`, `autoTuneThreshold`, `getOptimalThreshold`, `think`, `consolidate`, `scheduleConsolidation`, `setWebAccess`, `getWebAccess`, `fetchWebPage`, `learnFromUrl`, `webSearch` `.mystack/phai-model.sqlite`-backed Top-100+ language 5-layer Neuro-Symbolic Offline AI (`samples_fts`/`kg_fts` BM25, 64-dim LSA + 64-dim PPMI dense word vectors, Ternary ELM, Liquid Reservoir, MoE, Temperature Calibration + OOD/Margin Guard, Active Learning `review_queue` & Passive-Aggressive incremental learning, Multi-Clause Splitting, Multi-Hop KG + conditional filters, Safe Math/Percentage & KG Comparative Symbolic Reasoning, Multi-Turn Coreference, Hybrid BM25+PPMI Multi-Doc RAG Synthesis, 1–5 Generative Candidate Synthesis & Reranker, 128k+ Episodic Memory, and sandboxed Tool/MCP/API/Framework calls). |
+| MCP | `routes`, `tool`, `prompt`, `resource`, `resourceTemplate`, `alias`, `middleware`, `handleRequest`, `registeredMcp` register/inspect/dispatch MCP capabilities. The builder's `middleware()` and `retries()` give per-item policy. |
+| Bridge | `bridge($target,$method,$params,$options)`, `isSafeRemoteUrl($url)` guarded local/remote bridge call. Keep URL allowlist, TLS, timeout, response size and SSRF boundaries. |
+| AI Studio (DevTools `AI` tab) | `studioHandler($input)`, `studioMarkup($dataUrl)`, `studioCss()`, `studioScript($dataUrl)` power the DevTools `AI` tab for dataset management, 1-Click Top-7 Languages Persona + GK (56,000 examples + Markov) training, manual & multi-format file import (`.json/.jsonl/.csv/.tsv/.txt/.md` with `{$var|Default}` and `{{tool_xxx}}` dynamic template support), starter presets, Templates/Slots + Live `PHDB` Stock/Price Lookup + MCP/Framework Actions manager, 5-layer & 1–5 Candidate Reranker visualizer (`inspectPipeline`), chat simulator and K-Fold/Confusion Matrix UI. |
 | Instance | `getInstance()` returns the shared PHAI service. |
 
 #### 17.2.27 `PHAP`
@@ -1395,21 +1414,26 @@ PHUI::ui('ui:alert-info', ['title' => 'Heads up', 'slot' => 'Body text', 'class'
 
 #### 17.2.29 `PHPA`
 
-**Work:** a payment gateway factory/capability layer and a courier adapter registry. The facade has no public variables; returned gateway/courier objects provide fluent methods.
+**Work:** a payment gateway factory/capability layer, local fake simulator and courier adapter registry. The facade has no public variables; returned gateway/courier objects provide fluent methods.
 
 | Facade method | Work |
 | --- | --- |
-| Dynamic `PHPA::gatewayName()` | Returns a registered gateway adapter instance, e.g. `stripe`, `paypal`, `bkash`. Handle unknown names. |
-| `available()` | Registered payment gateway list. |
-| `gatewayCapabilities($name)` | Whether charge/verify/refund/webhook/sandbox etc. are supported. |
-| `extend($name,$factory)` | Registers/overrides a custom/private payment adapter. |
+| Dynamic `PHPA::gatewayName()` / `gateway($name)` | Returns a registered gateway adapter instance, e.g. `stripe`, `paypal`, `bkash`, `eps`, `paystack`, `flutterwave`, `paddle`, `lemonsqueezy`, `braintree`. |
+| `available()` / `gatewayProfiles()` | Registered 35 payment gateways and region/key/capability profile metadata. |
+| `gatewayCapabilities($name)` | Whether charge/verify/refund/webhook/sandbox/fake are supported. |
+| `charge($amount,$currency,$gateway,$orderId,$options)` / `verify($gateway,$txId,$options)` / `refund($gateway,$txId,$amount,$options)` | Static payment shorthand helpers. |
+| `handleWebhook($gateway,$payload,$headers,$context)` | Unified webhook signature verification and replay guard. |
+| `fake($enabled)` / `isFake()` | Global local simulator mode toggle for key-free testing. |
+| `sandboxHistory($limit)` / `clearSandboxHistory()` / `recordSandboxEntry()` / `findSandboxEntry()` | `PHLS`-backed simulated payment/parcel ledger helpers. |
+| `extend($name,$className)` | Registers/overrides a custom/private payment adapter. |
 | `courier($name)` | Returns a `PHPACourierInterface` adapter. |
-| `courierAvailable()` / `courierProfile($name)` | Courier list and official/config profile metadata. |
-| `extendCourier($name,$profileOrFactory)` | Adds/overrides a custom carrier contract. |
+| `courierAvailable()` / `courierProfile($name)` | 20 (10 BD + 10 Global) courier list and official/config profile metadata. |
+| `extendCourier($name,$factory)` | Adds/overrides a custom carrier contract. |
+| `studioHandler()` / `studioMarkup()` / `studioCss()` / `studioScript()` | DevTools `Pay` tab (Payment, Webhook & Courier Tester Studio). |
 
-**Payment adapter contract:** `setKeys`, `setLogic`, `setRefundLogic`, `setWebhookLogic`, `setTransport`, `sandbox`, `charge`, `verify`, and per adapter `execute`, `refund`, `webhook`. Not every adapter supports every operation.
+**Payment adapter contract:** `setKeys`, `setLogic`, `setRefundLogic`, `setWebhookLogic`, `setTransport`, `sandbox`, `fake`, `isFake`, `charge`, `verify`, and per adapter `execute`, `refund`, `webhook`. Not every adapter supports every operation.
 
-**Courier contract:** `setKeys`, `configure`, `sandbox`, `setTransport`, `create`, `track`, `rate`, `cancel`, `label`, `pickup`, generic `call`, `capabilities`. Provider profiles give default endpoint/auth mapping; use `configure`/a custom adapter when the merchant contract differs.
+**Courier contract:** `setKeys`, `configure`, `sandbox`, `fake`, `isFake`, `setTransport`, `create`, `track`, `rate`, `cancel`, `label`, `pickup`, generic `call`, `capabilities`. Provider profiles give default endpoint/auth mapping; use `configure`/a custom adapter when the merchant contract differs.
 
 #### 17.2.30 `PHFY`
 
@@ -1433,17 +1457,134 @@ PHUI::ui('ui:alert-info', ['title' => 'Heads up', 'slot' => 'Body text', 'class'
 
 | Method | Work |
 | --- | --- |
-| `configure($options): array` | Configures enabled, health/ready routes, request logging, file size and the `.mystack` log directory; retention keeps the last 90 days. |
+| `configure($options): array` | Configures enabled, health/ready routes, `require_database`, request logging, file size and the `.mystack` log directory; retention keeps the last 90 days. |
 | `config(): array` | Effective config. |
 | `requestId()` / `traceId()` | Current request correlation IDs; generated/incoming trace context as applicable. |
 | `isProbeRequest(): bool` | Whether the current path is a health/ready probe; reduces normal-request metric noise. |
 | `registerRoutes()` | Registers `/health` and `/ready` (or configured paths). |
+| `devtools($route,$password,$enabled,$options)` | Mounts the unified DevTools hub (`Overview`, `Monitor`, `LiveMap`, `API Bar`, `CDN`, `Builder`). |
 | `dashboard($url)` | Responsive read-only log/problem UI; the route is not registered when debug is false. |
 | `report($date,$limit,$level,$search)` | Bounded log entries, groups, files/lines/details report. |
-| `health($withDependencies)` | Liveness or PHLS/PHDB readiness array. Dependency failure means ready=false. |
+| `health($withDependencies)` | Liveness or PHLS/PHDB readiness array. Database failure sets `ready=false` when configured or when `require_database => true`; unconfigured databases do not fail readiness. |
 | `metrics($date)` | Request count, error rate, latency average/p95 and status summary. |
 | `log($level,$event,$context)` | Atomically appends/rotates a structured JSON line. Do not pass secret context. |
 | `finishRequest()` | Final latency/status/memory/request metadata log at shutdown; may be registered automatically. |
+
+#### 17.2.32 `PHPB`
+
+**Work:** MyStack-native visual and code page builder inside DevTools (`Builder` tab) for creating, editing, connecting, previewing, routing, and deleting flat `component/*.php` (Layout, Page, View, Component) and `app/*Controller.php` files. No public configuration variables.
+
+| Method | Work |
+| --- | --- |
+| `configure($options)` | Configures enabled state, `.mystack` storage path, revision history limit, and route blocklist. |
+| `config(): array` | Returns the effective normalized PHPB configuration. |
+| `isEnabled(): bool` | Reports whether the PHPB runtime is enabled. |
+| `registerRoutes(): int` | Auto-mounts active Builder routes from `.mystack/phpb.json` onto `PHRO::listen()`. |
+| `handleApi($action,$input): array` | Dispatches authenticated DevTools Builder API actions (`builder_bootstrap`, `builder_save`, `builder_lint`, `builder_format`, `builder_scaffold_backend`, etc.). |
+| `renderPreview($payload): string` | Renders sandboxed Live Review HTML through `PHJC`, `PHML`, and `PHCS`. |
+| `listAll(): array` | Lists flat `component/*.php`, `app/*.php`, connections, routes, and blueprints. |
+| `load($name,$scope): array` | Loads source code, saved Canvas state, metadata, and revision history for an artifact. |
+| `save($payload): array` | Compiles visual or code input and atomically writes the artifact with snapshot history. |
+| `delete($name,$scope,$force): array` | Checks dependencies and deletes the artifact (or removes dependents when forced). |
+| `history($name,$scope): array` | Lists saved revision snapshot metadata for rollback. |
+| `restore($name,$versionId,$scope): array` | Restores an artifact to an earlier revision snapshot. |
+| `lintSource($code,$scope): array` | Checks PHP `TOKEN_PARSE` syntax and PHJC directive pairs to return Ace annotations. |
+| `formatSource($code,$lang): string` | Auto-formats PHP/PHJC/HTML/CSS/JS source code cleanly. |
+| `compileToMyStack($design): string` | Compiles visual HTML/CSS/JS output into idiomatic `@extends/@section/@component` templates. |
+| `extractVisualFromCode($code): array` | Splits source templates into editable HTML, CSS, and JS segments. |
+| `extractMeta($code): array` | Extracts `@extends`, `@yield`, `@section`, `@component`, template variables, and methods. |
+| `scaffoldController($spec): array` | Scaffolds a flat `app/*Controller.php` handler (`PHVD` + CSRF) and optional route. |
+| `saveConnection($payload): array` | Updates parent layout and backend controller bindings. |
+| `saveRoute($payload): array` | Creates or updates a PHPB-managed `PHRO` route. |
+| `deleteRoute($id): array` | Deletes a PHPB-managed route by ID. |
+| `phuiCatalog($query,$group,$limit): array` | Searches live `PHUI` components and returns studio block snippets. |
+| `mediaLibrary($folder): array` | Scans `src/{img,video,audio,doc,files,upload}` media folders cleanly. |
+| `uploadMedia($folder,$file): array` | Validates extension/size and stores uploaded media in `src/*`. |
+| `deleteMedia($folder,$relPath): array` | Safely deletes a validated media file from `src/*`. |
+| `aiGenerateUi($payload): array` | Generates responsive UI or PHP controller code from a prompt via `PHAI` or local synthesis. |
+| `applyBlueprint($blueprintId,$targetName,$overwrite,$options): array` | Installs Role Auth and A-Z starter blueprint files and routes cleanly. |
+| `starterCatalog(): array` | Returns the complete A-Z starter catalog with categories, modes, and routes. |
+| `resolveStarterSlug($slug): string` | Resolves starter slugs and aliases (`lms`, `spa`, `pwa`) to canonical blueprint IDs. |
+| `flowCatalog(): array` | Returns 1,000+ Frontend (PHJS/DOM/Motion/Request) and Backend (PHP/PHRO/PHDB/PHAU) Visual Flow node schemas. |
+| `flowPresetsCatalog(): array` | Returns 1,080+ searchable Frontend and Backend workflow preset definitions. |
+| `compileFlowToFrontendJs($graph): string` | Compiles a Frontend Visual Flow graph into selector-aware, SPA-safe JavaScript/PHJS. |
+| `compileFlowToBackendPhp($graph,$context): array` | Compiles a Backend Visual Flow graph into static controller PHP and route metadata. |
+| `applyFlow($payload): array` | Compiles and atomically saves Visual Flow output and graph state into `component/` or `app/`. |
+| `studioMarkup($dataUrl): string` | Returns the DevTools `Builder` workspace HTML markup. |
+| `studioCss(): string` | Returns the scoped Studio CSS styles. |
+| `studioScript($dataUrl): string` | Returns the GrapesJS + Ace IDE + MyStack completer bootstrap script. |
+| `bootProjectRuntime($forceDb): void` | Applies persisted DB, SMTP, and Global Theme Token settings from `.mystack/` onto the framework runtime. |
+| `defaultThemeTokens(): array` | Returns default Global Design Tokens compatible with PHUI and Tailwind utility themes. |
+| `getThemeTokens(): array` | Returns persisted Global Design Tokens (colors, fonts, radius, container). |
+| `saveThemeTokens($input): array` | Atomically saves Global Design Tokens from Studio. |
+| `themeTokensCss(): string` | Compiles Design Tokens into CSS custom properties and semantic PHUI utility overrides. |
+| `getPublicSettings(): array` | Returns non-secret site, DB, and SMTP settings summary for the Studio Config UI. |
+| `saveProjectSettings($input): array` | Persists site identity and optional SMTP configuration privately inside `.mystack/`. |
+| `testMailSend($input): array` | Sends an SMTP verification email through `PHEM` using saved credentials. |
+| `phuiPropsInspect($slug,$props): array` | Extracts `PHUI` placeholder schema and returns live re-rendered HTML with custom props. |
+| `dbStatus(): array` | Inspects live `PHDB` driver connectivity, tables, columns, and row counts. |
+| `dbSaveConfig($input): array` | Saves and tests SQLite / MySQL / PostgreSQL connection config securely inside `.mystack/`. |
+| `dbSaveTable($input): array` | Creates or syncs database tables visually via `PHDB::createTable` / `syncSafe`. |
+| `dbDropTable($input): array` | Drops a database table after explicit confirmation. |
+| `dbRows($input): array` | Fetches paginated rows and column metadata for the Studio table browser. |
+| `dbSaveRow($input): array` | Inserts or updates a record in a database table. |
+| `dbDeleteRow($input): array` | Deletes a record by ID from a database table. |
+| `formToDb($input): array` | Scans form inputs to 1-click generate a `PHDB` table, CSRF/PHVD controller, and POST route. |
+| `generateAdminCrud($input): array` | Generates a full Admin CRUD controller, responsive view, CSV export, and role-protected routes from any DB table. |
+| `runSiteWizard($input): array` | Guided wizard generating shared `SiteLayout`, multi-page views, DB tables, repeaters, and `PHRO` routes. |
+| `testEndpoint($input): array` | Runs sandboxed live endpoint/controller tests inside Studio and reports status, timing, and output. |
+| `preflightAudit(): array` | Runs production Go-Live readiness and security checks (`debug`, `.htaccess`, `DB`, `CSRF`). |
+| `preflightApplyFix($input): array` | Applies safe automated fixes reported by the Pre-Flight checklist. |
+
+#### 17.2.33 `PHWK`
+
+**Work:** Unified background job worker, priority queue manager, 5-field System Cron scheduler, automatic Execute-by-Request runner (default `on_request=true`), constant-time secret-protected project-scoped Web Cron URL (`/{PHCO::pre()}phwk/cron`), async AI task execution, and `cron-job.org` REST API client backed by `.mystack/console.sqlite` and DevTools `Worker` tab. Public property: `$cronJobOrgTransport` (mockable test transport).
+
+| Method | Work |
+| --- | --- |
+| `defaultWebCronRoute(): string` | Resolves the project-scoped default Web Cron route (`/{PHCO::pre()}phwk/cron`) via `PHCO::pre()`. |
+| `configure($options): array` | Configures runtime modes (`on_request`, `request_mode`, `web_cron_route`, `secret`, `queues`, `db_path`). |
+| `config(): array` | Returns effective merged PHWK configuration including persisted Studio settings. |
+| `enableOnRequest($enabled): void` | Toggles automatic Execute-by-Request execution cleanly. |
+| `boot(): void` | Registers non-blocking web shutdown runner once on non-CLI HTTP requests. |
+| `resolveDbPath(): string` | Resolves `.mystack/console.sqlite` storage path cleanly. |
+| `db(): PDO` | Opens unified SQLite WAL connection with backward-compatible worker/cron schema upgrades. |
+| `disconnect(): void` | Closes cached PDO connection safely. |
+| `register($name,$handler): void` | Registers a named worker callback for queued or scheduled execution. |
+| `before($hook)` / `after($hook)` / `onFailed($hook)` | Registers lifecycle hooks around job execution and final failure. |
+| `push($job,$payload,$options): int` | Dispatches a job with priority queue, retry cap, delay, timeout, or chain metadata. |
+| `later($delaySeconds,$job,$payload,$options): int` | Queues a job delayed by `$delaySeconds`. |
+| `async($job,$payload,$options): int` | Fluent alias for `push()` returning numeric job ID. |
+| `defer($callback,$payload): void` | Defers an in-memory closure to execute cleanly right after HTTP response flush. |
+| `chain($steps,$options): array` | Enqueues sequential chained jobs forwarding `__prev_result` across steps. |
+| `batch($jobs,$options): array` | Dispatches a tracked batch with 0–100% progress tracking and optional `then` completion job. |
+| `ai($promptOrSpec,$options): int` | Queues async offline `PHAI::local()` or `PHAI::cluster()` requests without blocking HTTP clients. |
+| `webhook($url,$payload,$options): int` | Dispatches SSRF-safe HTTPS webhook deliveries with retry/backoff. |
+| `mail($from,$name,$to,$cc,$bcc,$subject,$message,$delay,$tries): array` | Delegates email delivery cleanly onto the unified `.mystack/console.sqlite` queue via `PHEM`. |
+| `cron($name,$expression,$handler,$options): PHWK_Schedule` | Registers a fluent 5-field cron or `@hourly`/`@daily`/`@every:N` runtime schedule. |
+| `every($name,$seconds,$handler,$options): PHWK_Schedule` | Registers a fluent interval schedule in seconds. |
+| `updateMemoryScheduleMeta($name,$patch)` / `persistMemorySchedule($name)` | Updates fluent schedule overlap/timezone options and optionally persists to SQLite. |
+| `saveSchedule($name,$expression,$target,$options): array` | Persists or updates a SQLite cron schedule (`cli`, `php`, `url`, or `ai`). |
+| `removeSchedule($name): bool` | Deletes a persisted cron schedule by name. |
+| `listSchedules(): array` | Lists persisted SQLite and fluent runtime schedules with due status. |
+| `cronDue($expression,$lastRun,$now,$tz): bool` | Evaluates 5-field cron expressions and aliases timezone-safely. |
+| `runSchedules($force,$timeout,$triggerSource): array` | Executes all due cron schedules atomically with overlap locking. |
+| `reclaimStale($timeoutSeconds): int` | Reclaims stale running reservations whose timeout expired back to `pending`. |
+| `tick($options): array` | Runs one bounded pass of due cron schedules and pending queued jobs. |
+| `work($options): array` | Runs a dedicated CLI worker pool (`--once` / `--daemon`) with heartbeats and memory caps. |
+| `webCron($route,$options): void` | Enables and registers an explicit Web Cron URL route. |
+| `registerRoutes(): int` | Auto-mounts configured Web Cron route onto `PHRO::listen()` when secret exists. |
+| `handleWebCron($options): array` | Authenticates via `hash_equals()`, IP allowlist, and lock before running `tick()`. |
+| `secret($newSecret,$regenerate): string` | Reads, sets, or cryptographically rotates the Web Cron secret key. |
+| `webCronUrl($baseUrl): string` | Builds full authenticated Web Cron URL for external callers and cron-job.org. |
+| `onShutdown(): void` | Flushes the HTTP response to the client and runs bounded pending work automatically. |
+| `cronJobOrg($apiKey): PHWK_CronJobOrg` | Returns REST client for `https://api.cron-job.org`. |
+| `saveCronJobOrgKey($apiKey)` / `getCronJobOrgKey()` / `hasCronJobOrgKey()` | Stores, decrypts via `PHED`, and checks the saved cron-job.org API key. |
+| `systemCronCommand($mode): string` | Generates copy-ready Linux `crontab`, `systemd`, `worker`, or Windows `schtasks` commands. |
+| `status($jobId): array` / `result($jobId): ?array` / `batchStatus($batchId): ?array` / `counts(): array` | Inspects job status/output, batch progress, or aggregate queue and worker state. |
+| `retry($idOrAll): int` / `forget($jobId): bool` / `flush($scope): int` | Retries failed jobs, deletes individual jobs, or flushes finished/run history. |
+| `listJobs($status,$limit,$queue): array` / `listWorkers($onlyActive): array` / `listRuns($limit,$kind): array` | Queries jobs, active worker heartbeats, and `phwk_runs` execution logs. |
+| `studioHandler($input)` / `studioMarkup($dataUrl)` / `studioCss()` / `studioScript($dataUrl)` | Powers the authenticated DevTools `Worker` tab UI and endpoints. |
 
 ## 18. Deployment, cache and production checklist
 

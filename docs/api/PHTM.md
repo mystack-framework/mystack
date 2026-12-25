@@ -1,7 +1,7 @@
 # PHTM API
 
 Source: `library/PHTM.php`  
-SHA-256: `8015e3f4fca1ef429b099659578fb57aa98831f1dbaa351ec5e485b43310f842`
+SHA-256: `d217c87f63a6afb3bf165ea2a2231667e5f75d56673a7396f2aae3b4658a2628`
 
 Classes: `PHTM`
 

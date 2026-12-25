@@ -1,7 +1,7 @@
 # PHQR API
 
 Source: `library/PHQR.php`  
-SHA-256: `6e9fe9b33a273fa997ef32be4a3b8b7e5a4fac2f5587b376f5eb5c99cf87d678`
+SHA-256: `e6dae2efc380f589b485b13ee1e3f1f4443996b74909e704c13291ebe61ca0a7`
 
 Classes: `PHQR`, `QRCode`, `QRUtil`, `QRRSBlock`, `QRNumber`, `QRKanji`, `QRAlphaNum`, `QR8BitByte`, `QRData`, `QRMath`, `QRPolynomial`, `QRBitBuffer`
 
@@ -71,7 +71,7 @@ See executable source and call sites for the behavioral contract.
 
 See executable source and call sites for the behavioral contract.
 
-### `createNullArray($length)`
+### `static createNullArray($length)`
 
 See executable source and call sites for the behavioral contract.
 
@@ -103,11 +103,11 @@ See executable source and call sites for the behavioral contract.
 
 See executable source and call sites for the behavioral contract.
 
-### `createData($typeNumber, $errorCorrectLevel, $dataArray)`
+### `static createData($typeNumber, $errorCorrectLevel, $dataArray)`
 
 See executable source and call sites for the behavioral contract.
 
-### `createBytes(&$buffer, &$rsBlocks)`
+### `static createBytes(&$buffer, &$rsBlocks)`
 
 See executable source and call sites for the behavioral contract.
 

@@ -4,7 +4,7 @@
 > Documentation: https://mystack-framework.github.io/mystack/
 > License: Apache-2.0
 
-MyStack is a zero-Composer PHP full-stack framework. Executable code in library/, src/js/PHJS-min.php and mystack is authoritative. Never invent APIs; verify exact signatures.
+MyStack is a zero-Composer PHP full-stack framework. Executable code in library/, src/js/PHJS.php and mystack is authoritative. Never invent APIs; verify exact signatures.
 
 ## Canonical resources
 - AGENTS.md: agent contract
@@ -26,32 +26,182 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 
 ### PHAI — library/PHAI.php
 - `static setAccounts(array $accounts)` — Sets AI provider accounts.
+- `static addAccount(string $provider, string|array $config): void` — Adds a single provider account or OpenAI-compatible custom endpoint.
 - `static setPriority(array $priority)` — Sets AI provider priority order.
 - `static setModels(array $models)` — Sets AI models for providers.
 - `static setTimeout(int $seconds)` — Sets the default timeout for AI requests.
-- `static getModels(string $provider)` — Gets models for a specific provider.
+- `static setCooldown(int $seconds): void` — Sets cooldown duration (seconds) for rate-limited/failing accounts in PHLS/memory.
+- `static setFallback(mixed $fallback): void` — Sets a graceful fallback text or callable returned when all providers fail.
+- `static getModels(?string $provider = null)` — Gets models for a specific provider, or all provider models when omitted.
+- `static clearCooldowns(): void` — Clears any cached provider/account rate-limit cooldowns.
 - `static registerBridgeProcess($key, $process, $pipes)` — Registers a bridge process and its pipes.
 - `static getBridgeProcess($key)` — Gets a registered bridge process.
 - `static cleanup()` — Cleans up all registered bridge processes.
-- `static serve(string $prefix = "/v1", ?string $apiKey = null)` — AI API SERVE (Universal Compatibility Bridge - Final)
+- `static serve(string $prefix = "/v1", ?string $apiKey = null)` — AI API SERVE (Universal Compatibility Bridge)
 - `static clusterAPI(string $path = "/v1/chat/completions", ?string $apiKey = null)`
+- `static isAccountInCooldown(string $provider, string $apiKey, string $baseUrl = ''): bool`
+- `static markAccountCooldown(string $provider, string $apiKey, string $baseUrl = '', ?int $seconds = null): void`
 - `static cluster(mixed $input, array $options = [])`
+- `static useLocalFallback(bool $enabled = true, string $namespace = 'default'): void` — Enables or disables automatic local PHAI_Local engine fallback when external AI providers fail or are unconfigured.
+- `static local(string $namespace = 'default', ?string $dbPath = null): PHAI_Local` — Returns an independent offline local AI/NLP/ML engine instance (zero external LLM, zero heavy hardware).
+- `static localWidget(array $options = []): string` — Render a customizable, multi-usage offline AI widget (Chat, RAG, KG, Summarize, Analyze)
+- `static localRoutes(string $prefix = '/ai', array $options = []): void` — Register customizable, multi-usage PHAI_Local routes (UI + /ask + /feedback + /reset + /stats)
+- `static chat(mixed $messages, array $options = []): array` — Direct chat completion helper returning the full response payload.
+- `static stream(mixed $input, callable $onDelta, array $options = []): array` — Real-time token streaming helper across OpenAI-compatible SSE, Anthropic & Gemini (falls back cleanly to chunked cluster/local output).
+- `static embed(string|array $input, array $options = []): array` — Generate dense normalized vector embeddings offline (PHAI_Local 64-dim LSA/TF-IDF) or via cloud Embeddings API.
+- `static cosineSimilarity(array $a, array $b): float`
+- `static ask(mixed $input, array $options = []): string` — Direct text prompt helper returning assistant text (or fallback string on failure).
+- `static json(mixed $input, array $options = []): ?array` — Structured JSON helper that parses JSON object/array from the model response.
 - `static getInstance(): PHAI`
+- `static registeredMcp(): array` — Return read-only snapshot of registered MCP tools, prompts, resources & aliases.
 - `static routes(string $path = "/mcp")`
-- `static tool(string $name, string $description, array $schema, mixed $handler): PhaiBuilder`
-- `static prompt(string $name, string $description, array $arguments, mixed $handler): PhaiBuilder`
+- `static tool(string $name, string $description, array|callable $schema = [], mixed $handler = null): PhaiBuilder`
+- `static prompt(string $name, string $description = '', array $arguments = [], mixed $handler = null): PhaiBuilder`
 - `static resource(string $uri, string $name, string $description, mixed $handler): PhaiBuilder`
 - `static resourceTemplate(string $uriTemplate, string $name, string $description, mixed $handler): PhaiBuilder`
 - `static alias(string $customAlias, string $targetMethod)`
 - `static middleware(callable $middleware)`
 - `handleRequest($data)`
+- `static isSafeRemoteUrl(string $url, bool $allowPrivate = false, array $allowedHosts = []): bool`
 - `static bridge(string $target, string $method, array $params = [], $options = [])`
+- `static studioHandler(array $input = []): array` — Handle DevTools AI Studio AJAX actions (phai_*). Debug-mode protected.
+- `static studioMarkup(string $dataUrl = ''): string` — Render the Neuro-Symbolic AI Studio HTML UI for DevTools AI tab.
+- `static studioCss(): string` — Return scoped CSS for the DevTools AI Studio workspace.
+- `static studioScript(string $dataUrl = ''): string` — Return self-contained JS controller for the DevTools AI Studio workspace.
 - `__construct(array &$reference)`
 - `middleware(callable $callback): self`
 - `retries(int $amount): self`
 - `set(string $key, $value, ?int $expiration = null, array $tags = [])`
 - `remove(string $key)`
 - `static call(string $provider, mixed $input, string $apiKey, array $options = [])`
+- `static defaultModelsFor($p): array`
+- `static streamCall(string $provider, mixed $input, string $apiKey, callable $onDelta, array $options = []): array`
+- `static embedCall(string $provider, string|array $input, string $apiKey, array $options = []): array`
+- `__construct(string $namespace = 'default', ?string $dbPath = null)`
+- `reset(): self`
+- `static normalizeDigits(string $text): string`
+- `static fstNormalize(string $text): string`
+- `static languageRegistry(): array` — Return tiered Top 100+ language registry metadata supported across PHAI_Local.
+- `static foldLatinDiacritics(string $text): string`
+- `static normalizeText(string $text): string`
+- `static jaroWinkler(string $a, string $b): float`
+- `static damerauLevenshtein(string $a, string $b): int`
+- `static lcsSimilarity(string $a, string $b): float`
+- `static phoneticKey(string $word): string` — Soundex + Metaphone-style Latin & Banglish phonetic root folding.
+- `static detectLanguageInfo(string $text): array`
+- `static sentences(string $text): array`
+- `static tokenize(string $text): array`
+- `static splitCompoundWord(string $word): array` — Split joined compound words (camelCase, snake/kebab, or joined Banglish/English/Bengali stems)
+- `static parseNegationScope(string $text): array` — Parse negation, contrast, and exclusion scopes in Bengali, Banglish, and English.
+- `static stemToken(string $tok): string`
+- `addPattern(string $pattern, string $target, string $category = 'trigger', array $payload = []): self`
+- `addPatterns(array $items): self`
+- `ahoCorasickScan(string $text): array` — Multi-pattern Aho-Corasick scan in O(n + m + z) verifying word boundaries.
+- `addSynonyms(array $groups): self`
+- `train(array $dataset, bool $retrainModel = true): self`
+- `addExample(string $label, string $text, bool $retrainModel = true): self`
+- `feedback(string $text, string $correctLabel, bool $incremental = true): self`
+- `learnIncremental(string $text, string $label): self` — Online Passive-Aggressive (PA-I) incremental update without full dataset retrain.
+- `reviewQueue(string $status = 'pending', int $limit = 50): array` — List ambiguous/unknown queries queued for Active Learning review.
+- `resolveReview(int $id, string $correctLabel, bool $learn = true): bool` — Resolve a queued Active Learning item and optionally apply incremental learning.
+- `embedVector(string $text): array` — Public offline 64-dim dense normalized embedding vector for semantic similarity & search.
+- `trainBpeFromCorpus(int $maxMerges = 80): array` — Unsupervised Byte-Pair Encoding (BPE) subword learner trained purely on the namespace corpus.
+- `bpeSegment(string $word): array` — Segment an unseen or compound word using corpus-learned BPE merges.
+- `discoverTopics(array $unlabeledTexts = [], int $k = 0): array` — Unsupervised Intent & Topic Discovery via Spherical K-Means over embeddings + TF-IDF keyword labeling.
+- `recordExpertFeedback(string $expert, float $reward): array` — Record Contextual Bandit (UCB1) reward for an answer expert ('intent', 'knowledge_graph', 'knowledge', 'pcfg_synthesis', 'episodic_memory').
+- `getBanditStats(): array`
+- `induceTemplatesFromDocs(): array` — Induce natural-language sentence templates per predicate directly from uploaded documents.
+- `autoTuneThreshold(): float` — Automatically sweep confidence thresholds on namespace samples to maximize F1 and store optimal_threshold.
+- `getOptimalThreshold(): float`
+- `consolidate(int $maxEpisodicAgeDays = 7, bool $autoTrainTopics = false): array` — Autonomous "Sleep" Memory Consolidation:
+- `static scheduleConsolidation(string $cron = '0 3 * * *', string $namespace = 'default'): bool` — Schedule periodic autonomous memory consolidation via PHWK cron when available.
+- `fit(): self`
+- `predict(string $text, float $threshold = self::SAFETY_THRESHOLD, bool $withTrace = false): array` — Execute strict 5-layer neuro-symbolic inference with Layer 4 anti-hallucination safety lock (>= 0.85).
+- `posTag(string $text): array` — Lightweight HMM + Viterbi Sequence POS Tagger across Unicode scripts.
+- `addEntity(string $name, array $valuesOrAliases, string $mode = 'fuzzy'): self`
+- `extractEntities(string $text): array`
+- `analyze(string $text): array`
+- `extractRelations(string $text): array` — Extract structured (subject, predicate, object) relation triples from natural EN/BN/Banglish text.
+- `setPersona(array|string $persona): self` — Configure a runtime persona for PHAI_Local responses in the current namespace.
+- `getPersona(): array`
+- `setCognitiveConfig(array $options): self` — Configure default-ON cognitive & affective engines (emotion, preferences, decision, decoder, situation, deep_analysis).
+- `getCognitiveConfig(): array`
+- `static analyzeEmotion(string $text): array` — Analyze multi-axis affect (joy, love, anger, hurt/oviman, sadness, calm) and PAD scores without hardcoded replies.
+- `updateEmotionalState(string $sessionId, string $message): array` — Update & persist decaying emotional state for a session.
+- `getEmotionalState(string $sessionId = 'default'): array`
+- `learnPreferences(string $sessionId, string $message): array` — Dynamically learn user/project likes & dislikes from natural text into persistent memory.
+- `getPreferences(string $sessionId = 'default'): array`
+- `getSituationalContext(string $sessionId = 'default'): array` — Situational & real-time environmental context (time-of-day, timezone, session turn, emotion, web status).
+- `intelligentDecode(string $text): array` — Intelligent multilingual, structural & noisy-token decoder (character n-gram + phonetic + script detection).
+- `evaluateEthicsAndValues(string $proposition, string $sessionId = 'default'): array` — Evaluate good/bad, right/wrong, safety, and multi-criteria decisions without hardcoded answers.
+- `makeDecision(string $query, string $sessionId = 'default'): array` — Multi-criteria decision maker comparing options ("A vs B", "should I ...") using utility, ethics, KG & preferences.
+- `deepAnalyze(string $topicOrInput, string $sessionId = 'default'): array` — Multi-dimensional Deep Analysis Engine (KG + FTS5 + PPMI associations + AST + Risk/Value + Real-Time Web).
+- `addLogicRule(string $antecedent, string $consequent): self` — Register a deterministic Horn-clause / causal logic rule ("if A then B" / "A => B") for multi-hop inference.
+- `inferLogic(string $premise, int $maxHops = 5): array` — Forward-chaining multi-step logical inference (up to 5 hops) over registered rules & KG triples.
+- `planGoal(string $goal, string $sessionId = 'default'): array` — Autonomous Goal & Multi-Step Task Planner (decomposes goal into ordered executable steps).
+- `setInstructions(string|array $instructions): self` — Set natural-language or structured system instructions that govern reply() rules, format, length, and guards.
+- `getInstructions(): array`
+- `setFallbackNamespace(?string $namespace): self` — Configure an optional shared fallback namespace (e.g. 'global') used when the current namespace has no confident answer.
+- `getFallbackNamespace(): ?string`
+- `setAutoFallback(bool $enabled = true): self`
+- `setFactMemory(string $sessionId, string $key, mixed $value): void`
+- `getFactMemory(string $sessionId): array`
+- `rememberEpisode(string $sessionId, string $role, string $content, array $entities = []): void`
+- `resolveCoreferences(string $text, string $sessionId): string`
+- `recallEpisodic(string $sessionId, string $query, int $limit = 4): array`
+- `ingestLongDocument(string $title, string $text, string $sessionId = 'global', int $chunkWords = 180): int`
+- `registerTool(string $name, array $schema, callable $handler): self`
+- `saveAction(string $name, string $kind, array $config): self`
+- `listActions(): array`
+- `deleteAction(string $name): int`
+- `listRegisteredTools(): array`
+- `executeDynamicTool(string $name, array $slots = [], string $rawText = ''): array` — Execute either a runtime PHP registeredTool() or a persisted dynamic_actions rule (db_lookup/mcp/api/framework).
+- `invokeTool(string $name, array $args = []): array`
+- `configureBridge(array $options): self`
+- `callMcp(string $target, string $method, array $params = [], array $options = []): array`
+- `callApi(string $endpoint, array $payload = [], string $method = 'POST', array $options = []): array`
+- `callFramework(string $capability, array $args = []): array` — Invoke safe read/compute MyStack framework helpers via strict capability allowlist.
+- `setWebAccess(bool $enabled = true, array $options = []): self` — Enable or configure autonomous SSRF-safe Web Search & URL Scraping for this namespace.
+- `getWebAccess(): array`
+- `fetchWebPage(string $url, array $options = []): array` — SSRF-safe HTTPS web page fetcher & HTML-to-clean-text scraper.
+- `learnFromUrl(string $url, array $options = []): array` — Scrape a public HTTPS URL and immediately index it into Hybrid RAG + Auto-Mined KG.
+- `webSearch(string $query, int $limit = 4, array $options = []): array` — Zero-API-key SSRF-safe Web Search using public DuckDuckGo Instant Answer & Wikipedia REST APIs.
+- `static renderTemplate(string $template, array $vars, bool $htmlEscape = false): string` — Render template placeholders: supports {{var}}, {var}, {$var}, {{$var}}, plus {{var|fallback}} / {$var|fallback}.
+- `trainIntent(string $label, array $examples, string|array $responses = [], array $options = []): self`
+- `think(string $query, string $sessionId = 'default', array $vars = []): array` — Multi-step Neuro-Symbolic Thinking Engine:
+- `reply(string $message, string $sessionId = 'default', array $vars = [], float $threshold = self::SAFETY_THRESHOLD): array`
+- `chatRespond(string $message, array $options = []): ?array`
+- `addFact(string $subject, string $predicate, string $object, array $meta = []): self`
+- `addFacts(array $triples): self`
+- `queryFacts(string $query, array $extraNegated = []): array`
+- `addGrammarRule(string $lhs, array $rhs, float $weight = 1.0): self`
+- `trainText(string $corpus, int $maxOrder = 4): self`
+- `generate(string $seed = '', array $options = []): string` — Modified Kneser-Ney (4->3->2->1) + Beam Search (width=5) + POS grammatical constraint generator.
+- `generateWithTrace(string $seed = '', array $options = []): array` — Modified Kneser-Ney + Beam Search (width=5) generator with optional candidate & step trace.
+- `brainstorm(string $topic, array $options = []): array` — Divergent Brainstorming & Conceptual Blending Engine (PPMI-64 + KG + FTS5 + Preferences + Web).
+- `composeCreative(string $prompt, array $options = []): array` — Multi-Format Creative Composer with Novelty + Coherence + Preference Ranking.
+- `extractAndStoreAutoFacts(string $title, string $content): int` — Automatically extract (Subject, Predicate, Object) KG triples from uploaded documents or articles.
+- `addKnowledge(string $title, string $content, array $meta = [], bool $autoMine = true): int`
+- `searchKnowledge(string $query, int $limit = 3): array`
+- `askKnowledge(string $question): ?array`
+- `static analyzePhpAst(string $code): array` — Parses PHP code into a structured Token-AST summary with cyclomatic complexity and static security findings.
+- `evolveFormula(array $points, array $options = []): array` — AlphaEvolve Symbolic Regression: evolves expression trees via Genetic Programming,
+- `evolveParams(array $paramSpace, callable $fitnessFn, array $options = []): array` — AlphaEvolve Parameter & Heuristic Optimizer against any deterministic fitness callback.
+- `evolveModel(array $validationSamples = [], array $options = []): array` — Self-Evolving PHAI_Local threshold & calibration optimizer using validation samples.
+- `summarize(string $text, int $maxSentences = 3): string`
+- `evaluate(array $testSamples, float $threshold = self::SAFETY_THRESHOLD): array`
+- `crossValidate(int $folds = 5, float $threshold = self::SAFETY_THRESHOLD): array`
+- `stats(): array`
+- `inspectPipeline(string $text, string $sessionId = 'default', float $threshold = self::SAFETY_THRESHOLD, bool $recordMemory = false): array` — Full 5-layer Neuro-Symbolic pipeline trace + Layer 5 dry-run/reply inspection for visualization & debugging.
+- `static listNamespaces(?string $dbPath = null, ?string $activeNs = null): array` — List all namespaces stored inside the unified .mystack/phai-model.sqlite model DB.
+- `studioList(string $kind, string $search = '', int $limit = 60, int $offset = 0): array` — Query & paginate namespace records for Studio Data Browser.
+- `studioDeleteItem(string $kind, string $key): array` — Delete a single record from a namespace table and keep classifier/FTS indexes synchronized.
+- `studioExport(): array` — Export complete namespace training bundle & memory as portable JSON-serializable array.
+- `studioReset(string $scope = 'all'): array` — Reset entire namespace or targeted memory scope cleanly.
+- `static handle(array $input = []): array`
+- `static markup(string $dataUrl = ''): string`
+- `static css(): string`
+- `static script(string $dataUrl = ''): string`
 
 ### PHAP — library/PHAP.php
 - `static api(string $signature, mixed $middleware = false, array $rules = [], mixed $logic = null, string $msg = "Success"): void` — MASTER API METHOD (Positional - The Easiest Way)
@@ -61,7 +211,7 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static up(string $table, mixed $id, array $rules = [], string $col = 'id'): void` — PHAP::up('users', 5, ['name' => 'required']) -> Updates data
 - `static rm(string $table, mixed $id, string $col = 'id'): void` — PHAP::rm('users', 5) -> Deletes data
 - `static run(callable $logic, array $rules = [], string $successMsg = "Action Successful"): void` — A-Z API EXECUTION ENGINE
-- `static input(?string $key = null, mixed $default = null): mixed` — Universal Input Handler (JSON, POST, GET, Route Params)
+- `static input(?string $key = null, mixed $default = null, bool $escapeStrings = false): mixed` — Universal Input Handler (JSON, POST, GET, Route Params)
 - `static resource(mixed $data, ?callable $callback = null): mixed` — Smart Resource Transformer
 - `static ok(mixed $data = [], string $msg = "Success"): void` — Quick Success Response (200 OK)
 - `static fail(string $msg = "Action Failed", int $code = 400): void` — Quick Failure Response
@@ -82,9 +232,17 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static socialProviders(): array` — List built-in sign-in providers; custom OAuth/OIDC is config-driven.
 - `static socialUrl(string $provider, array $config): array` — Generate Provider Login URL
 - `static listenCallback(string $route, array $configs, callable $onSuccess)` — UNIVERSAL ROUTER CALLBACK (`/callback`)
+- `static loginSession(array $user, string $sessionKey = 'auth_user', bool $regenerate = true): array` — Store an authenticated user in PHSE session while stripping secret fields.
+- `static currentUser(string $sessionKey = 'auth_user'): ?array` — Return the currently authenticated user from PHSE session or Bearer JWT.
+- `static logoutSession(string $sessionKey = 'auth_user'): void` — Clear the authenticated session cleanly and rotate session ID.
+- `static hasRole(string|array $roles, ?array $user = null, string $sessionKey = 'auth_user'): bool` — Check whether the current or provided user holds one of the allowed roles.
+- `static roleMiddleware(string|array $allowedRoles = [], array $options = []): callable` — Built-in PHRO-compatible server-side role/auth middleware closure.
+- `static roleMatrix(): array` — Canonical RBAC role and permission definitions used by starters & admin UI.
 
 ### PHCD — library/PHCD.php
-- `static initialize($state = '/cdn', $css = __DIR__ . '/../src/css/', $js = __DIR__ . '/../src/js/', ?callable $authorize = null)` — Initializes the PHCD class with custom paths and state.
+- `static setAuthorize(?callable $callback): void`
+- `static renderWebUI(string $apiBase = ''): string` — Renders the web UI for interacting with the CDN.
+- `static webUI(string $apiBase = '')`
 - `static handleRequest()` — Handles incoming POST requests related to CDN operations.
 - `static get($package = true, $type = true, $skipPKG = true, $skipFILE = true)` — Retrieves a list of files for specified packages based on their type (JavaScript or CSS).
 
@@ -119,12 +277,17 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `buildCss(bool $modular = false): string`
 
 ### PHDB — library/PHDB.php
+- `static timestamps(bool $enabled = true): void` — Enable or disable opt-in automatic created_at / updated_at timestamps on insert/update.
+- `static enableQueryLog(bool $enabled = true): void` — Enable or disable in-memory query profiling & logging.
+- `static getQueryLog(): array` — Return recorded query log entries (SQL, timing in ms, driver, status).
+- `static flushQueryLog(): void` — Clear recorded query log entries.
 - `static error()` — Retrieve the last error message encountered.
 - `static id()` — Get the ID generated from the last INSERT query.
 - `static affected()` — Get the number of affected rows in the last query.
 - `static checker(): array` — Performs a read-only database availability check without creating or
 - `static connect()` — Connect to the database.
 - `static disconnect()` — Disconnect from the database.
+- `static querySystem(string $query, array $params = [])`
 - `static query(string $query, array $params = [], bool $single = false)` — The Ultimate Auto-Healing, Bulletproof Query Executor.
 - `static fast(string $query, array $params = [], string|array $columns = '*'): \Generator` — Stream a database result one row at a time without buffering the full
 - `static first(string $query, array $params = []): ?array` — Execute a SELECT and return its first row, or null when no row matches.
@@ -157,10 +320,82 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static exists(string $table, array $where = [])` — Check if a record exists in the database.
 - `static api(string $table, string|array $columns = '*', array $where = [], array $options = [], bool $return = false)` — Serving JSON API responses instantly with Smart Pagination & Formatting.
 - `static transaction(callable $callback)` — Execute operations within a database transaction.
-- `static clean(string $table, array $options = [])` — Clean database records with various options
+- `static clean(string $table, array $options = [])`
 - `static array_get(string $table, string $column, array $where, $key = null, $default = null)` — Gets a value from a column containing array-like data.
 - `static array_set(string $table, string $column, array $where, $key = null, $value = null, bool $force = false)` — Sets a value in a column containing array-like data.
+- `static primaryKey(string $table): string` — Helper method to get primary key column name
 - `static close()` — Close the database connection.
+- `static table(string $table): PHDB_Query` — Start a fluent, prepared Query Builder on any table across mysqli/sqlite/pgsql.
+- `static quoteName(string $identifier): string` — Quote a single identifier or table.column expression safely for the active driver.
+- `static relate(string $table, string $relation, array $spec): void` — Register a relation on a table for eager loading via with() / loadRelations().
+- `static hasOne(string $table, string $relation, string $relatedTable, ?string $foreignKey = null, string $localKey = 'id'): void`
+- `static hasMany(string $table, string $relation, string $relatedTable, ?string $foreignKey = null, string $localKey = 'id'): void`
+- `static belongsTo(string $table, string $relation, string $relatedTable, ?string $foreignKey = null, string $ownerKey = 'id'): void`
+- `static belongsToMany(string $table, string $relation, string $relatedTable, string $pivotTable, ?string $pivotLocalKey = null, ?string $pivotForeignKey = null, string $localKey = 'id', string $relatedKey = 'id'): void`
+- `static clearRelations(): void`
+- `static tables(): array` — List database tables across mysqli, sqlite, and pgsql in normalized form.
+- `static indexes(string $table): array` — Inspect table indexes across mysqli, sqlite, and pgsql.
+- `static createIndex(string $table, string|array $columns, ?string $indexName = null, bool $unique = false): bool` — Create a single or composite index (optionally unique) across mysqli/sqlite/pgsql.
+- `static dropIndex(string $table, string $indexName): bool` — Drop an index cleanly across mysqli, sqlite, and pgsql.
+- `static increment(string $table, string $column, int|float $amount = 1, array $where = [], array $extra = []): bool` — Atomically increment a numeric column for matching rows.
+- `static decrement(string $table, string $column, int|float $amount = 1, array $where = [], array $extra = []): bool` — Atomically decrement a numeric column for matching rows.
+- `static softDelete(string $table, array $where, string $column = 'deleted_at'): bool` — Soft-delete matching rows by setting a nullable timestamp column (default: deleted_at).
+- `static restore(string $table, array $where, string $column = 'deleted_at'): bool` — Restore soft-deleted rows by clearing the deleted_at timestamp column to NULL.
+- `static loadRelations(string $table, array $rows, array $relations): array` — Batch eager-load registered relations onto a result set (supports nested 'posts.comments' dot chains).
+- `static diffSchema(string $table, array $columns): array` — Inspect table schema differences safely without modifying tables or data.
+- `static syncSafe(string $table, array $columns, bool $allowDrop = false): array` — Non-destructive schema synchronization: creates missing table or adds missing
+- `static appliedMigrations(): array` — List tracked schema migrations applied through PHDB::applyMigration().
+- `static applyMigration(string $name, callable $up): array` — Apply a named migration once inside a transaction if not already recorded.
+- `static rollbackMigration(string $name, callable $down): array` — Roll back a previously applied migration cleanly using its down callback.
+- `static studioHandler(array $input = []): array` — Handle DevTools Data Studio AJAX actions (phdb_*). Debug-mode protected.
+- `static studioMarkup(string $dataUrl = ''): string` — Render the Enterprise Data Studio HTML UI for DevTools Data tab.
+- `static studioCss(): string` — Return scoped CSS for the DevTools Data Studio workspace.
+- `static studioScript(string $dataUrl = ''): string` — Return self-contained JS controller for the DevTools Data Studio workspace.
+- `__construct(string $table)`
+- `select(string|array $columns = '*'): self`
+- `distinct(bool $enabled = true): self`
+- `where(string $column, mixed $operatorOrValue, mixed $value = null): self`
+- `orWhere(string $column, mixed $operatorOrValue, mixed $value = null): self`
+- `whereIn(string $column, array $values, string $boolean = 'AND', bool $notIn = false): self`
+- `whereNotIn(string $column, array $values): self`
+- `orWhereIn(string $column, array $values): self`
+- `whereBetween(string $column, mixed $min, mixed $max, string $boolean = 'AND', bool $not = false): self`
+- `whereNull(string $column, bool $notNull = false): self`
+- `whereNotNull(string $column): self`
+- `withoutTrashed(string $column = 'deleted_at'): self`
+- `onlyTrashed(string $column = 'deleted_at'): self`
+- `whereFullText(string|array $columns, string $query): self`
+- `whereGroup(callable $callback, string $boolean = 'AND'): self`
+- `orWhereGroup(callable $callback): self`
+- `join(string $table, string $first, string $operator, string $second, string $type = 'INNER'): self`
+- `leftJoin(string $table, string $first, string $operator, string $second): self`
+- `groupBy(string|array $columns): self`
+- `having(string $column, mixed $operatorOrValue, mixed $value = null): self`
+- `orderBy(string $column, string $direction = 'ASC'): self`
+- `limit(int $limit): self`
+- `offset(int $offset): self`
+- `with(string ...$relations): self`
+- `lockForUpdate(): self`
+- `sharedLock(): self`
+- `toSql(): array`
+- `get(): array`
+- `stream(): \Generator`
+- `chunk(int $size, callable $callback): int`
+- `first(): ?array`
+- `value(string $column, mixed $default = null): mixed`
+- `count(): int`
+- `exists(): bool`
+- `paginate(int $page = 1, int $perPage = 15): array`
+- `insert(array $data): bool`
+- `upsert(array $data, bool $overwrite = true): bool`
+- `firstOrCreate(array $where, array $defaults = []): ?array`
+- `updateOrCreate(array $where, array $values = []): ?array`
+- `increment(string $column, int|float $amount = 1, array $extra = []): bool`
+- `decrement(string $column, int|float $amount = 1, array $extra = []): bool`
+- `update(array $data): bool`
+- `softDelete(string $column = 'deleted_at'): bool`
+- `restore(string $column = 'deleted_at'): bool`
+- `delete(bool $allowAll = false): bool`
 - `__construct(public readonly bool $isSelect, public readonly array $rows = [], public readonly int $affected = 0, public readonly int|string|null $insertId = null,)`
 - `name(): string`
 - `isAvailable(): bool`
@@ -180,6 +415,7 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `commit(): void`
 - `rollback(): void`
 - `probe(array $config): array`
+- `fullTextCondition(array $quotedColumns, string $query): array`
 - `name(): string`
 - `isAvailable(): bool`
 - `connect(array $config): void`
@@ -198,6 +434,7 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `commit(): void`
 - `rollback(): void`
 - `probe(array $config): array`
+- `fullTextCondition(array $quotedColumns, string $query): array`
 - `name(): string`
 - `isAvailable(): bool`
 - `connect(array $config): void`
@@ -216,20 +453,37 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `commit(): void`
 - `rollback(): void`
 - `probe(array $config): array`
+- `fullTextCondition(array $quotedColumns, string $query): array`
+- `static purgeLegacySecretsFile(): void`
+- `static tempGet(string $key): array`
+- `static tempSet(string $key, array $value, int $ttlMinutes = 1440): bool`
+- `static tempClear(string $key): void`
+- `static displayDbName(string $drv, string $dbname): string`
+- `static currentConfig(bool $masked = true): array`
+- `static phpLiteral(string $value): string`
+- `static syncIndexDbConfig(array $cfg): array` — Intelligently persist active DB config into index.php (Top Priority).
+- `static syncIndexMailConfig(array $mail): array` — Intelligently persist SMTP Mail config into index.php (Top Priority).
+- `static saveConnectionConfig(array $input): array` — Validate, test live, and persist DB connection (Priority 1: index.php, Temporary fallback: PHLS).
+- `static bootRuntime(bool $force = false): void`
+- `static handle(array $input): array`
+- `static markup(string $dataUrl = ''): string`
+- `static css(): string`
+- `static script(string $dataUrl = ''): string`
 
 ### PHDE — library/PHDE.php
 - `__construct($state = false)` — Initializes the error reporting settings.
 - `static enableErrorReporting()` — Enables comprehensive error reporting and sets custom handlers.
 - `static disableErrorReporting()` — Disables error reporting and hides all errors.
 - `static customErrorHandler($errno, $errstr, $errfile, $errline)` — Custom error handler to capture errors into a buffer.
+- `static captureThrowable(\Throwable $e): void` — Record a caught Throwable/ParseError into the debug error buffer when debug mode is enabled.
 - `static debug($state = true)` — Initialize error reporting settings.
 - `static isDebug(): bool`
 - `static errors($state = true)` — Get collected error messages as a string.
-- `static errorJSON()` — Processes errors from the error buffer and returns a structured JSON representation of the errors.
+- `static errorJSON()` — Processes errors from the error buffer and returns a structured array of the errors.
 - `static getType()` — Retrieves the content type from HTTP headers.
 - `static displayErrors($state = true)` — Display captured errors from the error buffer.
 - `static api($method = 'application/json')` — Set HTTP response headers for API responses.
-- `static apibar($url = '/apibar')` — Initializes the API testing tool (APIBAR) with a specified URL path.
+- `static apibar(bool $allowAuthorizedDevtools = false)` — Initializes the API testing tool (APIBAR).
 - `static file($name, $length)` — Set HTTP response headers for file downloads.
 - `static memory($limit)` — Set memory limit for PHP script.
 
@@ -240,24 +494,48 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static key($new_key)` — Updates the default encryption key.
 
 ### PHEM — library/PHEM.php
-- `static smtp($smtpHost, $smtpPort, $smtpSecure)` — Configure SMTP settings.
-- `static imap($imapHost, $imapPort, $imapSecure, $folder = 'INBOX')` — Configure IMAP settings.
-- `static pop($popHost, $popPort, $popSecure, $folder = 'INBOX')` — Configure POP3 settings.
+- `static getLog(): array`
+- `static smtp($smtpHost, $smtpPort, $smtpSecure = 'tls')` — Configure SMTP settings.
+- `static imap($imapHost, $imapPort, $imapSecure = '/ssl', $folder = 'INBOX')` — Configure IMAP settings.
+- `static pop($popHost, $popPort, $popSecure = '/pop3/ssl', $folder = 'INBOX')` — Configure POP3 settings.
 - `static smtpLogin($username, $password)` — Set SMTP login credentials.
 - `static imapLogin($username, $password)` — Set IMAP login credentials.
 - `static popLogin($username, $password)` — Set POP3 login credentials.
-- `static smtpGet($filter, $limit)` — Retrieve emails using SMTP settings (alias for IMAP get).
+- `static smtpGet($filter = 'ALL', $limit = 20)` — Retrieve emails using SMTP settings (alias for IMAP get).
 - `static imapSend($from, $name, $to, $cc, $bcc, $subject, $message)` — Send an email using IMAP settings (alias for SMTP send).
 - `static popSend($from, $name, $to, $cc, $bcc, $subject, $message)` — Send an email using POP3 settings (alias for SMTP send).
-- `static imapGet($filter, $limit)` — Retrieve emails using IMAP settings.
-- `static popGet($filter, $limit)` — Retrieve emails using POP3 settings.
-- `static smtpSend($from, $name, $to, $cc, $bcc, $subject, $message)` — Send an email using SMTP settings.
-- `static showLog()` — Display the SMTP log.
-- `static queue($from, $name, $to, $cc, $bcc, $subject, $message, $delay = 0, $tries = 3)` — Queue an SMTP email for asynchronous delivery through the local console queue.
+- `static imapGet($filter = 'ALL', $limit = 20, array $options = [])` — Retrieve emails using IMAP settings (`ext-imap` with automatic native TCP/SSL socket fallback).
+- `static popGet($filter = 'ALL', $limit = 20, array $options = [])` — Retrieve emails using POP3 settings (`ext-imap` or automatic native TCP/SSL socket fallback).
+- `static send($to, string $subject, string $message, array $options = []): array` — Quick-send helper matching docblock signature (`PHEM::send($to, $subject, $message, $options)`).
+- `static smtpSend($from, $name, $to, $cc, $bcc, $subject, $message, array $options = [])` — Send an email using SMTP settings.
+- `static testConnection(string $protocol = 'smtp', array $cfg = []): array` — Test SMTP, IMAP, or POP3 server connectivity & authentication without sending an email.
+- `static testSmtpConnection(array $cfg = []): array`
+- `static testImapConnection(array $cfg = []): array`
+- `static testPopConnection(array $cfg = []): array`
+- `static renderTemplate(string $template, array $vars = [], bool $escapeHtml = true): string` — Render `{{var}}` (HTML-escaped) and optional `{{{raw_var}}}` template placeholders.
+- `static analyzeSpam(string $subject, string $html, array $meta = []): array` — Strict heuristic email deliverability & spam risk checker (0-100 score; not live DNS/SpamAssassin).
+- `static showLog()` — Display the SMTP log safely as HTML.
+- `static loadSavedProfile(string $protocol = 'all'): array`
+- `static saveProfiles(array $input): array`
+- `static saveTemplate(string $name, string $subject, string $html, string $preheader = '', array $blocks = [], string $slug = ''): array`
+- `static listTemplates(): array`
+- `static deleteTemplate(string $slug): bool`
+- `static queue($from, $name, $to, $cc, $bcc, $subject, $message, $delay = 0, $tries = 3, array $options = [])` — Queue an SMTP email for asynchronous delivery through the local console queue.
 - `static queueSend(array $payload)` — Restore a queued SMTP configuration and deliver one email message.
 - `static handle(array $payload): void`
+- `static studioHandler(array $input = []): array`
+- `static studioMarkup(string $dataUrl = ''): string`
+- `static studioCss(): string`
+- `static studioScript(string $dataUrl = ''): string`
 
 ### PHEV — library/PHEV.php
+- `publish(string $channel, string $message): void`
+- `__construct(string $host = '127.0.0.1', int $port = 6379, string $password = '', string $prefix = 'mystack:phev:', float $timeout = 1.5)`
+- `getTopic(): string`
+- `publish(string $channel, string $message): void`
+- `__construct(string $topic = 'mystack-events', string $title = 'MyStack Event', array $options = [])`
+- `getTopic(): string`
+- `publish(string $channel, string $message): void`
 - `static allowWebWorker(bool $allow = true): void` — Explicit compatibility switch for hosts that intentionally run a socket loop in a web worker.
 - `static initialize($path = '/websocket', $address = '0.0.0.0', $port = 8000)`
 - `static start()`
@@ -269,6 +547,12 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static getHandler($message)`
 - `static handler($requestPath, $action, $handler)`
 - `static message($clientId, $message)`
+- `static setTransport(?PHEV_Transport $transport): void` — Register an optional external transport (e.g. Redis Pub/Sub) for multi-node broadcasts.
+- `static usePhfy(string $topic = '', string $title = 'MyStack Event', array $options = []): void` — One-line auto-setup for PHFY (ntfy / Web Push) transport.
+- `static poll(string $since = '5m'): array` — Poll recent messages from the active PHFY (ntfy.sh) topic on the backend.
+- `static useRedis(string $host = '127.0.0.1', int $port = 6379, string $password = '', string $prefix = 'mystack:phev:', float $timeout = 1.5): void` — One-line auto-setup for Redis Pub/Sub transport.
+- `static publish(string $channel, string $message): void` — Publish a message to a specific channel via the active transport (and locally if 'broadcast').
+- `static clientConfig(): array` — Safe, read-only client configuration exposed to /app.js (never includes secrets).
 - `static broadcast($message)`
 - `static disconnect($clientId = null)`
 - `static initHeaders()` — Initialize SSE headers
@@ -469,6 +753,20 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static appXrInit(array $opts = []): string`
 - `static appPwaEnable(array $opts = []): string`
 - `static appHydrate(): string`
+- `static appStream(string $url, array $opts = []): string`
+- `static appStreamPost(string $url, mixed $payload = null, array $opts = []): string`
+- `static appStreamAbort(string $id): string`
+- `static appJobPoll(string $url, array $opts = []): string`
+- `static appJobStop(string $id): string`
+- `static appCopy(string $textOrSelector, array $opts = []): string`
+- `static appShare(array $data = []): string`
+- `static appCountdown(string $selector, array $opts = []): string`
+- `static appMask(string $selector, string $pattern): string`
+- `static appDirtyGuard(string $selector = 'form', array $opts = []): string`
+- `static appSpeechListen(array $opts = []): string`
+- `static appSpeechSpeak(string $textOrSelector, array $opts = []): string`
+- `static appImageCompress(string|PHJSExpression $fileVar = 'file', array $opts = []): string`
+- `static appInfinite(string $sentinelSelector, array $opts = []): string`
 - `static expr(string $code): PHJSExpression` — Mark trusted input as executable JavaScript instead of a JS string.
 - `static value(mixed $value): string` — Translate a PHP value into a JavaScript value.
 - `static translate(mixed $value): string`
@@ -517,12 +815,17 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static verify(string $jwt, ?string $algorithm = null): array` — Verify and decode the JWT token
 
 ### PHLS — library/PHLS.php
+- `static useSqlite(): void` — Switch PHLS back to default single-host SQLite storage.
+- `static useDatabase(string $table = '_phls_store', string $tagTable = '_phls_tags'): void` — Use a shared SQL database via PHDB for multi-server cluster state, locks & rate limits.
+- `static useRedis(string $host = '127.0.0.1', int $port = 6379, string $password = '', string $prefix = 'mystack:phls:', int $db = 0, float $timeout = 1.5): void` — Use Redis (zero-extension RESP2 TCP client) for multi-server shared cluster state.
+- `static clusterDriver(): string` — Return active storage driver ('sqlite' | 'database' | 'redis').
 - `static disconnect()` — Closes the database connection. Intended for use with register_shutdown_function.
 - `static setFile(string $path)` — Sets the storage file path. Must be called before any other method.
 - `static checker(bool $write_test = false): array` — Checks storage availability and optionally verifies an actual write/read/delete cycle.
 - `static add(string $key, $value, ?int $expiration = null, array $tags = []): bool` — Adds or updates a key-value pair, wrapping the operation in a transaction.
 - `static addIfAbsent(string $key, $value, ?int $expiration = null, array $tags = []): bool` — Stores a value only when the key does not already exist.
 - `static update(string $key, $value, ?int $expiration = null, array $tags = []): bool` — Alias for add(). Included for API completeness.
+- `static set(string $key, $value, ?int $expiration = null, array $tags = []): bool` — Alias for add(). Stores or updates a key-value pair with optional TTL (minutes) and tags.
 - `static remove(string $key)` — Removes a key-value pair. Handles nested keys automatically.
 - `static expire(string $key)` — Manually expires a specific key.
 - `static expireAllExpired()` — Manually expires all keys.
@@ -536,7 +839,38 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static increment(string $key, int $amount = 1, ?int $expiration = null): int` — Atomically increments a numeric value.
 - `static decrement(string $key, int $amount = 1, ?int $expiration = null): int` — Atomically decrements a numeric value.
 - `static flushByTag(string $tag)` — Flushes (removes) all cache entries associated with a given tag.
+- `static flushTag(string $tag)` — Alias for flushByTag(). Removes all cache entries associated with a given tag.
 - `static removeAll(bool $shrink = true)` — Removes all entries from the database. Use with caution!
+- `__construct(string $table = '_phls_store', string $tagTable = '_phls_tags')`
+- `checker(bool $writeTest = false): array`
+- `add(string $key, mixed $value, ?int $expiration = null, array $tags = []): bool`
+- `addIfAbsent(string $key, mixed $value, ?int $expiration = null, array $tags = []): bool`
+- `get(string $key): mixed`
+- `remove(string $key): bool`
+- `increment(string $key, int $amount = 1, ?int $expiration = null): int`
+- `limitizer(string $key, mixed $value, int $limit = 20, ?int $expiration = null): bool`
+- `isExpired(string $key): bool`
+- `cleanup(): void`
+- `getExpiredDetails(): array`
+- `getActiveDetails(): array`
+- `getAll(): array`
+- `flushByTag(string $tag): bool`
+- `removeAll(): void`
+- `__construct(string $host, int $port, string $password, string $prefix, int $db, float $timeout)`
+- `checker(bool $writeTest = false): array`
+- `add(string $key, mixed $value, ?int $expiration = null, array $tags = []): bool`
+- `addIfAbsent(string $key, mixed $value, ?int $expiration = null, array $tags = []): bool`
+- `get(string $key): mixed`
+- `remove(string $key): bool`
+- `increment(string $key, int $amount = 1, ?int $expiration = null): int`
+- `limitizer(string $key, mixed $value, int $limit = 20, ?int $expiration = null): bool`
+- `isExpired(string $key): bool`
+- `cleanup(): void`
+- `getExpiredDetails(): array`
+- `getActiveDetails(): array`
+- `getAll(): array`
+- `flushByTag(string $tag): bool`
+- `removeAll(): void`
 
 ### PHML — library/PHML.php
 - `static share(array $data)` — Share data globally across all PHML renders.
@@ -572,12 +906,12 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static traceId(): string`
 - `static isProbeRequest(): bool`
 - `static registerRoutes(): void`
-- `static dashboard(string $url = '/monitor'): void` — Registers a self-contained, read-only observability dashboard.
 - `static report(?string $date = null, int $limit = 500, string $level = '', string $search = ''): array` — Builds a bounded log report suitable for dashboards and local tooling.
 - `static health(bool $withDependencies = false): array`
 - `static metrics(?string $date = null): array` — Returns today's request metrics by reading PHMO's own structured logs.
 - `static log(string $level, string $event, array $context = []): bool`
 - `static finishRequest(): void`
+- `static devtools(string $route = '/devtool', string|array|null $password = null, ?bool $enabled = null, array $options = []): void` — Unified Sci-Fi DevTools Hub (Overview, Monitor, API Bar, CDN, LiveMap).
 
 ### PHOB — library/PHOB.php
 - `static capability(): array`
@@ -603,6 +937,8 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `expect(string $orderId, ?float $amount = null, ?string $currency = null): self`
 - `setKeys(string $key1, string $key2 = '', string $key3 = '', string $key4 = ''): self`
 - `sandbox(bool $status = true): self`
+- `fake(bool|array $config = true): self` — Enables built-in local simulator mode for key-free offline/sandbox testing.
+- `isFake(): bool`
 - `capabilities(): array`
 - `refund(string $transactionId, ?float $amount = null): array`
 - `webhook(string $payload, array $headers = [], array $context = []): array`
@@ -619,6 +955,8 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `call(string $operation, array $payload = [], array $options = []): array`
 - `capabilities(): array`
 - `__construct(array $profile)`
+- `fake(bool|array $config = true): self`
+- `isFake(): bool`
 - `setKeys(string $key1, string $key2 = '', string $key3 = '', string $key4 = ''): self`
 - `configure(array $options): self`
 - `sandbox(bool $status = true): self`
@@ -633,6 +971,22 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `label(string $trackingId, array $options = []): array`
 - `pickup(array $pickup): array`
 - `call(string $operation, array $payload = [], array $options = []): array`
+- `static fake(bool $enabled = true): void`
+- `static isFake(): bool`
+- `static recordSandboxEntry(string $kind, string $id, array $record): void`
+- `static findSandboxEntry(string $kind, string $id): ?array`
+- `static sandboxHistory(int $limit = 30): array`
+- `static clearSandboxHistory(): bool`
+- `static gateway(string $name): PHPAGatewayInterface`
+- `static charge(float $amount, string $currency, string|PHPAGatewayInterface $gateway, string $orderId = '', array $options = []): array`
+- `static verify(string|PHPAGatewayInterface $gateway, string $transactionId, array $options = []): array`
+- `static refund(string|PHPAGatewayInterface $gateway, string $transactionId, ?float $amount = null, array $options = []): array`
+- `static handleWebhook(string|PHPAGatewayInterface $gateway, string $payload, array $headers = [], array $context = []): array`
+- `static gatewayProfiles(): array`
+- `static studioHandler(array $input = []): array`
+- `static studioMarkup(string $dataUrl = ''): string`
+- `static studioCss(): string`
+- `static studioScript(string $dataUrl = ''): string`
 - `static courier(string $name): PHPACourierInterface`
 - `static extendCourier(string $name, callable $factory): void`
 - `static courierAvailable(?string $region = null): array`
@@ -677,6 +1031,21 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `charge(float $amount, string $currency, string $orderId, array $options = []): array`
 - `verify(string $transactionId): array`
 - `refund(string $transactionId, ?float $amount = null): array`
+- `webhook(string $payload, array $headers = [], array $context = []): array`
+- `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+- `verify(string $transactionId): array`
+- `refund(string $transactionId, ?float $amount = null): array`
+- `webhook(string $payload, array $headers = [], array $context = []): array`
+- `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+- `verify(string $transactionId): array`
+- `refund(string $transactionId, ?float $amount = null): array`
+- `webhook(string $payload, array $headers = [], array $context = []): array`
+- `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+- `verify(string $transactionId): array`
+- `refund(string $transactionId, ?float $amount = null): array`
+- `webhook(string $payload, array $headers = [], array $context = []): array`
+- `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+- `verify(string $transactionId): array`
 - `webhook(string $payload, array $headers = [], array $context = []): array`
 - `charge(float $amount, string $currency, string $orderId, array $options = []): array`
 - `verify(string $transactionId): array`
@@ -728,6 +1097,7 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `webhook(string $payload, array $headers = [], array $context = []): array`
 - `charge(float $amount, string $currency, string $orderId, array $options = []): array`
 - `verify(string $transactionId): array`
+- `webhook(string $payload, array $headers = [], array $context = []): array`
 - `refund(string $transactionId, ?float $amount = null): array`
 - `charge(float $amount, string $currency, string $orderId, array $options = []): array`
 - `verify(string $transactionId): array`
@@ -744,6 +1114,77 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `charge(float $amount, string $currency, string $orderId, array $options = []): array`
 - `verify(string $transactionId): array`
 - `refund(string $transactionId, ?float $amount = null): array`
+- `setIds(string $merchantId, string $storeId): self`
+- `setBaseUrl(string $baseUrl): self`
+- `charge(float $amount, string $currency, string $orderId, array $options = []): array`
+- `verify(string $transactionId): array`
+- `webhook(string $payload, array $headers = [], array $context = []): array`
+- `refund(string $transactionId, ?float $amount = null): array`
+- `static handle(array $input): array`
+- `static css(): string`
+- `static markup(string $dataUrl = ''): string`
+- `static script(string $dataUrl = ''): string`
+
+### PHPB — library/PHPB.php
+- `static configure(array $options = []): void` — Configure PHPB runtime behavior.
+- `static config(): array` — Return merged PHPB runtime configuration.
+- `static isEnabled(): bool` — Determine whether PHPB runtime and builder routes are enabled.
+- `static registerRoutes(): int` — Auto-mount active builder routes onto PHRO without duplicating user routes.
+- `static handleApi(string $action, array $input = []): array` — Dispatch DevTools Builder API actions safely after auth & CSRF checks.
+- `static renderPreview(array $payload = []): string` — Render isolated HTML output for the Builder Live Review iframe.
+- `static listAll(): array` — List all flat component/*.php and app/*.php files, connections, routes, and blueprints.
+- `static load(string $name, string $scope = 'component'): array` — Load a single flat component/*.php or app/*.php artifact with canvas & metadata.
+- `static save(array $payload): array` — Save or create a component/*.php or app/*.php artifact atomically with revision history.
+- `static delete(string $name, string $scope = 'component', bool $force = false): array` — Delete a component/*.php or app/*.php artifact after dependency validation.
+- `static history(string $name, string $scope = 'component'): array` — Return saved revision timestamps for an artifact.
+- `static restore(string $name, string $versionId, string $scope = 'component'): array` — Restore a previous snapshot from revision history.
+- `static lintSource(string $code, string $scope = 'component'): array` — Lint PHP + PHJC directives + HTML tags using PHP's non-executing TOKEN_PARSE tokenizer.
+- `static formatSource(string $code, string $lang = 'php'): string` — Format HTML/CSS/JS/PHJC/PHP cleanly with predictable indentation.
+- `static compileToMyStack(array $design): string` — Compile visual GrapesJS HTML + CSS + JS into clean idiomatic MyStack source code.
+- `static extractVisualFromCode(string $code): array` — Extract HTML, CSS, and JS segments from a PHP/PHJC template for the visual editor.
+- `static extractMeta(string $code): array` — Parse connections, slots, variables, layout parent, and class methods from source code.
+- `static scaffoldController(array $spec): array` — Auto-generate a clean flat app/*Controller.php + optional route + view binding.
+- `static saveConnection(array $payload): array` — Persist layout, component, and backend connections cleanly.
+- `static saveRoute(array $payload): array` — Create or update a dynamic PHRO route managed by PHPB.
+- `static deleteRoute(string $id): array` — Delete a PHPB-managed route by ID.
+- `static phuiCatalog(string $query = '', string $group = '', int $limit = 120): array` — Search live PHUI catalog entries and return studio-ready HTML snippets.
+- `static mediaLibrary(string $folder = ''): array` — Scan src/{img,video,audio,doc,files,upload} media assets for Studio Media Manager.
+- `static uploadMedia(string $folder, array $file): array` — Upload a validated media asset into src/{img|video|audio|doc|files|upload}.
+- `static aiGenerateUi(array $payload): array` — AI for Code Builder & UI Generator (Auto PHAI cluster + Smart Local MyStack Synthesizer).
+- `static deleteMedia(string $folder, string $relPath): array` — Safely remove a file from src/{img|video|audio|doc|files|upload}.
+- `static applyBlueprint(string $blueprintId, string $targetName = '', bool $overwrite = false, array|bool $options = false): array` — Apply one of the built-in MyStack starter blueprints to flat component/ & app/ files.
+- `static studioMarkup(string $dataUrl): string` — Render Builder Pro Studio HTML pane markup for PHMO::devtools().
+- `static studioCss(): string` — Return scoped stylesheet for the Builder DevTools workspace pane.
+- `static studioScript(string $dataUrl): string` — Return Studio JS script tag + Ace/GrapesJS/Tailwind offline-first loaders + MyStack IDE integration.
+- `static starterCatalog(): array` — Return all available A-Z starter blueprints & architecture modes.
+- `static resolveStarterSlug(string $slug): string` — Resolve a starter slug or alias to its canonical blueprint ID.
+- `static flowCatalog(): array`
+- `static flowPresetsCatalog(): array` — Build 1,080+ searchable Frontend & Backend Flow Presets for DevTools Visual Flow.
+- `static compileFlowToFrontendJs(array $graph): string` — Compile a Frontend Visual Flow graph into scoped, SPA-safe, selector-aware JavaScript/PHJS.
+- `static compileFlowToBackendPhp(array $graph, array $context = []): array` — Compile a Backend Visual Flow graph into clean static MyStack controller PHP code.
+- `static applyFlow(array $payload): array` — Compile & save a Visual Flow graph cleanly into component/*.php (JS) or app/*.php (PHP method).
+- `static bootProjectRuntime(bool $forceDb = false): void` — Boot saved runtime DB, SMTP, and Theme Token styles cleanly onto active MyStack libraries.
+- `static defaultThemeTokens(): array` — Return default Global Design Tokens compatible with PHUI & Tailwind utility themes.
+- `static getThemeTokens(): array` — Return merged Global Design Tokens persisted in .mystack/phpb.json.
+- `static saveThemeTokens(array $input): array` — Save Global Design Tokens atomically.
+- `static themeTokensCss(): string` — Compile Design Tokens into scoped CSS variables & PHUI semantic theme utility classes.
+- `static getPublicSettings(): array` — Return safe non-secret project settings for DevTools Config UI.
+- `static saveProjectSettings(array $input): array` — Save project site metadata and optional SMTP mail settings (Priority 1: index.php, fallback: PHLS temporary).
+- `static testMailSend(array $input): array` — Send an SMTP verification email using active PHEM or temporary PHLS credentials.
+- `static phuiPropsInspect(string $slug, mixed $props): array` — Inspect PHUI component props schema and return live re-rendered HTML with custom props.
+- `static dbStatus(): array` — Inspect active PHDB driver health, tables, columns, and row counts.
+- `static dbSaveConfig(array $input): array` — Save DB connection configuration (Priority 1: index.php, fallback: PHLS temporary) and test live connection.
+- `static dbSaveTable(array $input): array` — Create or safely alter a database table visually using PHDB::createTable / syncSafe.
+- `static dbDropTable(array $input): array`
+- `static dbRows(array $input): array`
+- `static dbSaveRow(array $input): array`
+- `static dbDeleteRow(array $input): array`
+- `static formToDb(array $input): array` — 1-Click Smart Form-to-Database Generator: creates PHDB table + PHRO POST Controller + active route + PHJS flow.
+- `static generateAdminCrud(array $input): array` — 1-Click Auto Admin CRUD Panel Generator from any database table.
+- `static runSiteWizard(array $input): array` — Guided Full-Stack Site Wizard: builds cohesive Layout, multi-page Views, DB tables, Controllers & Routes in 1 click.
+- `static testEndpoint(array $input): array` — Sandboxed Live Endpoint / Controller Tester for Builder routes & app controllers (no external SSRF).
+- `static preflightAudit(): array` — Production Go-Live Pre-Flight Security & Readiness Checklist.
+- `static preflightApplyFix(array $input): array`
 
 ### PHQR — library/PHQR.php
 - `static make($data, int $size = 8, int $margin = 4): string` — Generate a memory-safe PNG data URI.
@@ -762,7 +1203,7 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `hex2rgb($hex = 0x0)`
 - `make()`
 - `getBestMaskPattern()`
-- `createNullArray($length)`
+- `static createNullArray($length)`
 - `makeImpl($test, $maskPattern)`
 - `mapData(&$data, $maskPattern)`
 - `setupPositionAdjustPattern()`
@@ -770,8 +1211,8 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `setupTimingPattern()`
 - `setupTypeNumber($test)`
 - `setupTypeInfo($test, $maskPattern)`
-- `createData($typeNumber, $errorCorrectLevel, $dataArray)`
-- `createBytes(&$buffer, &$rsBlocks)`
+- `static createData($typeNumber, $errorCorrectLevel, $dataArray)`
+- `static createBytes(&$buffer, &$rsBlocks)`
 - `static getMinimumQRCode($data, $errorCorrectLevel)`
 - `createImage($size = 2, $margin = 2, $fg = 0x000000, $bg = 0xFFFFFF, $bgtrans = false)`
 - `printHTML($size = "2px")`
@@ -858,7 +1299,16 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `worker(string $name, callable $handler, int $max_runs = 0, int $interval_seconds = 0): self`
 - `listen(): void`
 - `static initialize($custom_base_path = null)` — Initializes the router. This can be called manually to set a custom base path,
-- `static guard(array $config = [])` — Configures and enables the security guard (WAF).
+- `static recordCaptchaFailure(string $scope = 'default', int $ttlMinutes = 15): int`
+- `static resetCaptchaFailures(string $scope = 'default'): void`
+- `static getCaptchaFailures(string $scope = 'default'): int`
+- `static isCaptchaRequired(string $scope = 'default', ?int $threshold = null): bool`
+- `static issueCaptcha(string $scope = 'default', ?int $forceType = null): array` — Issue a randomized 3-mode server-bound CAPTCHA challenge (svg_text, math_logic, or shape_pick).
+- `static verifyCaptcha(string $challengeId, string $answer, string $scope = 'default', bool $issuePass = true): array` — Verify a single-use CAPTCHA challenge & issue a scoped server-side pass token on success.
+- `static consumeCaptchaPass(string $passToken, string $scope = 'default'): bool` — Validate and consume a single-use CAPTCHA pass token issued by verifyCaptcha().
+- `static enforceCaptcha(string $scope = 'default', ?array $input = null, ?int $threshold = null): bool`
+- `static captchaMiddleware(string $scope = 'default', ?int $threshold = null): callable` — Route middleware helper for zero-bypass CAPTCHA enforcement on protected routes.
+- `static guard(array $config = [])`
 - `static secure(): bool` — Public proxy-aware HTTPS check for framework components such as PHCO.
 - `static getToken(): string` — Return the session CSRF token, creating it when necessary.
 - `static csrfField(): string` — Return a ready-to-render hidden CSRF field.
@@ -880,6 +1330,8 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static add($method, $url, $callback)` — Define a route for custom HTTP method.
 - `name(string $name): self` — Assigns a name to the most recently defined route or group of routes.
 - `middleware($middleware): self` — Attach middleware(s) to the most recently defined route.
+- `csrf(bool $enabled = true): self` — Enable or disable CSRF verification for the most recently defined route or group.
+- `withoutCsrf(): self` — Exempt the most recently defined route or group from CSRF verification.
 - `header($header, ?string $value = null): self` — Attaches response headers to the most recently defined route or group.
 - `mcp(string $type, string $name, string $description, array $schema = []): self` — ⚡ THE ULTIMATE AI BRIDGE (MCP INTEGRATION) ⚡
 - `static gatherRequestData(): array` — Gets the full filesystem path for a given resource using colon notation.
@@ -892,7 +1344,8 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static routes($path = null, $method = 'GET')` — Get all defined routes or filter by short, link, and method.
 - `static route(?string $identifier = null, ?array $params = [])` — Finds routes, generates URLs, or returns the current route details.
 - `static source($short, $method = 'GET')` — Get the source code of the callback for the specified route.
-- `static getUserIP()` — Get the user's IP address.
+- `static ifHost(string|array $hosts, callable $callback): bool` — Execute a configuration/callback when the current request host or IP matches.
+- `static getUserIP()`
 - `static gatherHeaders()` — Gathers all HTTP request headers.
 - `static getGeolocationData()` — Fetches Server/Caller Geolocation with multiple fallbacks.
 - `static extractIdentityFromCookie()` — Extracts client identity data from the cookie if available.
@@ -921,10 +1374,17 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static cross($enable = true, string|array $origin = '*', bool $credentials = false)` — Enable or disable CORS for API responses.
 - `static status(int $code = 200, ?string $msg = null)` — Set HTTP response headers for API responses.
 - `static file($name, $length)` — Set HTTP response headers for file downloads.
-- `static livemap($url = '/livemap', $skipList = [], $limit = 10, $time = 60 * 24)` — Handle live map data collection and processing based on the request.
+- `static liveMapHostInfo(): array`
+- `static livemap(string $type = "ui")` — Handle live map data collection and processing based on the request.
 - `static stream(int $sleep = 1, string $type = "text", ?callable $callback = null)` — Stream data to the client.
 
 ### PHSE — library/PHSE.php
+- `static useFiles(): void` — Use default PHP file-backed sessions.
+- `static usePhls(string $prefix = 'phse:sess:', int $ttlSeconds = 0): void` — Use PHLS (SQLite, shared DB, or Redis cluster) as multi-node session storage.
+- `static useDatabase(string $table = '_phse_sessions', int $ttlSeconds = 0): void` — Store sessions directly in shared SQL database via PHDB for sticky-less load balancing.
+- `static useRedis(string $host = '127.0.0.1', int $port = 6379, string $password = '', string $prefix = 'mystack:sess:', int $db = 0, float $timeout = 1.5, int $ttlSeconds = 0): void` — Store sessions directly in Redis (zero PECL extensions needed) for cluster scaling.
+- `static driver(): string`
+- `static clusterHandler(): ?\SessionHandlerInterface`
 - `static start()` — সেশন স্টার্ট করার সময় ডিফল্ট সিকিউরিটি কনফিগারেশন চেক করা।
 - `static add($key, $value, $expiry = null)` — সেশন ভেরিয়েবল সেট করা।
 - `static update($key, $value)` — সেশন ভ্যালু আপডেট করা (শুধু যদি আগে থেকে সেট করা থাকে)।
@@ -933,9 +1393,16 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static isActive($key)` — সেশন ভেরিয়েবলটি অ্যাক্টিভ এবং ভ্যালিড কিনা তা চেক করা।
 - `static expireAll()` — সব সেশন ভেরিয়েবল ক্লিন করা।
 - `static removeAll()` — সেশন ধ্বংস করা (Logout বা Reset এর জন্য)।
-- `static regenerateId()` — সিকিউরিটির জন্য সেশন আইডি রি-জেনারেট করা।
+- `static regenerateId(bool $deleteOldSession = true)` — সিকিউরিটির জন্য সেশন আইডি রি-জেনারেট করা।
 - `static getAll()` — সমস্ত ভ্যালিড সেশন ডাটা রিটার্ন করা।
 - `static getExpiryTime($key)` — ডিবাগিং মেথড: সেশন কখন এক্সপায়ার হবে তা দেখার জন্য।
+- `__construct(string $mode, string $target, int $ttlSeconds = 0, array $redisCfg = [])`
+- `open(string $path, string $name): bool`
+- `close(): bool`
+- `read(string $id): string|false`
+- `write(string $id, string $data): bool`
+- `destroy(string $id): bool`
+- `gc(int $max_lifetime): int|false`
 
 ### PHTM — library/PHTM.php
 - `static setZone($timezone)` — Set the default timezone.
@@ -990,6 +1457,89 @@ MyStack is a zero-Composer PHP full-stack framework. Executable code in library/
 - `static unique(string $table, string $column, $except = null): string`
 - `static exists(string $table, string $column): string`
 - `static check(array $rules, array|bool|null $data = null, bool $debug = false): array`
+
+### PHWK — library/PHWK.php
+- `static isValid(string $expr): bool` — Validate a cron expression, named alias, or `@every:N` interval (seconds).
+- `static isDue(string $expr, int $lastRun, ?int $now = null, ?string $tz = null): bool` — Determine whether a schedule expression is due to run at `$now`.
+- `static toCronJobOrgSchedule(string $expr, ?string $tz = null): array` — Convert any expression to cron-job.org `JobSchedule` payload arrays.
+- `__construct(string $name)`
+- `withoutOverlapping(int $lockSeconds = 300): self` — Prevent overlapping execution for at least `$lockSeconds`.
+- `timezone(string $tz): self` — Set an explicit IANA timezone for 5-field cron matching.
+- `enabled(bool $enabled = true): self` — Enable or disable this schedule dynamically.
+- `persist(): self` — Persist this schedule target (for string/array/URL targets) into SQLite.
+- `__construct(?string $apiKey = null, int $timeout = 15)`
+- `listJobs(): array` — List all cron jobs configured in the cron-job.org account.
+- `getJob(int $jobId): array` — Retrieve full details for one cron-job.org job ID.
+- `createJob(array $spec): array` — Create a new cron-job.org HTTP job using either `schedule` array or `cron` string.
+- `updateJob(int $jobId, array $patch): array` — Partially update an existing cron-job.org job ID.
+- `enableJob(int $jobId, bool $enabled = true): array` — Enable or pause a cron-job.org job ID.
+- `deleteJob(int $jobId): array` — Permanently delete a cron-job.org job ID.
+- `history(int $jobId): array` — Fetch execution history items for a cron-job.org job ID.
+- `historyItem(int $jobId, string $identifier): array` — Fetch detailed headers, body and timing for one history identifier.
+- `syncWebCron(?string $url = null, string $cronExpr = '* * * * *', array $options = []): array` — Find an existing job pointing to the same URL or create one automatically.
+- `request(string $method, string $path, array $body = []): array` — Execute an authenticated HTTPS request against `https://api.cron-job.org`.
+- `static configure(array $options = []): array` — Configure PHWK runtime settings cleanly (merges with defaults and persists toggleable metadata when needed).
+- `static defaultWebCronRoute(): string` — Resolve the default project-scoped Web Cron route (`/{PHCO::pre()}phwk/cron`).
+- `static config(): array` — Return effective runtime configuration (merged with persisted DevTools settings).
+- `static enableOnRequest(bool $enabled = true): void` — Toggle automatic Execute-by-Request execution cleanly.
+- `static boot(): void` — Register PHWK shutdown hook for automatic Execute-by-Request on web traffic (skips CLI).
+- `static resolveDbPath(): string` — Return resolved `.mystack/console.sqlite` path.
+- `static db(): \PDO` — Open unified SQLite connection in WAL mode with backward-compatible column upgrades.
+- `static disconnect(): void` — Close cached SQLite handle cleanly (useful during CLI cleanup/tests).
+- `static register(string $name, callable $handler): void` — Register a named worker handler so jobs can be queued cleanly without serializing closures.
+- `static before(callable $hook): void` — Register a lifecycle hook run before each job executes.
+- `static after(callable $hook): void` — Register a lifecycle hook run after each job succeeds.
+- `static onFailed(callable $hook): void` — Register a lifecycle hook invoked when a job fails or moves to dead-letter.
+- `static push(string|array $job, array $payload = [], array $options = []): int` — Queue a background job into `.mystack/console.sqlite` and return its numeric Job ID.
+- `static later(int $delaySeconds, string|array $job, array $payload = [], array $options = []): int` — Schedule a job after `$delaySeconds` delay.
+- `static async(string|array $job, array $payload = [], array $options = []): int` — Alias of `PHWK::push()` for intuitive async dispatch.
+- `static defer(callable $callback, array $payload = []): void` — Defer an in-memory closure/callback to execute right after the HTTP response finishes.
+- `static chain(array $steps, array $options = []): array` — Queue sequential chained jobs so Step N+1 dispatches cleanly after Step N succeeds.
+- `static batch(array $jobs, array $options = []): array` — Queue a tracked batch of jobs with progress counters and optional `then` completion job.
+- `static ai(string|array $promptOrSpec, array $options = []): int` — Queue an asynchronous AI request (supports offline `PHAI::local()` or `PHAI::cluster()`) without blocking HTTP users.
+- `static webhook(string $url, array $payload = [], array $options = []): int` — Queue an SSRF-safe HTTPS webhook delivery with automatic retries.
+- `static mail(string $from, string $name, mixed $to, mixed $cc, mixed $bcc, string $subject, string $message, int $delay = 0, int $tries = 3): array` — Queue an SMTP email via `PHEM::queue()` on the unified `.mystack/console.sqlite` queue.
+- `static cron(string $name, string $expression, string|array|callable $handler, array $options = []): PHWK_Schedule` — Register a fluent PHP cron schedule (`* * * * *`, 5-field cron, `@hourly`, `@daily`, `@every:60`).
+- `static every(string $name, int $seconds, string|array|callable $handler, array $options = []): PHWK_Schedule` — Register a fluent interval schedule running every `$seconds` seconds.
+- `static updateMemoryScheduleMeta(string $name, array $patch): void` — Update in-memory schedule metadata cleanly from `PHWK_Schedule`.
+- `static persistMemorySchedule(string $name): bool` — Persist a named in-memory schedule into `.mystack/console.sqlite` if its handler is serializable (`php` / `url` / `cli`).
+- `static saveSchedule(string $name, string $expression, string $target, array $options = []): array` — Persist or update a cron schedule inside `.mystack/console.sqlite` (`schedules` table).
+- `static removeSchedule(string $name): bool` — Remove a persisted cron schedule by name.
+- `static listSchedules(): array` — List both persisted SQLite schedules and runtime-registered PHP schedules.
+- `static cronDue(string $expression, int $lastRun, ?int $now = null, ?string $tz = null): bool` — Evaluate Cron expression due status cleanly.
+- `static runSchedules(bool $force = false, int $timeout = 300, string $triggerSource = 'cron', string $onlyName = ''): array` — Run all due persisted + runtime cron schedules atomically with overlap protection.
+- `static reclaimStale(int $timeoutSeconds = 900): int` — Reclaim stale running jobs whose reservation exceeded `$timeoutSeconds`.
+- `static tick(array $options = []): array` — Execute one bounded pass of due schedules + pending queued jobs cleanly.
+- `static work(array $options = []): array` — Run a dedicated background worker loop (`--once` or `--daemon` mode) with heartbeat & safety caps.
+- `static webCron(string $route = '', array $options = []): void` — Configure & register an explicit Web Cron URL endpoint (`/cron`, `/{PHCO::pre()}phwk/cron`, etc.).
+- `static registerRoutes(): int` — Auto-mount configured Web Cron URL during `PHRO::listen()` when Web Cron is enabled and a secret exists.
+- `static handleWebCron(array $options = []): array` — Handle an incoming HTTP Web Cron trigger (`?key=...` or `Authorization: Bearer ...` or `X-PHWK-Key`).
+- `static secret(?string $newSecret = null, bool $regenerate = false): string` — Get, set, or cryptographically generate the Web Cron secret key (stored in `.mystack/console.sqlite`).
+- `static webCronUrl(?string $baseUrl = null): string` — Return full ready-to-call Web Cron URL for external services like `cron-job.org`.
+- `static onShutdown(): void` — Execute-by-Request shutdown handler: runs non-blocking after response flush on HTTP requests when work exists.
+- `static cronJobOrg(?string $apiKey = null): PHWK_CronJobOrg` — Get the `cron-job.org` REST API client bound to saved or provided API key.
+- `static saveCronJobOrgKey(string $apiKey): bool` — Persist the `cron-job.org` API key in `.mystack/console.sqlite` (never logged).
+- `static getCronJobOrgKey(): string` — Retrieve stored `cron-job.org` API key (decrypting automatically if encrypted).
+- `static hasCronJobOrgKey(): bool` — Check whether a cron-job.org API key is saved without exposing it.
+- `static systemCronCommand(string $mode = 'crontab'): string` — Generate copy-ready System Cron (crontab, systemd timer, or Windows schtasks) commands.
+- `static status(?int $jobId = null): array` — Query aggregate queue/schedule/worker status OR one specific Job ID + result.
+- `static result(int $jobId): ?array` — Return stored execution result & timing for a completed/failed job ID.
+- `static batchStatus(string $batchId): ?array` — Return tracked batch progress (0..100%) and summary.
+- `static counts(): array` — Return status counts (`pending`, `running`, `completed`, `failed`).
+- `static retry(int|string $idOrAll = 'all'): int` — Retry one failed job ID or `'all'` failed jobs.
+- `static forget(int $jobId): bool` — Delete one job row and its stored result cleanly.
+- `static flush(string $scope = 'finished'): int` — Flush finished/failed/completed/runs/all job history safely.
+- `static listJobs(string $status = '', int $limit = 50, string $queue = ''): array` — List queued jobs filtered by status or queue.
+- `static listWorkers(bool $onlyActive = false): array` — List dedicated worker instances and heartbeats (optionally only active within 120s).
+- `static listRuns(int $limit = 50, string $kind = ''): array` — List recent job and cron execution history rows.
+- `static studioHandler(array $input): array` — Dispatch authenticated DevTools `phwk_*` actions cleanly.
+- `static studioMarkup(string $dataUrl = ''): string` — Render DevTools `Worker` tab HTML markup.
+- `static studioCss(): string` — Render scoped DevTools `Worker` CSS.
+- `static studioScript(string $dataUrl = ''): string` — Render DevTools `Worker` JS controller.
+- `static handle(array $input): array`
+- `static markup(string $dataUrl = ''): string`
+- `static css(): string`
+- `static script(string $dataUrl = ''): string`
 
 ### library — library/library.php
 - `static initialize(array $options = [])` — Initializes the DIR class with root directory and base URL.
@@ -1065,7 +1615,7 @@ No Composer or NPM installation is required.
 ├── mystack                   CLI, diagnostics and updater
 ├── mystack.cmd               Windows CMD/PowerShell launcher; `php mystack` remains supported
 ├── mystack.sh                Linux/macOS shell launcher (works without the executable bit)
-├── library/                  30 framework libraries + loader
+├── library/                  32 framework libraries + loader
 ├── app/                      Flat backend/controller/model directory
 ├── component/                Flat view/component directory
 ├── src/
@@ -1077,7 +1627,8 @@ No Composer or NPM installation is required.
 ├── CONTRIBUTING.md           Public request and contribution workflow
 ├── NOTICE                    Ownership, attribution and official-brand notice
 ├── LICENSE                   Apache License 2.0
-└── MANUAL_BN.md              Full Bengali manual
+├── MANUAL_BN.md              Full Bengali manual
+└── MANUAL_EN.md              Full English manual
 ```
 
 Do not create subdirectories inside `app/` or `component/`. Use framework path resolution instead of hardcoded hosting paths.
@@ -1214,7 +1765,7 @@ echo PHUI::element('button:primary', [
 
 Components render three equivalent ways — `PHUI::ui('ui:button-primary', ['slot' => 'Save'])`, `@component('ui:button-primary')Save@endcomponent`, or `<x-ui-button-primary>Save</x-ui-button-primary>`. Slugs follow `type:name` (`ui:`, `form:`, `data:`, `section:`, `shell:`, `auth:`, `payment:`, `courier:`) with tone variants (`ui:badge-success`, `ui:alert-danger`, …). All variants use semantic theme tokens (`bg-primary`, `bg-success`, `text-muted-foreground`, `border-border`), so they follow `data-theme="light|dark"` or a custom theme automatically. Missing values render the key name as an inline hint (`{{key|key}}`).
 
-PHCS processes utility classes without a Node build. PHJS is served by PHRO as `/app.js`; `src/js/PHJS-min.php` is its canonical PHP-aware source. PHJS provides directives, state, components, requests, SPA navigation, forms, keymaps, accessibility, storage, UI helpers, OAuth/2FA/payment bridges, devtools, prefetch, cache and Service Worker integration without requiring Alpine, HTMX, React, or Vue.
+PHCS processes utility classes without a Node build. PHJS is served by PHRO as `/app.js`; `src/js/PHJS.php` is its canonical PHP-aware source. PHJS provides directives, state, components, requests, SPA navigation, forms, keymaps, accessibility, storage, UI helpers, OAuth/2FA/payment bridges, devtools, prefetch, cache and Service Worker integration without requiring Alpine, HTMX, React, or Vue.
 
 For full PHJS/PHUI usage patterns and examples, see the *PHJS usage guide* and *PHUI usage guide* in `MANUAL_BN.md`.
 
@@ -1336,6 +1887,7 @@ Also perform environment-specific tests that a local smoke suite cannot guarante
 - [Complete AI context](llms-full.txt)
 
 - [বাংলা পূর্ণাঙ্গ ম্যানুয়াল](MANUAL_BN.md)
+- [Complete English manual](MANUAL_EN.md)
 - [AI/Agent engineering contract](AGENTS.md)
 - [Apache License 2.0](LICENSE)
 - [Ownership and attribution notice](NOTICE)
@@ -1574,13 +2126,13 @@ $debug = PHDE::isDebug();
 | `php mystack update [path]` | allowlisted path compare, confirm, apply |
 | `php mystack update [path] --yes` | prompt ছাড়া verified apply |
 
-`make:command Report` একটি flat `app/ReportCommand.php` বানায়; `commandName()`, `description()` ও `handle()` থাকলে পরের invocation-এ command auto-discover হয়। Discovery শুধু source token পড়ে—`list`, `help`, `doctor`, `audit` বা dispatch lookup-এ কোনো application code execute হয় না, তাই `commandName()`/`description()` অবশ্যই literal string রিটার্ন করতে হবে। Queue/scheduler metadata `.mystack/console.sqlite`-এ WAL mode-এ থাকে এবং single-host application state—multi-server shared queue নয়। `queue:work` শুরুতে `--timeout` (default ৯০০ সেকেন্ড)-এর বেশি পুরনো `running` reservation auto-reclaim করে `pending`-এ ফিরিয়ে দেয় (crashed worker recovery)। ॏ `queue:work --daemon`, `schedule:work --daemon` এবং `websocket:start` সাধারণ HTTP request-এ নয়, hosting supervisor/system service থেকে চালাতে হবে। Cleanup, rollback, forget ও flush-এ interactive confirmation বা `--yes` প্রয়োজন। Migration file আগে সফল `up()` চালায়, তারপর local applied registry-তে লিখে; `down()` ছাড়া rollback হয় না। Production schema change-এর আগে database backup/restore drill বাধ্যতামূলক।
+`make:command Report` একটি flat `app/ReportCommand.php` বানায়; `commandName()`, `description()` ও `handle()` থাকলে পরের invocation-এ command auto-discover হয়। Discovery শুধু source token পড়ে—`list`, `help`, `doctor`, `audit` বা dispatch lookup-এ কোনো application code execute হয় না, তাই `commandName()`/`description()` অবশ্যই literal string রিটার্ন করতে হবে। Queue/scheduler metadata `.mystack/console.sqlite`-এ WAL mode-এ থাকে এবং single-host application state—multi-server shared queue নয়। `queue:work` শুরুতে `--timeout` (default ৯০০ সেকেন্ড)-এর বেশি পুরনো `running` reservation auto-reclaim করে `pending`-এ ফিরিয়ে দেয় (crashed worker recovery)। `queue:work --daemon`, `schedule:work --daemon` এবং `websocket:start` সাধারণ HTTP request-এ নয়, hosting supervisor/system service থেকে চালাতে হবে। Cleanup, rollback, forget ও flush-এ interactive confirmation বা `--yes` প্রয়োজন। Migration file আগে সফল `up()` চালায়, তারপর local applied registry-তে লিখে; `down()` ছাড়া rollback হয় না। Production schema change-এর আগে database backup/restore drill বাধ্যতামূলক।
 
-`php mystack` সব OS-এ মূল fallback। Unix/macOS executable shebang এবং Windows CMD/PowerShell-এর policy-independent `mystack.cmd` launcher দিয়ে, আর Unix/macOS-এ executable shebang বা `mystack.sh` (সরাসরি `php` চালায়, তাই executable bit না-থাকলেও চলে) দিয়ে `mystack`-ও ব্যবহার করা যায়। `php mystack cli:install` user-level launcher তৈরি করে (Unix/macOS-এ `~/.local/bin/mystack`, Windows-এ `%LOCALAPPDATA%\MyStack\bin\mystack.cmd`) এবং প্রয়োজন হলে কোন directory `PATH`-এ দিতে হবে তা জানায়; এটি নিজে system PATH silently বদলায় না। Unix/macOS-এ `cli:install` প্রজেক্টের `mystack` executable bit-ও মেরামত করে (non-POSIX filesystem-এ কপির সময় যা হারায়), আর `cli:status` সেটা `project_direct_executable` হিসেবে রিপোর্ট করে। machine-readable output অপরিবর্তিত রাখে; `NO_COLOR=1` বা `--no-ansi` color/TUI escape code বন্ধ করে।
+`php mystack` সব OS-এ মূল fallback। Unix/macOS executable shebang এবং Windows CMD/PowerShell-এর policy-independent `mystack.cmd` launcher দিয়ে, আর Unix/macOS-এ executable shebang বা `mystack.sh` (সরাসরি `php` চালায়, তাই executable bit না-থাকলেও চলে) দিয়ে `mystack`-ও ব্যবহার করা যায়। `php mystack cli:install` user-level launcher তৈরি করে (Unix/macOS-এ `~/.local/bin/mystack`, Windows-এ `%LOCALAPPDATA%\MyStack\bin\mystack.cmd`) এবং প্রয়োজন হলে কোন directory `PATH`-এ দিতে হবে তা জানায়; এটি নিজে system PATH silently বদলায় না। Unix/macOS-এ `cli:install` প্রজেক্টের `mystack` executable bit-ও মেরামত করে (non-POSIX filesystem-এ কপির সময় যা হারায়), আর `cli:status` সেটা `project_direct_executable` হিসেবে রিপোর্ট করে। `--json` machine-readable output অপরিবর্তিত রাখে; `NO_COLOR=1` বা `--no-ansi` color/TUI escape code বন্ধ করে।
 
 Interactive mode-এ ASCII MyStack header, semantic INFO/SUCCESS/WARNING/ERROR badge, framed comparison এবং বাস্তব operation-stage progress দেখায়। `update --check` defaultভাবে changed file-এ focus করে এবং unchanged count দেখায়; সব file দেখতে `--verbose` দিন।
 
-Updater Release/version ব্যবহার করে না। এটি official rolling `main` snapshot থেকে `library/*`, `src/js/*`, `docs/*`, `mystack-extension-main/*`, `.htaccess`, `.github/CODEOWNERS`, `.github/workflows/docs.yml`, `AGENTS.md`, `CONTRIBUTING.md`, `LICENSE`, `MANUAL_BN.md`, `MANUAL_EN.md`, `NOTICE`, `README.md`, `llms.txt`, `llms-full.txt`, `mystack`, `mystack.cmd` file-by-file নেয়। VSIX package-এ ZIP path ও required extension manifest verify করা হয়। Root `.htaccess` private framework metadata, extension development files ও CLI file-এর HTTP access deny করে। Stage, hash, text/PHP/JS/VSIX validation এবং smoke pass না হলে rollback করে; upstream-এ অনুপস্থিত বলে local file delete করে না।
+Updater Release/version ব্যবহার করে না। এটি official rolling `main` snapshot থেকে `library/*`, `src/js/*`, `docs/*`, `mystack-extension-main/*`, `.htaccess`, `.github/CODEOWNERS`, `.github/workflows/docs.yml`, `AGENTS.md`, `CONTRIBUTING.md`, `LICENSE`, `MANUAL_BN.md`, `MANUAL_EN.md`, `NOTICE`, `README.md`, `llms.txt`, `llms-full.txt`, `mystack`, `mystack.cmd`, `mystack.sh` file-by-file নেয়। VSIX package-এ ZIP path ও required extension manifest verify করা হয়। Root `.htaccess` private framework metadata, extension development files ও CLI file-এর HTTP access deny করে। Stage, hash, text/PHP/JS/VSIX validation এবং smoke pass না হলে rollback করে; upstream-এ অনুপস্থিত বলে local file delete করে না।
 
 ### License, ownership ও contribution
 
@@ -1825,7 +2377,7 @@ Responsive, state, dark mode, layout, color, typography, animation এবং adv
 
 ## 10. PHJS self-contained browser runtime
 
-`/app.js` সরাসরি `src/js/PHJS-min.php` থেকে PHRO serve করে। এটি canonical PHP-aware source। Runtime নিজে একবার init হয় এবং একই page/request পুনরায় অপ্রয়োজনীয়ভাবে fetch না করার জন্য in-flight request ও page cache de-duplication রাখে।
+`/app.js` সরাসরি `src/js/PHJS.php` থেকে PHRO serve করে। এটি canonical PHP-aware source। Runtime নিজে একবার init হয় এবং একই page/request পুনরায় অপ্রয়োজনীয়ভাবে fetch না করার জন্য in-flight request ও page cache de-duplication রাখে।
 
 ### PHP থেকে JS
 
@@ -1861,17 +2413,12 @@ State/store, component lifecycle, async component, props/slots/context, forms, v
 
 Debug mode-এ `Ctrl+Shift+D` দিয়ে PHJS DevTools এবং `Ctrl+K` দিয়ে command palette খোলা যায়।
 
-### Synchronization
+### Canonical Runtime (PHJS.php & SW.php)
 
-PHJS behavior update করলে অন্তত এগুলো equivalent রাখতে হবে:
+- `src/js/PHJS.php` — `/app.js`-এর মূল ক্যানোনিকাল PHP-aware রানটাইম।
+- `src/js/SW.php` — `/sw.js` Service Worker-এর মূল ক্যানোনিকাল সোর্স।
 
-- `src/js/PHJS-min.php` — main/canonical
-- `src/js/PHJS.php`
-- `src/js/phjs.js`
-- `src/js/phjs.min.js`
-- changed behavior-এর related runtime copy
-
-PHP interpolation plain JS-এ verbatim copy করবেন না; resolved equivalent রাখুন। শেষে `php mystack smoke`-এর synchronized build এবং Bengali UTF-8 test pass করান। Service Worker-এর canonical source `src/js/SW.php`; সংশ্লিষ্ট `sw.js` synchronized রাখুন।
+র‍্যানটাইম বা Service Worker-এ কোনো পরিবর্তন সরাসরি এই দুটি মূল ফাইলেই করুন এবং শেষে `php mystack smoke`-এর canonical build ও Bengali UTF-8 test pass করান।
 
 ## 11. Authentication, JWT, encryption ও 2FA
 
@@ -2028,31 +2575,39 @@ if (!empty($payment['success'])) {
 }
 ```
 
-প্রথমে capability দেখুন:
+প্রথমে capability দেখুন এবং চাইলে key ছাড়াই লোকাল `->fake()` সিমুলেটরে টেস্ট করুন:
 
 ```php
-$available = PHPA::available();
+$available = PHPA::available(); // 35টি গেটওয়ে (Global, Crypto, BD — EPS সহ)
 $capability = PHPA::gatewayCapabilities('bkash');
+
+// লোকাল সিমুলেটর (Fake Mode — কোনো API key ছাড়াই DevTools Pay ট্যাব বা কোডে টেস্ট)
+$sim = PHPA::bkash()->fake()->charge(250, 'BDT', 'ORD-101');
+$verified = PHPA::bkash()->fake()->verify($sim['transaction_id']);
+
+// Facade shorthand
+$res = PHPA::charge(25.00, 'USD', 'stripe', 'ORD-102', ['keys' => ['sk_test_...']]);
+$hook = PHPA::handleWebhook('stripe', $payload, $headers, ['secret' => 'whsec_...']);
 ```
 
-Gateway অনুযায়ী `charge`, `verify`, `execute`, `refund`, `webhook` capability ভিন্ন। Live merchant account, keys, approval, callback URL ও official provider contract ছাড়া “adapter আছে” মানে live payment নিশ্চিত নয়। Webhook signature verify এবং order fulfillment idempotent করুন। Private gateway override:
+Gateway অনুযায়ী `charge`, `verify`, `execute`, `refund`, `webhook` capability ভিন্ন। Live merchant account, keys, approval, callback URL ও official provider contract ছাড়া “adapter আছে” মানে live payment নিশ্চিত নয়। Webhook signature verify এবং order fulfillment idempotent করুন। DevTools-এর **Pay** ট্যাব (`PHMO::devtools()`) থেকে যেকোনো পেমেন্ট/কুরিয়ার Fake/Sandbox মোডে টেস্ট করা যায়। Private gateway override:
 
 ```php
-PHPA::extend('privatepay', fn() => $customGateway);
+PHPA::extend('privatepay', PrivatePayGateway::class);
 ```
 
 ### Courier
 
 ```php
 $profile = PHPA::courierProfile('pathao');
-$courier = PHPA::courier('pathao')
-    ->configure(['token' => 'merchant-token'])
-    ->sandbox(true);
+$courier = PHPA::courier('redx')
+    ->fake(); // অথবা ->configure(['token' => 'merchant-token'])->sandbox(true)
 
-$result = $courier->track('CONSignment-ID');
+$parcel = $courier->create(['recipient_name' => 'Rahim', 'cod_amount' => 550]);
+$result = $courier->track($parcel['tracking_id']);
 ```
 
-Facade-এ ১০টি Bangladesh এবং ১০টি international courier profile রয়েছে। Exact operation/profile আগে `courierAvailable()` ও `courierProfile()` দিয়ে দেখুন। Merchant-specific contract `extendCourier()` দিয়ে inject করা যায়। Tracking UI PHUI/PHJS-এ same-origin secure helper ব্যবহার করে।
+Facade-এ ১০টি Bangladesh (Pathao, Steadfast, RedX OpenAPI, eCourier ও কনফিগারযোগ্য ক্যারিয়ার) এবং ১০টি international courier profile রয়েছে। Exact operation/profile আগে `courierAvailable()` ও `courierProfile()` দিয়ে দেখুন। Merchant-specific contract `extendCourier()` দিয়ে inject করা যায়। Tracking UI PHUI/PHJS-এ same-origin secure helper ব্যবহার করে।
 
 ## 14. PHFY notification ও Web Push
 
@@ -2177,13 +2732,13 @@ PHCD::initialize('/cdn', DIR::path('css'), DIR::path('js'));
 | `PHDB` | database/ORM | `error`, `id`, `affected`, `checker`, `connect`, `disconnect`, `query`, `fast`, `first`, `scalar`, `save`, `insert`, `batchInsert`, `update`, `delete`, `select`, `find`, `specificSelect`, `getValue`, `getSpecificValue`, `addDB`, `createTable`, `dropTable`, `alterTable`, `truncateTable`, `findBy`, `search`, `columns`, `deleteBy`, `paginate`, `sum`, `avg`, `max`, `min`, `count`, `exists`, `api`, `transaction`, `clean`, `array`, `array_get`, `array_set`, `close` |
 | `PHDE` | debug/error | `enableErrorReporting`, `disableErrorReporting`, `customErrorHandler`, `debug`, `isDebug`, `errors`, `errorJSON`, `getType`, `displayErrors`, `api`, `apibar`, `file`, `memory` |
 | `PHED` | encryption | `hide`, `make`, `score`, `key` |
-| `PHEM` | SMTP/IMAP/POP3 | `smtp`, `imap`, `pop`, `smtpLogin`, `imapLogin`, `popLogin`, `smtpGet`, `imapSend`, `popSend`, `imapGet`, `popGet`, `smtpSend`, `showLog`, `queue`, `queueSend` |
+| `PHEM` | SMTP/IMAP/POP3 ও Mail Studio | `smtp`, `imap`, `pop`, `smtpLogin`, `imapLogin`, `popLogin`, `smtpGet`, `imapSend`, `popSend`, `imapGet`, `popGet`, `smtpSend`, `send`, `showLog`, `getLog`, `testConnection`, `testSmtpConnection`, `testImapConnection`, `testPopConnection`, `renderTemplate`, `analyzeSpam`, `loadSavedProfile`, `saveProfiles`, `saveTemplate`, `listTemplates`, `deleteTemplate`, `queue`, `queueSend` |
 | `PHEV` | WebSocket/SSE/StreamUI | `allowWebWorker`, `initialize`, `start`, `restart`, `stop`, `running`, `clients`, `debugClients`, `getHandler`, `handler`, `message`, `broadcast`, `disconnect`, `initHeaders`, `sendSE`, `setRetry`, `stream`, `streamUInew`, `streamUI` |
 | `PHFY` | ntfy/Web Push | `configure`, `config`, `public`, `private`, `send`, `clientConfig`, `webPushCapability`, `cryptoCapability`, `registerRoutes`, `privateFeed` |
 | `PHJC` | component/view compiler | `fastUI`, `ui`, `icon`, `slot`, `layout`, `clearCache`, `view`, `includeView`, loop helpers, `share`, `directive`, `minify`, `metaPreset`, `breadcrumb`, `head`, `buildHead`, `newHTML`, `singleHTML`, `mergeHTML`, `p2j`, `h2p`, `css`, `generateId`, `import`, `header`, `body`, `streamJS`, `newJS`, `phjs`, `use`, `render`, builder magic methods |
 | `PHJS` | PHP→JS/PHJS bridge | typed values (`expr`, `value`, `arrayValue`, `object`, `template`), declarations, DOM, events, storage, network, application helpers, OAuth/2FA/payment helpers, control flow, function/class/module builders, `script`, `moduleScript`, `gen` |
 | `PHJT` | JWT | `key`, `rotate`, `algorithm`, `create`, `verify` |
-| `PHLS` | local SQLite state | `disconnect`, `setFile`, `checker`, `add`, `addIfAbsent`, `update`, `remove`, `expire`, `expireAllExpired`, `isExpired`, `getExpiredDetails`, `getActiveDetails`, `limitizer`, `get`, `getAll`, `remember`, `increment`, `decrement`, `flushByTag`, `removeAll` |
+| `PHLS` | local SQLite state | `disconnect`, `setFile`, `checker`, `add`, `set`, `addIfAbsent`, `update`, `remove`, `expire`, `expireAllExpired`, `isExpired`, `getExpiredDetails`, `getActiveDetails`, `limitizer`, `get`, `getAll`, `remember`, `increment`, `decrement`, `flushByTag`, `flushTag`, `removeAll` |
 | `PHML` | markup/composition | `share`, `partial`, `layout`, `block`, `yieldBlock`, `component`, `hasComponent`, `render`, `init`, `autoAssets`, `use`, `meta`, `title`, `js`, `css`, `uiConfig`, `head`, `footer`, `html`, `body`, `clearCache`, `process` |
 | `PHMO` | observability | `configure`, `config`, `requestId`, `traceId`, `isProbeRequest`, `registerRoutes`, `dashboard`, `report`, `health`, `metrics`, `log`, `finishRequest` |
 | `PHOB` | browser/device capability | `capability`, `build`, `use`, `deviceID` |
@@ -2323,6 +2878,7 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 | --- | --- |
 | `enableErrorReporting()` / `disableErrorReporting()` | PHP error reporting ও framework handler চালু/বন্ধ করে। Production-এ detailed display বন্ধ রাখুন। |
 | `customErrorHandler(...)` | PHP warning/error-কে framework error pipeline-এ নেয়; সাধারণত সরাসরি call করা হয় না। |
+| `captureThrowable(\Throwable $e): void` | Debug চালু থাকলে caught `Throwable`/`ParseError`-কে error buffer ও `PHMO` লগে যোগ করে। |
 | `debug($state = true)` | Runtime debug boolean set করে; chain/config bootstrap entry point। |
 | `isDebug(): bool` | বর্তমান debug state ফেরায়। Debug-only route/UI এই value মানে। |
 | `errors($state = true)` / `displayErrors($state = true)` | Error capture/display policy প্রয়োগ করে। |
@@ -2341,12 +2897,12 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 | --- | --- |
 | Bootstrap | `initialize($basePath)` custom route base দেয়; `guard($config)` session/security shields চালু করে; `listen($errorHandler)` asset/system/application route dispatch করে request শেষ করে। |
 | HTTP route | `get`, `post`, `put`, `patch`, `delete`, `head`, `options`, generic `add` route register করে; প্রত্যেকটি fluent route object দেয়। |
-| Route composition | `group` prefix scope, `crud` standard CRUD, `gap` generated API pattern, `sgap` secure/generated API pattern register করে। |
+| Route composition | `group` prefix scope, `ifHost($hosts, $callback)` host-scoped config/routes, `crud` standard CRUD, `gap` generated API pattern, `sgap` secure/generated API pattern register করে। |
 | Fluent metadata | `name` route name, `middleware` authorization/transform chain, `header` response header, `mcp` route-কে MCP metadata দেয়। |
-| CSRF/security | `secure()` request secure কি না; `getToken()` token দেয়/তৈরি করে; `csrfField()` hidden input; `regenerateToken()` token rotate করে। |
+| CSRF/security | `secure()` request secure কি না; `getToken()` token দেয়/তৈরি করে; `csrfField()` hidden input; `regenerateToken()` token rotate করে; `csrf($enabled)` এবং `withoutCsrf()` per-route CSRF চালু/বন্ধ করে। |
 | Proxy/IP | `trustProxies(array)` trusted proxy/CIDR set করে; `getUserIP()` validated client IP; `gatherHeaders()` normalized headers; `getGeolocationData()` available network/location context। |
 | Request context | `root()` base URL/path, `getCallbackContext()` active callback data, `gatherRequestData()` query/body/files merge, `routes()` route list, `route()` named/identifier lookup, `source()` route source metadata। |
-| Abuse control | `attempt()` event/user/IP attempt check ও increment; `resetAttempt()` সফলতার পরে counter reset। Guard-এর rate-limit নিজে PHLS-backed। |
+| Abuse control & CAPTCHA | `attempt()` event/user/IP attempt check ও increment; `resetAttempt()` সফলতার পরে counter reset। `recordCaptchaFailure`, `resetCaptchaFailures`, `getCaptchaFailures`, `isCaptchaRequired`, `issueCaptcha`, `verifyCaptcha`, `consumeCaptchaPass`, `enforceCaptcha`, `captchaMiddleware` ৩-ধরনের (SVG/Math/Shape) adaptive zero-bypass CAPTCHA পরিচালনা করে। Guard-এর rate-limit নিজে PHLS-backed। |
 | Task/stream/channel | `task(...$tasks)` background-compatible task dispatch; `stream($provider)` streaming response; `channel($id)` worker channel; `publish($id,$command,$data)` channel message। |
 | Identity/tracking | `netKey`, `deviceKey`, `extractIdentityFromCookie`, `setIdentityCookie`, `userAgentInfo`, `track`, `footprint`, `decrypt`, `key` device/network identity ও encrypted footprint পরিচালনা করে। |
 | SEO/PWA | `createSlug`, fluent `sitemap`, `allow`, `disallow`, `getSitemapRoutes`, `manifest`, `addSitemapEntry`, `addRobotsRule`। |
@@ -2375,6 +2931,7 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 | Clients | `clients`, `debugClients`, `disconnect($clientId)`, `message($clientId,$message)`, `broadcast($message)`। |
 | Handlers | `handler($requestPath,$action,$handler)` event/route action bind করে; `getHandler($message)` matching handler resolve করে। |
 | SSE | `initHeaders`, `sendSE($data,$event,$id)`, `setRetry($ms)`, `stream($callback,$interval)`। |
+| Pub/Sub Transport | `usePhfy($topic,$title,$options)` PHFY/ntfy.sh রিয়েলটাইম ট্রান্সপোর্ট ও `useRedis($host,$port,$password,$prefix,$timeout)` Redis Pub/Sub ট্রান্সপোর্ট চালু করে। |
 | StreamUI | `streamUInew($key,$interval)` ও `streamUI($name,$interval)` live UI endpoint/bridge register করে। |
 
 #### 17.2.6 `PHEM`
@@ -2385,9 +2942,11 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 | --- | --- |
 | Server config | `smtp(host,port,secure)`, `imap(host,port,secure,folder)`, `pop(host,port,secure,folder)` connection profile set করে। |
 | Login | `smtpLogin`, `imapLogin`, `popLogin` সংশ্লিষ্ট username/password set করে। Secret log করবেন না। |
-| Read | `smtpGet`, `imapGet`, `popGet` filter/limit অনুযায়ী message/result সংগ্রহ করে। |
-| Send | `smtpSend`, `imapSend`, `popSend` from/name/to/cc/bcc/subject/message দিয়ে send operation চালায়। |
-| Diagnostics | `showLog()` protocol transaction log দেয়; production output-এ sensitive content প্রকাশ করবেন না। |
+| Read | `smtpGet`, `imapGet`, `popGet` filter/limit অনুযায়ী message সংগ্রহ করে (`ext-imap` অথবা native PHP TCP/SSL socket fallback সহ)। |
+| Send | `smtpSend`, `send`, `imapSend`, `popSend` HTML/Plain `multipart/alternative`, attachment, Reply-To ও optional auth সহ send চালায়। |
+| Queue bridge | `queue(...)` SMTP config ও message private `.mystack/console.sqlite`-এ enqueue করে; `queueSend($payload)` worker-এ deliver করে। |
+| Diagnostics & Connection Test | `testConnection`, `testSmtpConnection`, `testImapConnection`, `testPopConnection` এবং `showLog()` / `getLog()` live TCP/TLS/AUTH ডায়াগনস্টিকস ও redaction-safe transaction log দেয়। |
+| Template & Spam Analysis | `renderTemplate`, `analyzeSpam`, `loadSavedProfile`, `saveProfiles`, `saveTemplate`, `listTemplates`, `deleteTemplate` এবং `PHEM_Studio` (`studioHandler`, `studioMarkup`, `studioCss`, `studioScript`) DevTools-এর `Mail` ট্যাব পরিচালনা করে। |
 
 #### 17.2.7 `PHML`
 
@@ -2403,7 +2962,7 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 
 **`PHML::init()` — bootstrap ও auto-asset pipeline:** `index.php`-এ `PHRO::listen()`-এর আগে **একবার** `PHML::init()` কল করতে হয়। এটি meta defaults সেট করে এবং একটা output buffer খোলে যার callback `PHML::process()`। request শেষে `process()` buffered HTML-টা নিয়ে: (১) PHCS চালায় — ব্যবহৃত utility class গুলো থেকে per-route CSS cache file (`src/cache/css/<route>.css`) বানায়, (২) PHJS চালায় — `data-phjs`/`x-on` directive থেকে per-route JS cache file বানায়, (৩) SEO `meta` tags, `<link>` (CSS), এবং `autoAssets` চালু থাকলে `<script src="/app.js">` (PHJS runtime) inject করে। Content-এ আগে থেকে `<html>…</head>…</body>` থাকলে সেগুলোর ভেতরে inject করে, না থাকলে পুরো shell নিজে বানায়।
 
-- Runtime টা serve করার জন্য আলাদা করে `PHJC::app('/app.js', producer)` route register করতে হয় (producer canonical `src/js/PHJS-min.php` রিটার্ন করে)।
+- Runtime টা serve করার জন্য আলাদা করে `PHJC::app('/app.js', producer)` route register করতে হয় (producer canonical `src/js/PHJS.php` রিটার্ন করে)।
 - `PHML::autoAssets(false)` দিলে auto `<script src="/app.js">` ট্যাগ বন্ধ হয় (নিজে script বসাতে চাইলে)।
 - `php -S` (router ছাড়া) extension-ওয়ালা `/app.js` কে static file ধরে 404 দেয়; Apache/nginx rewrite-এ ঠিকমতো route হয়। CSS cache file আসল ফাইল হওয়ায় সর্বত্র serve হয়।
 - একই request-এ আবার `init()` করলে buffer duplicate হয় না (`$bufferStarted` guard)।
@@ -2440,16 +2999,17 @@ registerRoutes, dashboard, report, health, metrics, log, finishRequest
 | Network/app | `fetch`, `appReady`, `appNavigate`, `appLink`, `appApi`, `appRoutePath`, `appRequest`, `appUpload` PHJS request/router bridge। |
 | UI/service helpers | `appToast`, `appModal`, `appProgress`, theme, validation, SEO, i18n, store/DB sync, search/index, hardware/DRM, filesystem, media/chart, worker, inspector, palette, accessibility trap, design, time, animation, font, AI, XR, PWA, hydrate। |
 | Auth/payment helpers | `appAuthTotp`, `appOAuthStart`, `appOAuthCallback`, `appTwoFactorSubmit`, `appPaymentStart`, `appPaymentStatus` same-origin/CSRF/idempotent UI flow generate করে; server verification বাদ দেয় না। |
+| App utility pack | `appStream`, `appStreamPost`, `appStreamAbort`, `appJobPoll`, `appJobStop`, `appCopy`, `appShare`, `appCountdown`, `appMask`, `appDirtyGuard`, `appSpeechListen`, `appSpeechSpeak`, `appImageCompress`, `appInfinite` — Fetch SSE/NDJSON streaming, background job status polling (`APP.jobs`), clipboard/Web Share (`APP.clipboard`, `APP.share`), OTP countdown (`APP.countdown`), input mask (`APP.mask`), dirty-form/SPA guard (`APP.dirty`), speech recognition/TTS (`APP.speech`), client-side image compression (`APP.imageCompress`), এবং IntersectionObserver infinite scroll (`APP.infinite`)। কোনো third-party JS বা DevTools-এর উপর নির্ভরশীল নয়। |
 | Typed compiler | `expr`, `value`, `translate`, `arrayValue`, `object`, `template`, `statement`, `program`, `compile`, `module`, `build` PHP value/AST-কে safe JS বানায়। |
-| Flow/function/class | `arrow`, `functionDef`, `assign`, `returnValue`, `throwValue`, `awaitValue`, `invoke`, `construct`, `dynamicImport`, `ternary`, `ifBlock`, loops, `switchBlock`, `tryCatch`, `classDef`। |
+| Flow/function/class | `arrow`, `functionDef`, `assign`, `returnValue`, `throwValue`, `awaitValue`, `invoke`, `construct`, `dynamicImport`, `ternary`, `ifBlock`, loops, `switchBlock`, `tryCatch`, `classDef`. |
 | Modules/scripts | `importModule`, `exportDefault`, `exportNamed`, `call`, `script`, `moduleScript` ES module/script output তৈরি করে। |
 | Browser conveniences | `confirm`, `prompt`, `open`, `back`, `print`, `focus`, `blur`, `scrollTo`, `copy`, `stopPropagation`, `matchMedia`, `raf`, `geolocation`, `debounce`, `throttle` — pure browser-JS emitter (কোনো runtime subsystem লাগে না); `alert`/`redirect`/`reload`-এর companion। |
 
-Browser-side `APP` runtime-এর বিস্তারিত subsystem—state, directive compiler, component lifecycle, request de-duplication, SPA, CSS preparation, page cache, keymap, accessibility, PWA, PHFY, devtools—section 10-এ বর্ণিত। Canonical source সবসময় `src/js/PHJS-min.php`।
+Browser-side `APP` runtime-এর বিস্তারিত subsystem—state, directive compiler, component lifecycle, request de-duplication, SPA, CSS preparation, page cache, keymap, accessibility, PWA, PHFY, `[ph-stream]`, `[ph-job-poll]`, `[ph-copy]`, `[ph-share]`, `[ph-countdown]`, `[ph-mask]`, `[ph-dirty-guard]`, `[ph-voice-input]`, `[ph-speak]`, `[ph-infinite]`—section 10-এ বর্ণিত। Canonical source সবসময় `src/js/PHJS.php`।
 
 **PHJS usage guide:**
 
-*১) Runtime wiring:* `index.php`-এ `PHML::init()` ডাকলেই প্রতিটি HTML response-এ `<script src="/app.js">` auto-inject হয়; `/app.js` route PHRO নিজেই serve করে (`src/js/PHJS-min.php`)। আলাদা করে কিছু যোগ করতে হয় না।
+*১) Runtime wiring:* `index.php`-এ `PHML::init()` ডাকলেই প্রতিটি HTML response-এ `<script src="/app.js">` auto-inject হয়; `/app.js` route PHRO নিজেই serve করে (`src/js/PHJS.php`)। আলাদা করে কিছু যোগ করতে হয় না।
 
 *২) Declarative actions (HTML attribute):* element-এ `phjs="event: instruction"` বা `x-on:event="instruction"` বসালে runtime চালায়। Supported verbs: `toggle <sel>`, `open/close <sel>`, `show/hide <sel>`, `addClass/removeClass/toggleClass`, `toast "msg"`, `navigate <url>`, `redirect <url>`, `scroll <sel|top|bottom>`, `copy <text>`, `confirm <msg>`, `store <key> <value>`, `emit <event>`, `fetch <url>`, `submit`, `set`, `theme <name>`, `switch`, `tab`, `modal`।
 ```php
@@ -2517,6 +3077,7 @@ PHUI::ui('ui:button-primary', ['slot' => 'Save', 'phjs' => ['click' => 'toast "S
 | `remove` / `removeAll` | একটি বা সব value সরায়। |
 | `isActive`, `getExpiryTime`, `expireAll` | Expiry check ও expired value cleanup। |
 | `regenerateId()` | Session fixation প্রতিরোধে ID rotate করে; login/privilege change-এর পরে ব্যবহার করুন। |
+| `useFiles`, `usePhls`, `useDatabase`, `useRedis`, `driver`, `clusterHandler` | মাল্টি-সার্ভার স্কেলিংয়ের জন্য `PHLS`, শেয়ার্ড SQL (`PHDB`) অথবা Redis (`RESP2` সকেট)-ভিত্তিক শেয়ার্ড সেশন স্টোর কনফিগার করে। |
 
 #### 17.2.13 `PHLS`
 
@@ -2525,10 +3086,11 @@ PHUI::ui('ui:button-primary', ['slot' => 'Save', 'phjs' => ['click' => 'toast "S
 | Method group | কাজ |
 | --- | --- |
 | Storage lifecycle | `setFile($path)` প্রথম connection-এর আগে custom DB path; `disconnect()` connection release; `checker()` integrity/WAL/write health report। |
-| CRUD/TTL | `add`, `addIfAbsent`, `update`, `remove`, `get`, `getAll`, `expire`, `isExpired`, expiry detail methods। |
+| CRUD/TTL | `add` (`set` alias), `addIfAbsent`, `update`, `remove`, `get`, `getAll`, `expire`, `isExpired`, expiry detail methods। |
 | Cleanup | `expireAllExpired()` expired row; `removeAll()` selected/all local data সরায়। Scope বুঝে ব্যবহার করুন। |
 | Rate/atomic | `limitizer(...)` rate window/block state; `increment`/`decrement` atomic counter। |
-| Cache | `remember($key,$ttl,$callback,$tags)` cache-aside; `flushByTag($tag)` related cache invalidate। |
+| Cache | `remember($key,$ttl,$callback,$tags)` cache-aside; `flushByTag($tag)` (`flushTag` alias) related cache invalidate। |
+| Cluster Backend | `useSqlite()` ডিফল্ট একক-হোস্ট SQLite; `useDatabase($table,$tagTable)` শেয়ার্ড `PHDB` স্টোর ও `useRedis(...)` জিরো-ডিপেনডেন্সি TCP Redis ক্লাস্টার ড্রাইভার সক্রিয় করে (`clusterDriver()`)। |
 
 Default path `.mystack`-এর private storage। Lock retry exhausted বা malformed DB হলে caller-facing guard path non-fatal fallback ও checker/recovery behavior সংরক্ষণ করতে হবে।
 
@@ -2548,14 +3110,15 @@ Default path `.mystack`-এর private storage। Lock retry exhausted বা ma
 | Method group | কাজ |
 | --- | --- |
 | Status/connection | `connect`, `disconnect`, `close`, `checker`, `error`, `id`, `affected` connection ও last operation state। |
-| Query | `query($sql,$params,$single)`, `specificSelect`, `first`, `scalar`, value helpers—সব raw SQL-এ placeholders ব্যবহার করুন। |
+| Query | `query($sql,$params,$single)`, `querySystem($sql,$params,$single)`, `specificSelect`, `first`, `scalar`, `table($table)` (`PHDB_Query` ফ্লুয়েন্ট বিল্ডার: `where`/`whereIn`/`whereNotIn`/`orWhereIn`/`whereBetween`/`whereGroup`/`whereFullText`/`join`/`groupBy`/`having`/`distinct`/`orderBy`/`paginate`/`with`/`stream`/`chunk`/`lockForUpdate`/`withoutTrashed`/`onlyTrashed`/`firstOrCreate`/`updateOrCreate`), `quoteName`, `enableQueryLog`, `getQueryLog`, `flushQueryLog` — সব raw SQL-এ placeholders ব্যবহার করুন। |
+| ORM Relations | `relate`, `hasOne`, `hasMany`, `belongsTo`, `belongsToMany`, `loadRelations` (`posts.comments` nested dot-chain সহ), `clearRelations` — N+1 এড়াতে ব্যাচ ইগার লোডিং। |
 | Streaming | `fast($sql,$params,$columns): Generator` unbuffered row stream; iteration চলাকালে একই connection-এ query নয়। |
-| Write | `save` upsert-like save, `insert`, `batchInsert`, `update`, `delete`, `deleteBy` prepared writes। Empty where/all-delete guard মানুন। |
-| Read | `select`, `find`, `findBy`, `search`, `columns`, `exists`, `paginate` filtered/prepared reads। |
+| Write | `save` upsert-like save, `insert`, `batchInsert`, `update`, `increment`, `decrement`, `softDelete`, `restore`, `delete`, `deleteBy`, `timestamps($enabled)` prepared writes। Empty where/all-delete guard মানুন। |
+| Read | `select`, `find`, `findBy`, `search`, `columns`, `primaryKey`, `tables`, `exists`, `paginate` filtered/prepared reads। |
 | Analytics | `sum`, `avg`, `max`, `min`, `count` aggregate result। |
-| Database/schema | `addDB`, `createTable`, `alterTable`, `dropTable`, `truncateTable` database/schema lifecycle। Destructive operation explicit approval ও backup চায়। |
-| API/transaction | `api` table result API envelope; `transaction(callable)` atomic commit/rollback। |
-| Maintenance | `clean($table,$options)` bounded cleanup/maintenance। |
+| Database/schema | `addDB`, `createTable`, `alterTable`, `dropTable`, `truncateTable`, `indexes`, `createIndex`, `dropIndex`, `diffSchema`, `syncSafe`, `applyMigration`, `rollbackMigration`, `appliedMigrations` — `syncSafe()` ডেটা/কলাম না হারিয়ে সেফ অ্যাডিটিভ সিঙ্ক করে ও `_phdb_migrations`-এ ভার্সন ট্র্যাক করে। |
+| API/transaction | `api` table result API envelope; `transaction(callable)` atomic commit/rollback ও nested `SAVEPOINT`। |
+| Maintenance & Data Studio | `clean($table,$options)` bounded cleanup/maintenance; `studioHandler`, `studioMarkup`, `studioCss`, `studioScript` — DevTools `Data` ট্যাবের phpMyAdmin + HeidiSQL + Builder DB স্টুডিও UI ও হ্যান্ডলার (debug-gated)। |
 | JSON/array column | `array($action,...)`, `array_get`, `array_set` encoded column-এর nested value safely read/write। |
 
 **Multi-driver (opt-in):** `PHDB::$driver` শুধু `'mysqli'` (default), `'sqlite'` বা `'pgsql'`। mysqli path এক-একটা line অক্ষত; `'sqlite'` ও `'pgsql'` হলে connect/query/fast/CRUD/transaction/createTable/checker একই return shape দেয় (SQLite backtick ও `?` placeholder compatible)। সীমাবদ্ধতা: `clean()`, FULLTEXT `MATCH...AGAINST`, এবং schema-sync reorder/type-change শুধু mysqli-তে; অন্য driver-এ সেগুলো clear error/no-op দেয়, ভুল result চুপচাপ দেয় না। `createTable()` sqlite-এ create + add-missing-column করে। pgsql বিস্তারিত নিচে।
@@ -2574,7 +3137,8 @@ Default path `.mystack`-এর private storage। Lock retry exhausted বা ma
 | `cross($enable,$origin,$credentials)` | Framework CSP/CORS policy activate করে; true self-aware, array explicit allowlist। |
 | `status($code,$msg)` | HTTP status এবং optional message set/emit করে। |
 | `file($name,$length)` | File response headers। |
-| `livemap($url,$skipList,$limit,$time)` | Request/network visualization route/UI; debug-only। |
+| `livemap($url,$skipList,$limit,$time)` | Request/network visualization route/UI; debug বা অনুমোদিত DevTools-এ ব্যবহৃত হয়। |
+| `liveMapHostInfo()` | LiveMap ড্যাশবোর্ডের জন্য হোস্ট আইপি ও সার্ভার-সাইড জিও/নেটওয়ার্ক ইনফো অ্যারে রিটার্ন করে। |
 | `stream($sleep,$type,$callback)` | Incremental response stream। |
 
 #### 17.2.16 `PHQR`
@@ -2632,8 +3196,9 @@ Default path `.mystack`-এর private storage। Lock retry exhausted বা ma
 
 | Method | কাজ |
 | --- | --- |
-| `initialize($state='/cdn',$css,$js,?callable $authorize)` | Manager route, storage paths এবং authorization register করে। Remote UI-তে authorizer দিন। |
+| `initialize($state='/cdn',$css,$js,?callable $authorize)` / `setAuthorize(?callable $authorize)` | Manager route, storage paths এবং authorization register/update করে। Remote UI-তে authorizer দিন। |
 | `handleRequest()` | Search/install/update/remove request validate ও dispatch করে; সাধারণত initialize route থেকে। |
+| `renderWebUI($apiBase)` / `webUI($apiBase)` | Responsive CDN প্যাকেজ ম্যানেজার HTML স্ট্রিং রিটার্ন (`renderWebUI`) বা সরাসরি আউটপুট (`webUI`) করে। |
 | `get($package,$type,$skipPKG,$skipFILE)` | Installed/remote package metadata বা selected asset সংগ্রহ করে। |
 | `use($package,$type,$skipPKG,$skipFILE,$defer)` | Installed CSS/JS tags/output তৈরি করে। |
 
@@ -2671,6 +3236,12 @@ Install/update staging, safe filename/path filter, atomic activation ও rollbac
 | `socialProviders(): array` | Built-in OAuth/OIDC provider/mode catalog দেয়। |
 | `socialUrl($provider,$config): array` | State/PKCE/nonce-aware authorization URL/context তৈরি করে। |
 | `listenCallback($route,$configs,$onSuccess)` | Provider callback route register, state/code/token/userinfo validate/normalize করে success callback চালায়। |
+| `loginSession($user,$sessionKey,$regenerate): array` | Secret বাদ দিয়ে নিরাপদভাবে `PHSE` সেশনে user ও role সংরক্ষণ করে। |
+| `currentUser($sessionKey): ?array` | বর্তমান authenticated user সেশন বা Bearer JWT থেকে ফেরত দেয়। |
+| `logoutSession($sessionKey): void` | সেশন auth তথ্য মুছে session ID rotate করে। |
+| `hasRole($roles,$user,$sessionKey): bool` | সক্রিয় অ্যাকাউন্টের role অনুমোদিত কি না তা যাচাই করে। |
+| `roleMiddleware($allowedRoles,$options): callable` | সার্ভার-সাইড `PHRO` রোল ও auth middleware রিটার্ন করে। |
+| `roleMatrix(): array` | RBAC স্টার্টারের ডিফল্ট role-capability ম্যাপ দেয়। |
 
 #### 17.2.25 `PHOP`
 
@@ -2686,11 +3257,12 @@ Note: `video(...)` server-এ `exec()` enabled এবং PATH-এ `ffmpeg` binar
 
 | Method group | কাজ |
 | --- | --- |
-| Provider config | `setAccounts`, `setPriority`, `setModels`, `setTimeout`, `getModels` credentials/model/fallback order configure/read। |
+| Provider config | `setAccounts`, `addAccount`, `setPriority`, `setModels`, `setTimeout`, `setCooldown`, `setFallback`, `getModels` credentials/endpoint/model/fallback/cooldown configure/read। |
 | Process lifecycle | `registerBridgeProcess`, `getBridgeProcess`, `cleanup` external bridge process/pipes track ও release। |
-| AI endpoint | `serve($prefix,$apiKey)`, `clusterAPI($path,$apiKey)` compatible API routes; `cluster($input,$options)` provider selection/fallback execution। |
-| MCP | `routes`, `tool`, `prompt`, `resource`, `resourceTemplate`, `alias`, `middleware`, `handleRequest` MCP capabilities register/dispatch। Builder-এর `middleware()` ও `retries()` per-item policy দেয়। |
-| Bridge | `bridge($target,$method,$params,$options)` guarded local/remote bridge call। URL allowlist, TLS, timeout, response size ও SSRF boundary রাখুন। |
+| AI endpoint & helpers | `serve($prefix,$apiKey)`, `clusterAPI($path,$apiKey)` OpenAI (`/chat/completions`, `/responses`, `/models`), Anthropic, Gemini, Ollama routes; `cluster`, `chat`, `stream`, `ask`, `json`, `embed`, `cosineSimilarity` automatic failover, PHLS response cache (`cache_ttl`), agentic tool-calling loop (`auto_tools`), SSE streaming ও structured/vector helpers; `isAccountInCooldown`, `markAccountCooldown`, `clearCooldowns` cooldown নিয়ন্ত্রণ; `local($ns)`, `localWidget($options)`, `localRoutes($prefix,$options)`, `useLocalFallback($enabled,$ns)`, `PHAI_Local::languageRegistry()`, `learnIncremental`, `reviewQueue`, `resolveReview`, `extractRelations`, `setPersona`, `getPersona`, `setInstructions`, `getInstructions`, `setFallbackNamespace`, `getFallbackNamespace`, `setAutoFallback`, `splitCompoundWord`, `parseNegationScope`, `extractAndStoreAutoFacts`, `trainBpeFromCorpus`, `bpeSegment`, `discoverTopics`, `recordExpertFeedback`, `getBanditStats`, `induceTemplatesFromDocs`, `autoTuneThreshold`, `getOptimalThreshold`, `think`, `consolidate`, `scheduleConsolidation`, `setWebAccess`, `getWebAccess`, `fetchWebPage`, `learnFromUrl`, `webSearch` `.mystack/phai-model.sqlite`-ভিত্তিক Top-100+ ভাষা ও ৫-লেয়ার নিউরো-সিম্বোলিক অফলাইন AI (`samples_fts`/`kg_fts` BM25, 64-dim LSA + 64-dim PPMI ডেন্স শব্দ-ভেক্টর, 1-Bit/Ternary ELM, Liquid Reservoir, MoE, Temperature Calibration + OOD/Margin Guard, Active Learning `review_queue` ও Passive-Aggressive ইনক্রিমেন্টাল লার্নিং, Multi-Clause Splitting, Multi-Hop KG + কন্ডিশনাল ফিল্টার, Safe Math/Percentage ও KG Comparative Symbolic Reasoning, Multi-Turn Coreference, Hybrid BM25+PPMI Multi-Doc RAG Synthesis, PCFG+Kneser-Ney ১–৫ ক্যান্ডিডেট জেনারেটর ও স্কোরিং রির‍্যাঙ্কার, 128k+ এপিসোডিক মেমোরি, Tool/MCP/API/Framework কল)। |
+| MCP | `routes`, `tool`, `prompt`, `resource`, `resourceTemplate`, `alias`, `middleware`, `handleRequest`, `registeredMcp` MCP capabilities register/inspect/dispatch। Builder-এর `middleware()` ও `retries()` per-item policy দেয়। |
+| Bridge | `bridge($target,$method,$params,$options)`, `isSafeRemoteUrl($url)` guarded local/remote bridge call। URL allowlist, TLS, timeout, response size ও SSRF boundary রাখুন। |
+| AI Studio (DevTools `AI` ট্যাব) | `studioHandler($input)`, `studioMarkup($dataUrl)`, `studioCss()`, `studioScript($dataUrl)` DevTools-এর `AI` ট্যাবে ডেটা ম্যানেজমেন্ট, ১-ক্লিক Top-7 ভাষা Persona + GK (৫৬,০০০ উদাহরণ + Markov) ট্রেইনার, ম্যানুয়াল/ফাইল ইম্পোর্ট (`.json/.jsonl/.csv/.tsv/.txt/.md`, `{$var|Default}` ও `{{tool_xxx}}` ডাইনামিক টেমপ্লেট সাপোর্টসহ), স্টার্টার প্রিসেট, Templates/Slots + লাইভ `PHDB` স্টক/প্রাইস লুকআপ + MCP/Framework অ্যাকশন ম্যানেজার, ৫-লেয়ার ও ১–৫ ক্যান্ডিডেট রির‍্যাঙ্কার ভিজ্যুয়াল ট্রেসিং (`inspectPipeline`), চ্যাট সিমুলেটর ও K-Fold/Confusion Matrix UI পরিচালনা করে। |
 | Instance | `getInstance()` shared PHAI service দেয়। |
 
 #### 17.2.27 `PHAP`
@@ -2761,21 +3333,26 @@ PHUI::ui('ui:alert-info', ['title' => 'Heads up', 'slot' => 'Body text', 'class'
 
 #### 17.2.29 `PHPA`
 
-**কাজ:** payment gateway factory/capability এবং courier adapter registry। Facade-এর public variable নেই; returned gateway/courier object fluent methods দেয়।
+**কাজ:** payment gateway factory/capability, local fake simulator এবং courier adapter registry। Facade-এর public variable নেই; returned gateway/courier object fluent methods দেয়।
 
 | Facade method | কাজ |
 | --- | --- |
-| Dynamic `PHPA::gatewayName()` | Registered gateway adapter instance দেয়, যেমন `stripe`, `paypal`, `bkash`। Unknown name error/failure handling করুন। |
-| `available()` | Registered payment gateway list। |
-| `gatewayCapabilities($name)` | Charge/verify/refund/webhook/sandbox ইত্যাদি supported কি না। |
-| `extend($name,$factory)` | Custom/private payment adapter register বা override। |
+| Dynamic `PHPA::gatewayName()` / `gateway($name)` | Registered gateway adapter instance দেয়, যেমন `stripe`, `paypal`, `bkash`, `eps`, `paystack`, `flutterwave`, `paddle`, `lemonsqueezy`, `braintree`। |
+| `available()` / `gatewayProfiles()` | Registered 35টি payment gateway list এবং region/key/capability profile metadata। |
+| `gatewayCapabilities($name)` | Charge/verify/refund/webhook/sandbox/fake supported কি না। |
+| `charge($amount,$currency,$gateway,$orderId,$options)` / `verify($gateway,$txId,$options)` / `refund($gateway,$txId,$amount,$options)` | Static payment shorthand helpers। |
+| `handleWebhook($gateway,$payload,$headers,$context)` | Unified webhook signature verify ও replay guard। |
+| `fake($enabled)` / `isFake()` | Global local simulator mode toggle (key ছাড়া টেস্টের জন্য)। |
+| `sandboxHistory($limit)` / `clearSandboxHistory()` / `recordSandboxEntry()` / `findSandboxEntry()` | `PHLS`-ভিত্তিক simulated payment/parcel ledger ব্যবস্থাপনা। |
+| `extend($name,$className)` | Custom/private payment adapter register বা override। |
 | `courier($name)` | `PHPACourierInterface` adapter দেয়। |
-| `courierAvailable()` / `courierProfile($name)` | Courier list ও official/config profile metadata। |
-| `extendCourier($name,$profileOrFactory)` | Custom carrier contract যোগ/override। |
+| `courierAvailable()` / `courierProfile($name)` | ২০টি (১০ BD + ১০ Global) courier list ও official/config profile metadata। |
+| `extendCourier($name,$factory)` | Custom carrier contract যোগ/override। |
+| `studioHandler()` / `studioMarkup()` / `studioCss()` / `studioScript()` | DevTools `Pay` ট্যাব (Payment, Webhook & Courier Tester Studio)। |
 
-**Payment adapter contract:** `setKeys`, `setLogic`, `setRefundLogic`, `setWebhookLogic`, `setTransport`, `sandbox`, `charge`, `verify`, adapterভেদে `execute`, `refund`, `webhook`। সব adapter সব operation support করে না।
+**Payment adapter contract:** `setKeys`, `setLogic`, `setRefundLogic`, `setWebhookLogic`, `setTransport`, `sandbox`, `fake`, `isFake`, `charge`, `verify`, adapterভেদে `execute`, `refund`, `webhook`। সব adapter সব operation support করে না।
 
-**Courier contract:** `setKeys`, `configure`, `sandbox`, `setTransport`, `create`, `track`, `rate`, `cancel`, `label`, `pickup`, generic `call`, `capabilities`। Provider profile default endpoint/auth mapping দেয়; merchant contract পরিবর্তিত হলে `configure`/custom adapter ব্যবহার করুন।
+**Courier contract:** `setKeys`, `configure`, `sandbox`, `fake`, `isFake`, `setTransport`, `create`, `track`, `rate`, `cancel`, `label`, `pickup`, generic `call`, `capabilities`। Provider profile default endpoint/auth mapping দেয়; merchant contract পরিবর্তিত হলে `configure`/custom adapter ব্যবহার করুন।
 
 #### 17.2.30 `PHFY`
 
@@ -2799,17 +3376,134 @@ PHUI::ui('ui:alert-info', ['title' => 'Heads up', 'slot' => 'Body text', 'class'
 
 | Method | কাজ |
 | --- | --- |
-| `configure($options): array` | enabled, health/ready route, request logging, file size ও `.mystack` log directory configure করে; retention সর্বশেষ ৯০ দিন। |
+| `configure($options): array` | enabled, health/ready route, `require_database`, request logging, file size ও `.mystack` log directory configure করে; retention সর্বশেষ ৯০ দিন। |
 | `config(): array` | Effective config। |
 | `requestId()` / `traceId()` | Current request correlation ID; generated/incoming trace context অনুযায়ী। |
 | `isProbeRequest(): bool` | Current path health/ready probe কি না; normal request metrics noise কমাতে সাহায্য করে। |
 | `registerRoutes()` | `/health` ও `/ready` (বা configured path) register করে। |
+| `devtools($route,$password,$enabled,$options)` | ইন্টিগ্রেটেড DevTools হাব (`Overview`, `Monitor`, `LiveMap`, `API Bar`, `CDN`, `Builder`) মাউন্ট করে। |
 | `dashboard($url)` | Responsive read-only log/problem UI; debug false হলে route register হয় না। |
 | `report($date,$limit,$level,$search)` | Bounded log entries, groups, files/lines/details report। |
-| `health($withDependencies)` | Liveness বা PHLS/PHDB readiness array। Dependency failure ready=false। |
+| `health($withDependencies)` | Liveness বা PHLS/PHDB readiness array। DB কনফিগার্ড থাকলে বা `require_database => true` হলে DB failure `ready=false` দেয়; DB কনফিগার করা না থাকলে শুধু PHLS অনুযায়ী `ready=true` থাকে। |
 | `metrics($date)` | Request count, error rate, latency average/p95 এবং status summary। |
 | `log($level,$event,$context)` | Structured JSON line atomically append/rotate করে। Secret context দেবেন না। |
 | `finishRequest()` | Shutdown-এ latency/status/memory/request metadata final log; automatic registration থাকতে পারে। |
+
+#### 17.2.32 `PHPB`
+
+**কাজ:** MyStack-native visual & code page builder—DevTools `Builder` ট্যাবের মাধ্যমে flat `component/*.php` (Layout, Page, View, Component) ও `app/*Controller.php` তৈরি, সম্পাদনা, `PHUI` ব্লক ড্র্যাগ-ড্রপ, Ace IDE লিন্ট/ফরম্যাট, কানেকশন গ্রাফ এবং `PHRO` ডায়নামিক রুট ম্যানেজ করে।
+
+| Method | কাজ |
+| --- | --- |
+| `configure($options)` | Builder সক্রিয়তা, স্টোরেজ পাথ, রিভিশন সীমা ও রুট ব্লকলিস্ট কনফিগার করে। |
+| `config(): array` | বর্তমান effective PHPB কনফিগারেশন ফেরত দেয়। |
+| `isEnabled(): bool` | PHPB রানটাইম চালু কি না যাচাই করে। |
+| `registerRoutes(): int` | `.mystack/phpb.json`-এ থাকা active Builder রুটগুলো `PHRO::listen()`-এ অটো-মাউন্ট করে। |
+| `handleApi($action,$input): array` | DevTools Builder API (`builder_bootstrap`, `builder_save`, `builder_lint`, `builder_format`, `builder_scaffold_backend` ইত্যাদি) হ্যান্ডেল করে। |
+| `renderPreview($payload): string` | `PHJC`, `PHML` ও `PHCS` দিয়ে স্যান্ডবক্সড Live Review HTML রেন্ডার করে। |
+| `listAll(): array` | সব ফ্ল্যাট `component/*.php`, `app/*.php`, কানেকশন, রুট এবং ব্লুপ্রিন্ট তালিকা ফেরত দেয়। |
+| `load($name,$scope): array` | নির্দিষ্ট আর্টিফ্যাক্টের কোড, Canvas স্টেট, মেটা ও রিভিশন হিস্ট্রি লোড করে। |
+| `save($payload): array` | ভিজ্যুয়াল বা Raw কোড কম্পাইল/অ্যাটমিক সেভ ও হিস্ট্রি স্ন্যাপশট তৈরি করে। |
+| `delete($name,$scope,$force): array` | ডিপেনডেন্সি যাচাই করে আর্টিফ্যাক্ট ডিলিট করে। |
+| `history($name,$scope): array` | সংরক্ষিত ভার্সন স্ন্যাপশট তালিকা দেয়। |
+| `restore($name,$versionId,$scope): array` | পূর্ববর্তী রিভিশনে রোলব্যাক করে। |
+| `lintSource($code,$scope): array` | `TOKEN_PARSE` ও PHJC ডিরেক্টিভ পেয়ার চেক করে Ace অ্যানোটেশন ফেরত দেয়। |
+| `formatSource($code,$lang): string` | PHP/PHJC/HTML/CSS/JS কোড অটো-ফরম্যাট করে। |
+| `compileToMyStack($design): string` | Visual HTML/CSS/JS থেকে পরিচ্ছন্ন `@extends/@section/@component` কোড তৈরি করে। |
+| `extractVisualFromCode($code): array` | সোর্স কোড থেকে Visual Canvas-এর HTML/CSS/JS আলাদা করে। |
+| `extractMeta($code): array` | `@extends`, `@yield`, `@section`, `@component`, ভ্যারিয়েবল ও কন্ট্রোলার মেথড বিশ্লেষণ করে। |
+| `scaffoldController($spec): array` | ফ্ল্যাট `app/*Controller.php` স্ক্যাফোল্ড (`PHVD` + CSRF) এবং ঐচ্ছিক রুট তৈরি করে। |
+| `saveConnection($payload): array` | লেআউট ও ব্যাকএন্ড কানেকশন সংরক্ষণ করে। |
+| `saveRoute($payload): array` | `PHRO` ডায়নামিক রুট সংরক্ষণ/আপডেট করে। |
+| `deleteRoute($id): array` | PHPB-পরিচালিত রুট মুছে ফেলে। |
+| `phuiCatalog($query,$group,$limit): array` | লাইভ `PHUI` ক্যাটালগ সার্চ করে Builder ব্লক স্নিপেট দেয়। |
+| `mediaLibrary($folder): array` | `src/{img,video,audio,doc,files,upload}` মিডিয়া ও ফাইল তালিকা স্ক্যান করে। |
+| `uploadMedia($folder,$file): array` | অনুমোদিত এক্সটেনশন/সাইজ যাচাই করে মিডিয়া ফাইল আপলোড করে। |
+| `deleteMedia($folder,$relPath): array` | বাউন্ডারি চেকসহ নিরাপদে মিডিয়া ফাইল মুছে ফেলে। |
+| `aiGenerateUi($payload): array` | প্রম্পট থেকে `PHAI` ক্লাস্টার বা স্মার্ট লোকাল ইঞ্জিন দিয়ে UI/কোড জেনারেট করে। |
+| `applyBlueprint($blueprintId,$targetName,$overwrite,$options): array` | Role Auth ও A-Z স্টার্টার/ব্লুপ্রিন্ট ফাইল ও রুট ইনস্টল করে। |
+| `starterCatalog(): array` | A-Z ডোমেইন স্টার্টার, আর্কিটেকচার মোড ও ক্যাটাগরি ক্যাটালগ ফেরত দেয়। |
+| `resolveStarterSlug($slug): string` | স্টার্টার স্লাগ বা alias (`lms`, `spa`, `pwa`) মূল blueprint ID-তে ম্যাপ করে। |
+| `flowCatalog(): array` | Frontend (DOM/View/Motion/Request) ও Backend (PHP/PHRO/PHDB/PHAU) ১,০০০+ Visual Flow নোড স্কিমা দেয়। |
+| `flowPresetsCatalog(): array` | Frontend ও Backend জুড়ে ১,০৮০+ ডোমেইন ওয়ার্কফ্লো প্রিসেট ক্যাটালগ দেয়। |
+| `compileFlowToFrontendJs($graph): string` | Frontend Visual Flow গ্রাফ থেকে selector-সচেতন PHJS/JS কোড কম্পাইল করে। |
+| `compileFlowToBackendPhp($graph,$context): array` | Backend Visual Flow গ্রাফ থেকে কন্ট্রোলার মেথড PHP ও PHRO রুট কম্পাইল করে। |
+| `applyFlow($payload): array` | Visual Flow গ্রাফ কম্পাইল করে নিরাপদভাবে `component/*.php` বা `app/*.php`-এ সংরক্ষণ করে। |
+| `studioMarkup($dataUrl): string` | DevTools `Builder` ট্যাবের UI মার্কআপ ফেরত দেয়। |
+| `studioCss(): string` | `Builder` ওয়ার্কস্পেসের স্কোপড CSS ফেরত দেয়। |
+| `studioScript($dataUrl): string` | GrapesJS Core + Ace Editor + MyStack IntelliSense স্ক্রিপ্ট ফেরত দেয়। |
+| `bootProjectRuntime($forceDb): void` | `.mystack/`-এ সংরক্ষিত DB, SMTP এবং Global Theme Tokens রানটাইম সেটিংস নিরাপদভাবে প্রয়োগ করে। |
+| `defaultThemeTokens(): array` | PHUI ও Tailwind-সামঞ্জস্যপূর্ণ ডিফল্ট গ্লোবাল ডিজাইন টোকেন ফেরত দেয়। |
+| `getThemeTokens(): array` | সংরক্ষিত গ্লোবাল ডিজাইন টোকেন (রঙ, ফন্ট, রেডিয়াস, কন্টেইনার) ফেরত দেয়। |
+| `saveThemeTokens($input): array` | স্টুডিওর গ্লোবাল থিম টোকেন সংরক্ষণ করে। |
+| `themeTokensCss(): string` | ডিজাইন টোকেনকে CSS ভ্যারিয়েবল ও সেমান্টিক ইউটিলিটি ক্লাসে কম্পাইল করে। |
+| `getPublicSettings(): array` | প্রজেক্ট সাইট, ডাটাবেজ এবং SMTP মেইল সেটিংসের নিরাপদ মেটাডাটা ফেরত দেয়। |
+| `saveProjectSettings($input): array` | সাইট নাম, ট্যাগলাইন ও SMTP কনফিগারেশন `.mystack`-এ সংরক্ষণ করে। |
+| `testMailSend($input): array` | সংরক্ষিত SMTP সেটিংস দিয়ে `PHEM` ভেরিফিকেশন টেস্ট ইমেইল পাঠায়। |
+| `phuiPropsInspect($slug,$props): array` | `@component` বা `PHUI` ব্লকের প্রপস স্কিমা (`{{key\|Default}}`) ও লাইভ রেন্ডার্ড HTML ফেরত দেয়। |
+| `dbStatus(): array` | `PHDB` সংযোগ, ড্রাইভার, টেবিল তালিকা, কলাম এবং রো সংখ্যা পরিদর্শন করে। |
+| `dbSaveConfig($input): array` | SQLite / MySQL / PostgreSQL কানেকশন সংরক্ষণ ও লাইভ যাচাই করে। |
+| `dbSaveTable($input): array` | ভিজ্যুয়াল ডাটাবেজ ম্যানেজার থেকে `PHDB::createTable` / `syncSafe` দিয়ে টেবিল তৈরি বা সিঙ্ক করে। |
+| `dbDropTable($input): array` | নিশ্চিতকরণসহ ডাটাবেজ টেবিল ড্রপ করে। |
+| `dbRows($input): array` | নির্দিষ্ট টেবিলের পেজিনেটেড রেকর্ড পড়া হয়। |
+| `dbSaveRow($input): array` | টেবিলের রো ইনসার্ট বা আপডেট করে। |
+| `dbDeleteRow($input): array` | আইডি অনুযায়ী টেবিল রো মুছে ফেলে। |
+| `formToDb($input): array` | ফর্ম ফিল্ড স্ক্যান করে ১ ক্লিকে `PHDB` টেবিল, CSRF-সুরক্ষিত কন্ট্রোলার ও POST রুট তৈরি করে। |
+| `generateAdminCrud($input): array` | ডাটাবেজ টেবিল থেকে ১ ক্লিকে Admin CRUD পেজ, কন্ট্রোলার, CSV এক্সপোর্ট ও রোল রুট তৈরি করে। |
+| `runSiteWizard($input): array` | ডোমেইন, থিম, পেজ ও ফিচার অনুযায়ী সম্পূর্ণ মাল্টি-পেজ ফুল-স্ট্যাক সাইট তৈরি করে। |
+| `testEndpoint($input): array` | স্যান্ডবক্সের ভেতর যেকোনো Builder রুট বা কন্ট্রোলার মেথড লাইভ টেস্ট করে। |
+| `preflightAudit(): array` | প্রোডাকশন গো-লাইভ সিকিউরিটি ও হেলথ চেকলিস্ট (`debug`, `DB`, `.htaccess`, `CSRF`) যাচাই করে। |
+| `preflightApplyFix($input): array` | প্রি-ফ্লাইট চেকলিস্টের অটো-ফিক্সযোগ্য নিরাপত্তা বা DB সেটআপ সম্পন্ন করে। |
+
+#### 17.2.33 `PHWK`
+
+**কাজ:** ব্যাকগ্রাউন্ড ডেডিকেটেড ওয়ার্কার, প্রায়োরিটি কিউ, ৫-ফিল্ড সিস্টেম ক্রন, অটোমেটিক Execute-by-Request রানার (ডিফল্ট `on_request=true`), প্রজেক্ট-স্কোপড টোকেন-সুরক্ষিত Web Cron URL (`/{PHCO::pre()}phwk/cron`), অ্যাসিঙ্ক AI টাস্ক ও `cron-job.org` REST API ক্লায়েন্ট—`.mystack/console.sqlite` WAL ডাটাবেজ ও DevTools `Worker` ট্যাবে একীভূত। পাবলিক প্রোপার্টি: `$cronJobOrgTransport` (টেস্টিং মক ট্রান্সপোর্ট)।
+
+| Method | কাজ |
+| --- | --- |
+| `defaultWebCronRoute(): string` | `PHCO::pre()` ব্যবহার করে ডিফল্ট প্রজেক্ট-স্কোপড Web Cron রুট (`/{PHCO::pre()}phwk/cron`) রিটার্ন করে। |
+| `configure($options): array` | রানটাইম সেটিংস (`on_request`, `request_mode`, `web_cron_route`, `secret`, `queues`, `db_path`) কনফিগার করে। |
+| `config(): array` | সংরক্ষিত ও বর্তমান কার্যকর কনফিগারেশন ফেরত দেয়। |
+| `enableOnRequest($enabled): void` | HTTP রিকোয়েস্ট শেষে Execute-by-Request স্বয়ংক্রিয়ভাবে অন/অফ করে। |
+| `boot(): void` | ওয়েব রিকোয়েস্টে Execute-by-Request শাটডাউন হুক নিবন্ধন করে। |
+| `resolveDbPath(): string` | `.mystack/console.sqlite` ডাটাবেজের পূর্ণ পাথ রিটার্ন করে। |
+| `db(): PDO` | WAL মোড ও কলাম-আপগ্রেডসহ ইউনিফাইড `console.sqlite` PDO সংযোগ খোলে। |
+| `disconnect(): void` | ক্যাশ করা PDO সংযোগ নিরাপদভাবে বন্ধ করে। |
+| `register($name,$handler): void` | ওয়ার্কার দিয়ে চালানোর জন্য নামযুক্ত PHP কলযোগ্য হ্যান্ডলার নিবন্ধন করে। |
+| `before($hook)` / `after($hook)` / `onFailed($hook)` | প্রতিটি জব চালানোর আগে, সফল হওয়ার পরে এবং ব্যর্থ হলে লাইফসাইকেল হুক চালায়। |
+| `push($job,$payload,$options): int` | প্রায়োরিটি কিউ (`high`, `default`, `mail`, `ai`, `low`) সহ জব এনকিউ করে। |
+| `later($delaySeconds,$job,$payload,$options): int` | নির্দিষ্ট সেকেন্ড বিলম্বে চালানোর জন্য জব কিউতে রাখে। |
+| `async($job,$payload,$options): int` | অ্যাসিঙ্ক জব পাঠানোর জন্য `push()`-এর সহজ alias। |
+| `defer($callback,$payload): void` | একই রিকোয়েস্টের রেসপন্স পাঠানোর পর ইন-মেমোরি ক্লোজার চালায়। |
+| `chain($steps,$options): array` | ধাপে ধাপে (`__prev_result` ফরওয়ার্ডিংসহ) একাধিক জব চেইন করে। |
+| `batch($jobs,$options): array` | `phwk_batches` টেবিলে প্রগ্রেস ট্র্যাকিং ও সমাপ্তি `then` কলব্যাকসহ ব্যাচ চালায়। |
+| `ai($promptOrSpec,$options): int` | অফলাইন `PHAI::local()` বা `PHAI::cluster()` কাজ ব্যাকগ্রাউন্ড কিউতে চালায়। |
+| `webhook($url,$payload,$options): int` | SSRF-নিরাপদ HTTPS ওয়েবহুক রিট্রাইসহ ব্যাকগ্রাউন্ডে পাঠায়। |
+| `mail($from,$name,$to,$cc,$bcc,$subject,$message,$delay,$tries): array` | `PHEM::queue()` ব্যবহার করে ইউনিফাইড কিউতে ইমেইল পাঠায়। |
+| `cron($name,$expression,$handler,$options): PHWK_Schedule` | ফ্লুয়েন্ট ৫-ফিল্ড ক্রন বা `@hourly`/`@daily`/`@every:N` শিডিউল নিবন্ধন করে। |
+| `every($name,$seconds,$handler,$options): PHWK_Schedule` | প্রতি `$seconds` সেকেন্ড পরপর চালানোর ইন্টারভাল শিডিউল তৈরি করে। |
+| `updateMemoryScheduleMeta($name,$patch)` / `persistMemorySchedule($name)` | ফ্লুয়েন্ট রানটাইম শিডিউলের মেটা আপডেট ও SQLite-এ সংরক্ষণ করে। |
+| `saveSchedule($name,$expression,$target,$options): array` | পারসিস্টেড ক্রন শিডিউল (`cli`, `php`, `url`, `ai`) সংরক্ষণ বা আপডেট করে। |
+| `removeSchedule($name): bool` | সংরক্ষিত ক্রন শিডিউল মুছে ফেলে। |
+| `listSchedules(): array` | SQLite ও রানটাইম-নিবন্ধিত সব শিডিউলের তালিকা ও due অবস্থা দেয়। |
+| `cronDue($expression,$lastRun,$now,$tz): bool` | টাইমজোন-সচেতনভাবে ৫-ফিল্ড ক্রন এক্সপ্রেশন due কি না যাচাই করে। |
+| `runSchedules($force,$timeout,$triggerSource): array` | ওভারল্যাপ লকসহ due থাকা সব ক্রন শিডিউল নির্বাহ করে। |
+| `reclaimStale($timeoutSeconds): int` | আটকে পড়া/ক্র্যাশ হওয়া রানিং জব পুনরুদ্ধার করে `pending`-এ ফেরায়। |
+| `tick($options): array` | এক বাউন্ডেড পাসে due ক্রন ও নির্দিষ্ট সংখ্যক পেন্ডিং জব চালায়। |
+| `work($options): array` | `--once` বা `--daemon` মোডে হার্টবিট ও মেমোরি ক্যাপসহ ডেডিকেটেড ওয়ার্কার চালায়। |
+| `webCron($route,$options): void` | নির্দিষ্ট রুটে সিক্রেট-সুরক্ষিত Web Cron URL এনাবল ও নিবন্ধন করে। |
+| `registerRoutes(): int` | `PHRO::listen()`-এ কনফিগার করা Web Cron URL স্বয়ংক্রিয়ভাবে মাউন্ট করে। |
+| `handleWebCron($options): array` | `hash_equals()` টোকেন যাচাই, IP allowlist ও লকসহ Web Cron রিকোয়েস্ট চালায়। |
+| `secret($newSecret,$regenerate): string` | Web Cron সিক্রেট কী পড়া, সেট বা রোটেশন করে। |
+| `webCronUrl($baseUrl): string` | কপি বা `cron-job.org`-এ বসানোর পূর্ণ সিক্রেট-যুক্ত Web Cron URL তৈরি করে। |
+| `onShutdown(): void` | HTTP রেসপন্স ফ্লাশ করে ব্যাকগ্রাউন্ডে স্বয়ংক্রিয় `tick()` সম্পন্ন করে। |
+| `cronJobOrg($apiKey): PHWK_CronJobOrg` | `https://api.cron-job.org` REST API ক্লায়েন্ট ইন্সট্যান্স দেয়। |
+| `saveCronJobOrgKey($apiKey)` / `getCronJobOrgKey()` / `hasCronJobOrgKey()` | `PHED` এনক্রিপশনসহ cron-job.org API কী সংরক্ষণ ও যাচাই করে। |
+| `systemCronCommand($mode): string` | Linux `crontab`, `systemd`, `worker` ও Windows `schtasks` কমান্ড জেনারেট করে। |
+| `status($jobId): array` / `result($jobId): ?array` / `batchStatus($batchId): ?array` / `counts(): array` | নির্দিষ্ট জবের রেজাল্ট, ব্যাচ প্রগ্রেস বা সামগ্রিক কিউ/ওয়ার্কার স্ট্যাটাস দেয়। |
+| `retry($idOrAll): int` / `forget($jobId): bool` / `flush($scope): int` | ব্যর্থ জব রিট্রাই, একক জব ডিলিট বা কিউ/লগ পরিষ্কার করে। |
+| `listJobs($status,$limit,$queue): array` / `listWorkers($onlyActive): array` / `listRuns($limit,$kind): array` | জব, অ্যাক্টিভ ওয়ার্কার হার্টবিট ও `phwk_runs` এক্সিকিউশন হিস্ট্রি তালিকা দেয়। |
+| `studioHandler($input)` / `studioMarkup($dataUrl)` / `studioCss()` / `studioScript($dataUrl)` | DevTools-এর `Worker` ট্যাবের UI ও নিরাপদ AJAX হ্যান্ডলার প্রদান করে। |
 
 ## 18. Deployment, cache ও production checklist
 
@@ -2943,7 +3637,7 @@ This file is the authoritative working contract for AI agents and automated tool
 When information conflicts, use this order:
 
 1. The user's explicit request.
-2. Executable framework code in `library/`, canonical browser runtime in `src/js/PHJS-min.php`, and the root `mystack` CLI.
+2. Executable framework code in `library/`, canonical browser runtime in `src/js/PHJS.php`, and the root `mystack` CLI.
 3. This `AGENTS.md` contract.
 4. `MANUAL_BN.md` and `README.md`.
 5. Comments, examples, and historical conventions.
@@ -2955,10 +3649,10 @@ Never invent a method, configuration key, provider capability, or runtime depend
 | Path | Purpose | Agent rule |
 | --- | --- | --- |
 | `index.php` | Application bootstrap, framework configuration, imports, routes, and final `PHRO::listen()` | Preserve initialization order and keep secrets out of committed examples. |
-| `library/` | Thirty zero-Composer framework libraries plus `library.php` loader | Modify only when the user explicitly requests framework-level work. Preserve backward-compatible public APIs. |
+| `library/` | Thirty-two zero-Composer framework libraries plus `library.php` loader | Modify only when the user explicitly requests framework-level work. Preserve backward-compatible public APIs. |
 | `app/` | Controllers, models, middleware, API and backend logic | Keep files directly in `app/`; do not create subdirectories. |
 | `component/` | Views, layouts, and reusable UI components | Keep files directly in `component/`; do not create subdirectories. |
-| `src/js/` | PHJS runtime/build sources, Service Worker, and optional browser assets | Treat `PHJS-min.php` as canonical; see synchronization rules below. |
+| `src/js/` | PHJS runtime/build sources, Service Worker, and optional browser assets | Treat `PHJS.php` as canonical; see synchronization rules below. |
 | `src/cache/css`, `src/cache/js`, `src/cache/php` | Generated component builds | Directories are auto-created. Do not rename generated files to hashes or opaque names. |
 | `.mystack/` | Private PHLS/PHMO runtime state and structured logs | Never expose publicly or commit runtime data. Keep its access guard intact. |
 | `mystack`, `mystack.cmd`, `mystack.sh` | Extensible console kernel plus portable Unix/Windows/macOS launchers; `mystack.sh` invokes `php` directly so it also works where the executable/shebang bit is unavailable | Preserve `php mystack`, direct `mystack`, original commands, executable PHP syntax and smoke coverage. |
@@ -3046,7 +3740,7 @@ All libraries are loaded by `library/library.php`.
 | `PHRO` | Router, route metadata, middleware, CSRF, security guard, WAF, proxy/IP resolution, tracking, sitemap/robots/manifest, channels, and asset routes. |
 | `PHOB` | Browser/device capability build and identity helpers. |
 | `PHEV` | WebSocket server, SSE, StreamUI, clients, events, and broadcasts. |
-| `PHEM` | Native SMTP, IMAP, and POP3 mail operations plus an additive `queue()`/`queueSend()` mail bridge to the local console queue. |
+| `PHEM` | Native SMTP, IMAP, and POP3 mail operations (with `ext-imap` or native socket fallback), connection diagnostics, spam/template studio (`Mail` tab), and an additive `queue()`/`queueSend()` mail bridge to the local console queue. |
 | `PHML` | Markup DSL, layouts, partials, blocks, components, head/body and asset composition. `PHML::init()` buffers output and auto-injects the PHCS stylesheet and PHJS `/app.js`; `autoAssets(false)` disables the auto script tag. |
 | `PHCS` | PHP-native utility CSS processing and build engine, with an extensible handler registry and an arbitrary `[prop:value]` fallback. |
 | `PHJS` | PHP-to-JavaScript DSL, typed builder, declarative actions (`toggle/open/toast/navigate/copy/…`), browser-convenience emitters (`confirm`, `debounce`, `throttle`, `matchMedia`, `geolocation`, …), request and application bridge. |
@@ -3071,7 +3765,9 @@ All libraries are loaded by `library/library.php`.
 | `PHUI` | Registered theme-aware UI components (100+ families, 1,300+ entries) — elements, sections, layouts, pages, placeholders, aliases and searchable catalog; render via `PHUI::ui()`, `@component/@slot`, or `<x-ui-*>` (e.g. `ui:calendar`, `ui:skeleton`, `ui:empty-state`, `ui:carousel`). |
 | `PHPA` | Payment gateway facade, capability-aware gateway adapters, webhooks/refunds, and courier facade. |
 | `PHFY` | ntfy public/private notifications, PHLS subscriptions, VAPID/Web Push and PHJS client configuration. |
-| `PHMO` | Request/trace IDs, JSON logs, health/ready probes, metrics, alerts, retention, and debug dashboard. |
+| `PHMO` | Request/trace IDs, JSON logs, health/ready probes, metrics, alerts, retention, and debug dashboard (`devtools` Hub with Overview, Monitor, API Bar, CDN, LiveMap, Builder, Mail, Data, AI, Worker). |
+| `PHPB` | MyStack-native Visual & Code Page Builder embedded in DevTools (`Builder` tab) managing flat `component/*.php`, `app/*.php`, `PHUI` blocks, connections, and `PHRO` routes. |
+| `PHWK` | Background worker pool, priority queue, 5-field cron scheduler, automatic Execute-by-Request runner (default ON), project-scoped secret-protected Web Cron URL (`/{PHCO::pre()}phwk/cron`), and built-in `cron-job.org` REST API client backed by `.mystack/console.sqlite` (`Worker` tab in DevTools). |
 
 ## 6. Routing and security rules
 
@@ -3138,17 +3834,9 @@ echo PHUI::element('button:primary', [
 - Preserve SPA navigation boundaries: only same-origin document links are intercepted; mailto, tel, download, external, non-HTML, and native links remain native.
 - Preserve one-time initialization, request de-duplication, destination CSS preparation, page cache, touch/hover intent prefetch, Service Worker, accessibility, toast, and cleanup lifecycles.
 
-### PHJS synchronization contract
+### PHJS & Service Worker canonical runtime
 
-`src/js/PHJS-min.php` is the canonical `/app.js` source. Any PHJS runtime behavior change must be synchronized so these builds contain the same behavior:
-
-- `src/js/PHJS-min.php` — canonical PHP-aware runtime
-- `src/js/PHJS.php`
-- `src/js/phjs.js`
-- `src/js/phjs.min.js`
-- any directly related generated/runtime counterpart required by the changed section
-
-Do not merely copy PHP interpolation into plain `.js`; preserve equivalent resolved behavior. Verify syntax, UTF-8/Bengali integrity, runtime markers, and the `PHJS synchronized builds` smoke test. `src/js/SW.php` is the canonical dynamic Service Worker source; keep `sw.js` synchronized when Service Worker behavior changes.
+`src/js/PHJS.php` is the canonical `/app.js` source and `src/js/SW.php` is the canonical `/sw.js` Service Worker source. Edit those two canonical PHP-aware sources directly; verify UTF-8/Bengali integrity, runtime markers, and `php mystack smoke` (`PHJS canonical runtime build (PHJS.php)` and `Service Worker canonical build (SW.php)`).
 
 ## 9. Authentication, integration and sensitive flows
 

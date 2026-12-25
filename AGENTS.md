@@ -7,7 +7,7 @@ This file is the authoritative working contract for AI agents and automated tool
 When information conflicts, use this order:
 
 1. The user's explicit request.
-2. Executable framework code in `library/`, canonical browser runtime in `src/js/PHJS-min.php`, and the root `mystack` CLI.
+2. Executable framework code in `library/`, canonical browser runtime in `src/js/PHJS.php`, and the root `mystack` CLI.
 3. This `AGENTS.md` contract.
 4. `MANUAL_BN.md` and `README.md`.
 5. Comments, examples, and historical conventions.
@@ -19,10 +19,10 @@ Never invent a method, configuration key, provider capability, or runtime depend
 | Path | Purpose | Agent rule |
 | --- | --- | --- |
 | `index.php` | Application bootstrap, framework configuration, imports, routes, and final `PHRO::listen()` | Preserve initialization order and keep secrets out of committed examples. |
-| `library/` | Thirty zero-Composer framework libraries plus `library.php` loader | Modify only when the user explicitly requests framework-level work. Preserve backward-compatible public APIs. |
+| `library/` | Thirty-two zero-Composer framework libraries plus `library.php` loader | Modify only when the user explicitly requests framework-level work. Preserve backward-compatible public APIs. |
 | `app/` | Controllers, models, middleware, API and backend logic | Keep files directly in `app/`; do not create subdirectories. |
 | `component/` | Views, layouts, and reusable UI components | Keep files directly in `component/`; do not create subdirectories. |
-| `src/js/` | PHJS runtime/build sources, Service Worker, and optional browser assets | Treat `PHJS-min.php` as canonical; see synchronization rules below. |
+| `src/js/` | PHJS runtime/build sources, Service Worker, and optional browser assets | Treat `PHJS.php` as canonical; see synchronization rules below. |
 | `src/cache/css`, `src/cache/js`, `src/cache/php` | Generated component builds | Directories are auto-created. Do not rename generated files to hashes or opaque names. |
 | `.mystack/` | Private PHLS/PHMO runtime state and structured logs | Never expose publicly or commit runtime data. Keep its access guard intact. |
 | `mystack`, `mystack.cmd`, `mystack.sh` | Extensible console kernel plus portable Unix/Windows/macOS launchers; `mystack.sh` invokes `php` directly so it also works where the executable/shebang bit is unavailable | Preserve `php mystack`, direct `mystack`, original commands, executable PHP syntax and smoke coverage. |
@@ -110,7 +110,7 @@ All libraries are loaded by `library/library.php`.
 | `PHRO` | Router, route metadata, middleware, CSRF, security guard, WAF, proxy/IP resolution, tracking, sitemap/robots/manifest, channels, and asset routes. |
 | `PHOB` | Browser/device capability build and identity helpers. |
 | `PHEV` | WebSocket server, SSE, StreamUI, clients, events, and broadcasts. |
-| `PHEM` | Native SMTP, IMAP, and POP3 mail operations plus an additive `queue()`/`queueSend()` mail bridge to the local console queue. |
+| `PHEM` | Native SMTP, IMAP, and POP3 mail operations (with `ext-imap` or native socket fallback), connection diagnostics, spam/template studio (`Mail` tab), and an additive `queue()`/`queueSend()` mail bridge to the local console queue. |
 | `PHML` | Markup DSL, layouts, partials, blocks, components, head/body and asset composition. `PHML::init()` buffers output and auto-injects the PHCS stylesheet and PHJS `/app.js`; `autoAssets(false)` disables the auto script tag. |
 | `PHCS` | PHP-native utility CSS processing and build engine, with an extensible handler registry and an arbitrary `[prop:value]` fallback. |
 | `PHJS` | PHP-to-JavaScript DSL, typed builder, declarative actions (`toggle/open/toast/navigate/copy/…`), browser-convenience emitters (`confirm`, `debounce`, `throttle`, `matchMedia`, `geolocation`, …), request and application bridge. |
@@ -135,7 +135,9 @@ All libraries are loaded by `library/library.php`.
 | `PHUI` | Registered theme-aware UI components (100+ families, 1,300+ entries) — elements, sections, layouts, pages, placeholders, aliases and searchable catalog; render via `PHUI::ui()`, `@component/@slot`, or `<x-ui-*>` (e.g. `ui:calendar`, `ui:skeleton`, `ui:empty-state`, `ui:carousel`). |
 | `PHPA` | Payment gateway facade, capability-aware gateway adapters, webhooks/refunds, and courier facade. |
 | `PHFY` | ntfy public/private notifications, PHLS subscriptions, VAPID/Web Push and PHJS client configuration. |
-| `PHMO` | Request/trace IDs, JSON logs, health/ready probes, metrics, alerts, retention, and debug dashboard. |
+| `PHMO` | Request/trace IDs, JSON logs, health/ready probes, metrics, alerts, retention, and debug dashboard (`devtools` Hub with Overview, Monitor, API Bar, CDN, LiveMap, Builder, Mail, Data, AI, Worker). |
+| `PHPB` | MyStack-native Visual & Code Page Builder embedded in DevTools (`Builder` tab) managing flat `component/*.php`, `app/*.php`, `PHUI` blocks, connections, and `PHRO` routes. |
+| `PHWK` | Background worker pool, priority queue, 5-field cron scheduler, automatic Execute-by-Request runner (default ON), project-scoped secret-protected Web Cron URL (`/{PHCO::pre()}phwk/cron`), and built-in `cron-job.org` REST API client backed by `.mystack/console.sqlite` (`Worker` tab in DevTools). |
 
 ## 6. Routing and security rules
 
@@ -202,17 +204,9 @@ echo PHUI::element('button:primary', [
 - Preserve SPA navigation boundaries: only same-origin document links are intercepted; mailto, tel, download, external, non-HTML, and native links remain native.
 - Preserve one-time initialization, request de-duplication, destination CSS preparation, page cache, touch/hover intent prefetch, Service Worker, accessibility, toast, and cleanup lifecycles.
 
-### PHJS synchronization contract
+### PHJS & Service Worker canonical runtime
 
-`src/js/PHJS-min.php` is the canonical `/app.js` source. Any PHJS runtime behavior change must be synchronized so these builds contain the same behavior:
-
-- `src/js/PHJS-min.php` — canonical PHP-aware runtime
-- `src/js/PHJS.php`
-- `src/js/phjs.js`
-- `src/js/phjs.min.js`
-- any directly related generated/runtime counterpart required by the changed section
-
-Do not merely copy PHP interpolation into plain `.js`; preserve equivalent resolved behavior. Verify syntax, UTF-8/Bengali integrity, runtime markers, and the `PHJS synchronized builds` smoke test. `src/js/SW.php` is the canonical dynamic Service Worker source; keep `sw.js` synchronized when Service Worker behavior changes.
+`src/js/PHJS.php` is the canonical `/app.js` source and `src/js/SW.php` is the canonical `/sw.js` Service Worker source. Edit those two canonical PHP-aware sources directly; verify UTF-8/Bengali integrity, runtime markers, and `php mystack smoke` (`PHJS canonical runtime build (PHJS.php)` and `Service Worker canonical build (SW.php)`).
 
 ## 9. Authentication, integration and sensitive flows
 

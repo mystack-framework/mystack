@@ -1,11 +1,39 @@
 # PHEV API
 
 Source: `library/PHEV.php`  
-SHA-256: `37628c31b04b6c42edccf04c14a1e916a05f9bb89d1c72781a44c53449355f3d`
+SHA-256: `4b7997cdcdf37167b8cf8abaf6b40260f8449c2e3e0cec443593092ae9608cbb`
 
-Classes: `PHEV`
+Classes: `PHEV_Transport`, `PHEV_RedisTransport`, `PHEV_PhfyTransport`, `PHEV`
 
 ## Public methods
+
+### `publish(string $channel, string $message): void`
+
+See executable source and call sites for the behavioral contract.
+
+### `__construct(string $host = '127.0.0.1', int $port = 6379, string $password = '', string $prefix = 'mystack:phev:', float $timeout = 1.5)`
+
+See executable source and call sites for the behavioral contract.
+
+### `getTopic(): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `publish(string $channel, string $message): void`
+
+See executable source and call sites for the behavioral contract.
+
+### `__construct(string $topic = 'mystack-events', string $title = 'MyStack Event', array $options = [])`
+
+See executable source and call sites for the behavioral contract.
+
+### `getTopic(): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `publish(string $channel, string $message): void`
+
+See executable source and call sites for the behavioral contract.
 
 ### `static allowWebWorker(bool $allow = true): void`
 
@@ -50,6 +78,30 @@ See executable source and call sites for the behavioral contract.
 ### `static message($clientId, $message)`
 
 See executable source and call sites for the behavioral contract.
+
+### `static setTransport(?PHEV_Transport $transport): void`
+
+Register an optional external transport (e.g. Redis Pub/Sub) for multi-node broadcasts.
+
+### `static usePhfy(string $topic = '', string $title = 'MyStack Event', array $options = []): void`
+
+One-line auto-setup for PHFY (ntfy / Web Push) transport.
+
+### `static poll(string $since = '5m'): array`
+
+Poll recent messages from the active PHFY (ntfy.sh) topic on the backend.
+
+### `static useRedis(string $host = '127.0.0.1', int $port = 6379, string $password = '', string $prefix = 'mystack:phev:', float $timeout = 1.5): void`
+
+One-line auto-setup for Redis Pub/Sub transport.
+
+### `static publish(string $channel, string $message): void`
+
+Publish a message to a specific channel via the active transport (and locally if 'broadcast').
+
+### `static clientConfig(): array`
+
+Safe, read-only client configuration exposed to /app.js (never includes secrets).
 
 ### `static broadcast($message)`
 

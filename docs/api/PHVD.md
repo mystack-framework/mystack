@@ -1,7 +1,7 @@
 # PHVD API
 
 Source: `library/PHVD.php`  
-SHA-256: `9f974bed1154e792c3a04556e288e04861bfd422a087ee6bdb214fee87a2cf21`
+SHA-256: `2693f2c21588fd470b818e246747572ba8fb18df7ad603a5a3ddeaca1224fd8d`
 
 Classes: `PhvdInternalException`, `PhvdRule`, `PHVD`
 

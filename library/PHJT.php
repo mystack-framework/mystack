@@ -125,8 +125,9 @@ class PHJT {
             'typ' => 'JWT',
         ];
 
-        $payload['iat'] = time(); // Issued at
-        $payload['exp'] = time() + $expiresIn; // Expiration time
+        $now = time();
+        $payload['iat'] ??= $now; // Issued at
+        $payload['exp'] ??= $now + max(1, $expiresIn); // Expiration time
         
         if(!isset($payload['jti'])){
             $payload['jti'] = bin2hex(random_bytes(16)); // Unique JWT ID
@@ -204,10 +205,10 @@ class PHJT {
             }
 
             // 4. Verify Expiration
-            if (isset($payload['exp']) && (!is_numeric($payload['exp']) || time() >= (int) $payload['exp'])) {
+            if (isset($payload['exp']) && (!is_numeric($payload['exp']) || time() >= (float) $payload['exp'])) {
                 return ['status' => false, 'message' => 'Token has expired', 'data' => null];
             }
-            if (isset($payload['nbf']) && (!is_numeric($payload['nbf']) || time() < (int) $payload['nbf'])) {
+            if (isset($payload['nbf']) && (!is_numeric($payload['nbf']) || time() < (float) $payload['nbf'])) {
                 return ['status' => false, 'message' => 'Token is not active yet', 'data' => null];
             }
 

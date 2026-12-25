@@ -1,7 +1,7 @@
 <?php
 require_once('library/library.php');
 
-PHDE::debug(false);
+PHDE::debug(true);
 PHDE::memory('512M');
 
 PHTM::setZone('Asia/Dhaka');
@@ -12,53 +12,42 @@ PHMO::configure(['enabled' => true]);
 // print DIR::getRootDir();
 // PHRO::initialize('/projects/topup');
 PHRO::guard();
-PHRO::key("'4`145g^zy,zQ~:HP*i8-", false);
+PHRO::key("xxxxxxxxxxxxxxxxxxxxxx", false);
 PHRO::track(false);
 
-PHJT::key('}~0}5z:qrr1nV,Ow$rwW');
+PHJT::key('xxxxxxxxxxxxxxxxxxxxxx');
 PHJT::algorithm('HS512');
 
-// PHRQ::livemap('/livemap', ['POST' => '/livemap'], 5, 60 * 24);
 PHRQ::cross(true);
-
-// PHAU::identityLib('/identity-lib');
-
-// PHCD::initialize('/cdn', DIR::path('css'), DIR::path('js'));
-
-// PHDE::apibar('/apibar');
 
 // PHEV::streamUI('/streamui', 3000);
 // PHEV::initialize('/websocket', 'x.x.x.x', 8000);
 
-// PHJC::app('/app.js');
 // PHRO::track(true);
-// echo json_encode(PHRO::footprint());
 
-// PHMO::dashboard('/monitor');
-// PHMO::registerRoutes();
+// PHFY::configure(['enabled' => true]);
+// PHFY::registerRoutes();
 
-PHDB::$host = '';
-PHDB::$username = '';
-PHDB::$password = '';
-PHDB::$dbname = '';
-// PHDB::$error = true;
-// PHDE::debug(false);
+// PHEV::usePhfy();
 
+PHMO::devtools('/devtools', 'xxxxxxxxxxxxxxxxxxxxxx');
 
-// PHEM::smtp('', 587, 'tls');
-// PHEM::smtpLogin('', '');
-
+PHRO::ifHost('localhost', function () {
+    // PHDB::$host = 'localhost';
+    // PHDB::$username = '';
+    // PHDB::$password = '';
+    // PHDB::$dbname = '';
+    // PHDB::$error = false;
+    // PHEM::smtp('', 587, 'tls');
+    // PHEM::smtpLogin('', '');
+});
 
 import('app:*.php');
 
-PHFY::configure(['enabled' => false]);
-PHFY::registerRoutes();
-
-
-
 PHML::init();
-PHRO::get('/', function($data) {
-	echo "HI";
+
+PHRO::get('/', function ($data) {
+    echo "Hello World";
 });
 
 PHRO::listen(function ($code, $message, $at) {

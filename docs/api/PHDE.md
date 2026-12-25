@@ -1,7 +1,7 @@
 # PHDE API
 
 Source: `library/PHDE.php`  
-SHA-256: `3870ffc9319288835c1e5d199e685dd80225020b4e03e32d0806b4301642ec50`
+SHA-256: `8059d9f16d2efb31f440d7f7ea069eb88788644573ad032e4f02d07a77255ad5`
 
 Classes: `PHDE`
 
@@ -23,6 +23,10 @@ Disables error reporting and hides all errors.
 
 Custom error handler to capture errors into a buffer.
 
+### `static captureThrowable(\Throwable $e): void`
+
+Record a caught Throwable/ParseError into the debug error buffer when debug mode is enabled.
+
 ### `static debug($state = true)`
 
 Initialize error reporting settings.
@@ -37,7 +41,7 @@ Get collected error messages as a string.
 
 ### `static errorJSON()`
 
-Processes errors from the error buffer and returns a structured JSON representation of the errors.
+Processes errors from the error buffer and returns a structured array of the errors.
 
 ### `static getType()`
 
@@ -51,9 +55,9 @@ Display captured errors from the error buffer.
 
 Set HTTP response headers for API responses.
 
-### `static apibar($url = '/apibar')`
+### `static apibar(bool $allowAuthorizedDevtools = false)`
 
-Initializes the API testing tool (APIBAR) with a specified URL path.
+Initializes the API testing tool (APIBAR).
 
 ### `static file($name, $length)`
 

@@ -60,26 +60,33 @@ class PHAP
         if (!class_exists('PHRO')) return;
 
         // 1. Parse Signature (e.g., "GET /api/products")
-        $parts = explode(' ', trim($signature), 2);
+        $parts = preg_split('/\s+/', trim($signature), 2) ?: [];
         if (count($parts) === 2) {
             $method = strtoupper($parts[0]);
-            $route  = $parts[1];
+            $route  = trim($parts[1]);
         } else {
             $method = 'GET';
-            $route  = $signature;
+            $route  = trim($signature);
         }
 
         $routerMethod = strtolower($method);
-        if (!method_exists('PHRO', $routerMethod)) {
+        if (!in_array($routerMethod, ['get', 'post', 'put', 'delete', 'patch', 'any'], true) || !method_exists('PHRO', $routerMethod)) {
             throw new \InvalidArgumentException("Unsupported API method: {$method}");
         }
 
         PHRO::$routerMethod($route, function() use ($middleware, $rules, $logic, $msg) {
             // 2. Middleware/Auth Check
-            if ($middleware === true || $middleware === 'auth' || (is_array($middleware) && in_array('auth', $middleware))) {
+            if ($middleware === true || $middleware === 'auth' || (is_array($middleware) && in_array('auth', $middleware, true))) {
                 self::auth();
-            } elseif (is_callable($middleware)) {
+            }
+            if (is_callable($middleware)) {
                 if ($middleware(self::input()) === false) self::fail("Forbidden", 403);
+            } elseif (is_array($middleware)) {
+                foreach ($middleware as $mw) {
+                    if (is_callable($mw) && $mw(self::input()) === false) {
+                        self::fail("Forbidden", 403);
+                    }
+                }
             }
 
             // 3. Logic Execution & Output
@@ -87,12 +94,15 @@ class PHAP
                 // Smart CRUD: Auto-detect based on method
                 $table = $logic;
                 $id = self::input('id') ?? self::input('idx');
+                $reqMethod = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 
-                switch (strtoupper($_SERVER['REQUEST_METHOD'])) {
-                    case 'GET':    $id ? self::get($table, $id) : self::all($table); break;
+                switch ($reqMethod) {
+                    case 'GET':
+                    case 'HEAD':   ($id !== null && $id !== '') ? self::get($table, $id) : self::all($table); break;
                     case 'POST':   self::add($table, $rules); break;
                     case 'PUT':    case 'PATCH': self::up($table, $id, $rules); break;
                     case 'DELETE': self::rm($table, $id); break;
+                    default:       self::fail("Method Not Allowed", 405); break;
                 }
             } elseif (is_callable($logic)) {
                 self::run($logic, $rules, $msg);
@@ -228,21 +238,28 @@ class PHAP
      * @param mixed $default Default value.
      * @return mixed
      */
-    public static function input(?string $key = null, mixed $default = null): mixed
+    public static function input(?string $key = null, mixed $default = null, bool $escapeStrings = false): mixed
     {
-        static $data = null;
-        if ($data === null) {
-            $json = json_decode(file_get_contents('php://input'), true) ?? [];
-            $params = class_exists('PHRO') ? (PHRO::data()['params'] ?? []) : [];
-            $data = array_merge($_GET, $_POST, $json, $params);
-            
-            // Sanitize: Basic XSS protection for all inputs
-            array_walk_recursive($data, function(&$item) {
-                if (is_string($item)) $item = htmlspecialchars(trim($item), ENT_QUOTES, 'UTF-8');
-            });
+        $rawBody = @file_get_contents('php://input');
+        $json = is_string($rawBody) && $rawBody !== '' ? json_decode($rawBody, true) : [];
+        if (!is_array($json)) {
+            $json = [];
         }
+        $params = (class_exists('PHRO') && method_exists('PHRO', 'gatherRequestData'))
+            ? (PHRO::gatherRequestData()['params'] ?? [])
+            : [];
+        $data = array_merge($_GET, $_POST, $json, is_array($params) ? $params : []);
 
-        if ($key) return $data[$key] ?? $default;
+        array_walk_recursive($data, static function (&$item) use ($escapeStrings): void {
+            if (is_string($item)) {
+                $trimmed = trim($item);
+                $item = $escapeStrings ? htmlspecialchars($trimmed, ENT_QUOTES, 'UTF-8') : $trimmed;
+            }
+        });
+
+        if ($key !== null && $key !== '') {
+            return $data[$key] ?? $default;
+        }
         return $data;
     }
 
@@ -303,10 +320,13 @@ class PHAP
         $val = PHVD::check($rules, $data);
         
         if (!$val['result']) {
-            self::fail($val['message'], 400);
+            self::fail($val['message'] ?? 'Validation failed', 400);
         }
         
-        return $data;
+        if (isset($val['validated']) && is_array($val['validated'])) {
+            return $val['validated'];
+        }
+        return array_intersect_key($data, $rules);
     }
 
     /**
@@ -326,19 +346,18 @@ class PHAP
         if ($page < 1) $page = 1;
         $offset = ($page - 1) * $limit;
 
-        $totalRes = PHDB::query("SELECT COUNT(*) as total FROM `$table`" . (empty($where) ? "" : " WHERE " . self::buildWhere($where)), array_values($where));
-        $total = $totalRes[0]['total'] ?? 0;
+        $total = (int) PHDB::count($table, $where);
 
         $data = PHDB::select($table, '*', $where, $limit, $offset);
-        $items = self::collection($data, $callback);
+        $items = self::collection(is_array($data) ? $data : [], $callback);
 
         $response = [
             'items' => $items,
             'meta' => [
-                'total'        => (int)$total,
+                'total'        => $total,
                 'current_page' => $page,
                 'per_page'     => $limit,
-                'last_page'    => ceil($total / $limit),
+                'last_page'    => $limit > 0 ? (int) ceil($total / $limit) : 0,
                 'has_more'     => ($offset + $limit) < $total
             ]
         ];
@@ -377,13 +396,20 @@ class PHAP
             header('Content-Type: application/json; charset=utf-8');
         }
 
-        echo json_encode([
+        $payload = json_encode([
             'status'  => $status,
             'code'    => $code,
             'message' => $message,
             'data'    => self::clean($data),
             'time'    => time()
-        ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE);
+        echo $payload !== false ? $payload : json_encode([
+            'status'  => false,
+            'code'    => 500,
+            'message' => 'Response encoding error',
+            'data'    => [],
+            'time'    => time()
+        ]);
         exit;
     }
 
@@ -414,7 +440,8 @@ class PHAP
     public static function item(mixed $data, ?callable $callback = null): array
     {
         if (empty($data)) return [];
-        return is_callable($callback) ? $callback($data) : self::clean($data);
+        $out = is_callable($callback) ? $callback($data) : self::clean($data);
+        return is_array($out) ? $out : ['result' => $out];
     }
 
     /**

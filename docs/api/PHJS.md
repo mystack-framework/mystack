@@ -1,7 +1,7 @@
 # PHJS API
 
 Source: `library/PHJS.php`  
-SHA-256: `98d3364770be2e6b8b2ede483672925a57500395960dcc90118b200341c7e85f`
+SHA-256: `2bc1cef11e7e31677301bd24d699bf9f9959356e5d2ca754d54c85ecac80a23e`
 
 Classes: `PHJSExpression`, `PHJS`, `PHJS_Chain`
 
@@ -524,6 +524,62 @@ See executable source and call sites for the behavioral contract.
 See executable source and call sites for the behavioral contract.
 
 ### `static appHydrate(): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appStream(string $url, array $opts = []): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appStreamPost(string $url, mixed $payload = null, array $opts = []): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appStreamAbort(string $id): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appJobPoll(string $url, array $opts = []): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appJobStop(string $id): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appCopy(string $textOrSelector, array $opts = []): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appShare(array $data = []): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appCountdown(string $selector, array $opts = []): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appMask(string $selector, string $pattern): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appDirtyGuard(string $selector = 'form', array $opts = []): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appSpeechListen(array $opts = []): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appSpeechSpeak(string $textOrSelector, array $opts = []): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appImageCompress(string|PHJSExpression $fileVar = 'file', array $opts = []): string`
+
+See executable source and call sites for the behavioral contract.
+
+### `static appInfinite(string $sentinelSelector, array $opts = []): string`
 
 See executable source and call sites for the behavioral contract.
 

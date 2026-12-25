@@ -303,6 +303,16 @@ class PHTP
             return self::fail('A valid Authenticator account identifier is required.', null, 400);
         }
         try {
+            $attempt = PHLS::increment(self::attemptKey($account), 1, self::$config['lock_minutes']);
+        } catch (\Throwable $e) {
+            return self::fail('Authenticator protection is temporarily unavailable.', null, 503);
+        }
+        if ($attempt > self::$config['max_attempts']) {
+            return self::fail('Too many Authenticator attempts. Try again later.', [
+                'retry_after' => self::$config['lock_minutes'] * 60,
+            ], 429);
+        }
+        try {
             $record = PHLS::get(self::pendingKey($account));
         } catch (\Throwable $e) {
             return self::fail('Authenticator storage is temporarily unavailable.', null, 503);
@@ -319,11 +329,12 @@ class PHTP
             return self::fail('Invalid Authenticator code.', null, 401);
         }
 
+        $replayTtl = max(10, (int) ceil((((int) ($record['period'] ?? 30)) * (((int) ($record['window'] ?? 1)) * 2 + 1)) / 60));
         try {
             $claimed = PHLS::addIfAbsent(
                 self::replayKey($account, $match),
                 1,
-                10,
+                $replayTtl,
                 ['phtp', 'phtp-replay']
             );
         } catch (\Throwable $e) {
@@ -385,8 +396,9 @@ class PHTP
             $counter = self::matchTotp($provided, (string) $secret['data'], $record);
             if ($counter !== null) {
                 $replayKey = self::replayKey($account, $counter);
+                $replayTtl = max(10, (int) ceil((((int) ($record['period'] ?? 30)) * (((int) ($record['window'] ?? 1)) * 2 + 1)) / 60));
                 try {
-                    $claimed = PHLS::addIfAbsent($replayKey, 1, 10, ['phtp', 'phtp-replay']);
+                    $claimed = PHLS::addIfAbsent($replayKey, 1, $replayTtl, ['phtp', 'phtp-replay']);
                 } catch (\Throwable $e) {
                     $claimed = false;
                 }
@@ -511,8 +523,10 @@ class PHTP
         if ($period <= 0) {
             return 'Time period must be greater than zero';
         }
-        $baseSecret = $mode === 'OTP' ? substr($secret, 0, -8) : $secret;
-        $baseSecret = self::normalizeSecret($baseSecret);
+        $baseSecret = self::normalizeSecret($secret);
+        if ($mode === 'OTP') {
+            $baseSecret = substr($baseSecret, 0, -8);
+        }
         if (strlen($baseSecret) < 16 || strlen($baseSecret) % 8 !== 0) {
             return 'Length of secret must be a multiple of 8, and at least 16 characters';
         }
@@ -537,8 +551,13 @@ class PHTP
         if ($decoded === null) {
             return self::fail('Invalid Base32 secret');
         }
-        $high = intdiv($counter, 4294967296);
-        $low = $counter % 4294967296;
+        if (PHP_INT_SIZE >= 8) {
+            $high = intdiv($counter, 4294967296);
+            $low = $counter % 4294967296;
+        } else {
+            $high = 0;
+            $low = $counter;
+        }
         $binaryCounter = pack('N2', $high, $low);
         $hash = hash_hmac($algorithm, $binaryCounter, $decoded, true);
         $offset = ord($hash[strlen($hash) - 1]) & 0x0f;
@@ -643,8 +662,12 @@ class PHTP
         $window = max(0, min(5, (int) ($record['window'] ?? 1)));
         $algorithm = strtolower((string) ($record['algorithm'] ?? 'sha1'));
         $baseCounter = intdiv(time(), $period);
+        $lastCounter = isset($record['last_counter']) && is_int($record['last_counter']) ? $record['last_counter'] : null;
         for ($step = -$window; $step <= $window; $step++) {
             $counter = $baseCounter + $step;
+            if ($lastCounter !== null && $counter <= $lastCounter) {
+                continue;
+            }
             $generated = self::codeForCounter($secret, $counter, $digits, $algorithm);
             if (!empty($generated['status']) && hash_equals((string) $generated['data'], trim($provided))) {
                 return $counter;

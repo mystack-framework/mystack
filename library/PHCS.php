@@ -1184,6 +1184,166 @@ class PHCS {
                     // Glass Light Effect
                     '--glass-bg-base' => ['raw' => '248 250 252'], '--glass-border-base' => ['raw' => '226 232 240'], '--glass-bg-primary' => ['raw' => '37 99 235'],
                 ],
+                'sky' => [
+                    'color-scheme' => 'dark',
+                    '--background' => ['raw' => '#020617'], '--foreground' => ['raw' => '#e2e8f0'],
+                    '--card' => ['raw' => '#0f172a'], '--card-foreground' => ['raw' => '#f8fafc'],
+                    '--popover' => ['raw' => '#0f172a'], '--popover-foreground' => ['raw' => '#f8fafc'],
+                    '--border' => ['raw' => '#1e293b'], '--input' => ['raw' => '#1e293b'], '--ring' => ['raw' => '#0284c7'], '--radius' => '0.75rem',
+                    '--p' => ['raw' => '#0284c7'], '--pf' => ['raw' => '#0369a1'], '--pc' => ['raw' => '#ffffff'],
+                    '--s' => ['raw' => '#6366f1'], '--sf' => ['raw' => '#4f46e5'], '--sc' => ['raw' => '#ffffff'],
+                    '--a' => ['raw' => '#10b981'], '--af' => ['raw' => '#059669'], '--ac' => ['raw' => '#ffffff'],
+                    '--b1' => ['raw' => '#020617'], '--b2' => ['raw' => '#0f172a'], '--b3' => ['raw' => '#1e293b'], '--bc' => ['raw' => '#e2e8f0'],
+                    '--primary' => ['raw' => '#0284c7'], '--primary-hover' => ['raw' => '#0369a1'], '--primary-foreground' => ['raw' => '#ffffff'],
+                    '--secondary' => ['raw' => '#6366f1'], '--secondary-hover' => ['raw' => '#4f46e5'], '--secondary-foreground' => ['raw' => '#ffffff'],
+                    '--accent' => ['raw' => '#10b981'], '--accent-hover' => ['raw' => '#059669'], '--accent-foreground' => ['raw' => '#ffffff'],
+                    '--muted' => ['raw' => '#1e293b'], '--muted-foreground' => ['raw' => '#94a3b8'],
+                    '--glass-bg-base' => ['raw' => '15 23 42'], '--glass-border-base' => ['raw' => '30 41 59'], '--glass-bg-primary' => ['raw' => '2 132 199'],
+                ],
+                'emerald' => [
+                    'color-scheme' => 'light',
+                    '--background' => ['raw' => '#f0fdf4'], '--foreground' => ['raw' => '#064e3b'],
+                    '--card' => ['raw' => '#ffffff'], '--card-foreground' => ['raw' => '#064e3b'],
+                    '--popover' => ['raw' => '#ffffff'], '--popover-foreground' => ['raw' => '#064e3b'],
+                    '--border' => ['raw' => '#bbf7d0'], '--input' => ['raw' => '#dcfce7'], '--ring' => ['raw' => '#059669'], '--radius' => '0.75rem',
+                    '--p' => ['raw' => '#059669'], '--pf' => ['raw' => '#047857'], '--pc' => ['raw' => '#ffffff'],
+                    '--s' => ['raw' => '#0d9488'], '--sf' => ['raw' => '#0f766e'], '--sc' => ['raw' => '#ffffff'],
+                    '--a' => ['raw' => '#f59e0b'], '--af' => ['raw' => '#d97706'], '--ac' => ['raw' => '#111827'],
+                    '--b1' => ['raw' => '#f0fdf4'], '--b2' => ['raw' => '#dcfce7'], '--b3' => ['raw' => '#bbf7d0'], '--bc' => ['raw' => '#064e3b'],
+                    '--primary' => ['raw' => '#059669'], '--primary-hover' => ['raw' => '#047857'], '--primary-foreground' => ['raw' => '#ffffff'],
+                    '--secondary' => ['raw' => '#0d9488'], '--secondary-hover' => ['raw' => '#0f766e'], '--secondary-foreground' => ['raw' => '#ffffff'],
+                    '--accent' => ['raw' => '#f59e0b'], '--accent-hover' => ['raw' => '#d97706'], '--accent-foreground' => ['raw' => '#111827'],
+                    '--muted' => ['raw' => '#dcfce7'], '--muted-foreground' => ['raw' => '#047857'],
+                    '--glass-bg-base' => ['raw' => '240 253 244'], '--glass-border-base' => ['raw' => '187 247 208'], '--glass-bg-primary' => ['raw' => '5 150 105'],
+                ],
+                'indigo' => [
+                    'color-scheme' => 'dark',
+                    '--background' => ['raw' => '#09091f'], '--foreground' => ['raw' => '#e0e7ff'],
+                    '--card' => ['raw' => '#1e1b4b'], '--card-foreground' => ['raw' => '#e0e7ff'],
+                    '--popover' => ['raw' => '#1e1b4b'], '--popover-foreground' => ['raw' => '#e0e7ff'],
+                    '--border' => ['raw' => '#312e81'], '--input' => ['raw' => '#312e81'], '--ring' => ['raw' => '#4f46e5'], '--radius' => '0.75rem',
+                    '--p' => ['raw' => '#4f46e5'], '--pf' => ['raw' => '#4338ca'], '--pc' => ['raw' => '#ffffff'],
+                    '--s' => ['raw' => '#9333ea'], '--sf' => ['raw' => '#7e22ce'], '--sc' => ['raw' => '#ffffff'],
+                    '--a' => ['raw' => '#06b6d4'], '--af' => ['raw' => '#0891b2'], '--ac' => ['raw' => '#082f49'],
+                    '--b1' => ['raw' => '#09091f'], '--b2' => ['raw' => '#1e1b4b'], '--b3' => ['raw' => '#312e81'], '--bc' => ['raw' => '#e0e7ff'],
+                    '--primary' => ['raw' => '#4f46e5'], '--primary-hover' => ['raw' => '#4338ca'], '--primary-foreground' => ['raw' => '#ffffff'],
+                    '--secondary' => ['raw' => '#9333ea'], '--secondary-hover' => ['raw' => '#7e22ce'], '--secondary-foreground' => ['raw' => '#ffffff'],
+                    '--accent' => ['raw' => '#06b6d4'], '--accent-hover' => ['raw' => '#0891b2'], '--accent-foreground' => ['raw' => '#082f49'],
+                    '--muted' => ['raw' => '#1e1b4b'], '--muted-foreground' => ['raw' => '#a5b4fc'],
+                    '--glass-bg-base' => ['raw' => '30 27 75'], '--glass-border-base' => ['raw' => '49 46 129'], '--glass-bg-primary' => ['raw' => '79 70 229'],
+                ],
+                'midnight' => [
+                    'color-scheme' => 'dark',
+                    '--background' => ['raw' => '#030712'], '--foreground' => ['raw' => '#f8fafc'],
+                    '--card' => ['raw' => '#111827'], '--card-foreground' => ['raw' => '#f8fafc'],
+                    '--popover' => ['raw' => '#111827'], '--popover-foreground' => ['raw' => '#f8fafc'],
+                    '--border' => ['raw' => '#1f2937'], '--input' => ['raw' => '#1f2937'], '--ring' => ['raw' => '#38bdf8'], '--radius' => '0.75rem',
+                    '--p' => ['raw' => '#38bdf8'], '--pf' => ['raw' => '#0284c7'], '--pc' => ['raw' => '#030712'],
+                    '--s' => ['raw' => '#a855f7'], '--sf' => ['raw' => '#9333ea'], '--sc' => ['raw' => '#ffffff'],
+                    '--a' => ['raw' => '#22d3ee'], '--af' => ['raw' => '#06b6d4'], '--ac' => ['raw' => '#030712'],
+                    '--b1' => ['raw' => '#030712'], '--b2' => ['raw' => '#111827'], '--b3' => ['raw' => '#1f2937'], '--bc' => ['raw' => '#f8fafc'],
+                    '--primary' => ['raw' => '#38bdf8'], '--primary-hover' => ['raw' => '#0284c7'], '--primary-foreground' => ['raw' => '#030712'],
+                    '--secondary' => ['raw' => '#a855f7'], '--secondary-hover' => ['raw' => '#9333ea'], '--secondary-foreground' => ['raw' => '#ffffff'],
+                    '--accent' => ['raw' => '#22d3ee'], '--accent-hover' => ['raw' => '#06b6d4'], '--accent-foreground' => ['raw' => '#030712'],
+                    '--muted' => ['raw' => '#1f2937'], '--muted-foreground' => ['raw' => '#9ca3af'],
+                    '--glass-bg-base' => ['raw' => '17 24 39'], '--glass-border-base' => ['raw' => '31 41 55'], '--glass-bg-primary' => ['raw' => '56 189 248'],
+                ],
+                'nord' => [
+                    'color-scheme' => 'dark',
+                    '--background' => ['raw' => '#2e3440'], '--foreground' => ['raw' => '#eceff4'],
+                    '--card' => ['raw' => '#3b4252'], '--card-foreground' => ['raw' => '#eceff4'],
+                    '--popover' => ['raw' => '#3b4252'], '--popover-foreground' => ['raw' => '#eceff4'],
+                    '--border' => ['raw' => '#4c566a'], '--input' => ['raw' => '#434c5e'], '--ring' => ['raw' => '#88c0d0'], '--radius' => '0.5rem',
+                    '--p' => ['raw' => '#88c0d0'], '--pf' => ['raw' => '#81a1c1'], '--pc' => ['raw' => '#2e3440'],
+                    '--s' => ['raw' => '#81a1c1'], '--sf' => ['raw' => '#5e81ac'], '--sc' => ['raw' => '#eceff4'],
+                    '--a' => ['raw' => '#a3be8c'], '--af' => ['raw' => '#8fbcbb'], '--ac' => ['raw' => '#2e3440'],
+                    '--b1' => ['raw' => '#2e3440'], '--b2' => ['raw' => '#3b4252'], '--b3' => ['raw' => '#434c5e'], '--bc' => ['raw' => '#eceff4'],
+                    '--primary' => ['raw' => '#88c0d0'], '--primary-hover' => ['raw' => '#81a1c1'], '--primary-foreground' => ['raw' => '#2e3440'],
+                    '--secondary' => ['raw' => '#81a1c1'], '--secondary-hover' => ['raw' => '#5e81ac'], '--secondary-foreground' => ['raw' => '#eceff4'],
+                    '--accent' => ['raw' => '#a3be8c'], '--accent-hover' => ['raw' => '#8fbcbb'], '--accent-foreground' => ['raw' => '#2e3440'],
+                    '--muted' => ['raw' => '#434c5e'], '--muted-foreground' => ['raw' => '#d8dee9'],
+                    '--glass-bg-base' => ['raw' => '59 66 82'], '--glass-border-base' => ['raw' => '76 86 106'], '--glass-bg-primary' => ['raw' => '136 192 208'],
+                ],
+                'synthwave' => [
+                    'color-scheme' => 'dark',
+                    '--background' => ['raw' => '#1a103d'], '--foreground' => ['raw' => '#f9f7fd'],
+                    '--card' => ['raw' => '#261758'], '--card-foreground' => ['raw' => '#f9f7fd'],
+                    '--popover' => ['raw' => '#261758'], '--popover-foreground' => ['raw' => '#f9f7fd'],
+                    '--border' => ['raw' => '#4b2d99'], '--input' => ['raw' => '#33206f'], '--ring' => ['raw' => '#e779c1'], '--radius' => '0.75rem',
+                    '--p' => ['raw' => '#e779c1'], '--pf' => ['raw' => '#d946ef'], '--pc' => ['raw' => '#1a103d'],
+                    '--s' => ['raw' => '#58c7f3'], '--sf' => ['raw' => '#38bdf8'], '--sc' => ['raw' => '#1a103d'],
+                    '--a' => ['raw' => '#f3cc30'], '--af' => ['raw' => '#eab308'], '--ac' => ['raw' => '#1a103d'],
+                    '--b1' => ['raw' => '#1a103d'], '--b2' => ['raw' => '#261758'], '--b3' => ['raw' => '#33206f'], '--bc' => ['raw' => '#f9f7fd'],
+                    '--primary' => ['raw' => '#e779c1'], '--primary-hover' => ['raw' => '#d946ef'], '--primary-foreground' => ['raw' => '#1a103d'],
+                    '--secondary' => ['raw' => '#58c7f3'], '--secondary-hover' => ['raw' => '#38bdf8'], '--secondary-foreground' => ['raw' => '#1a103d'],
+                    '--accent' => ['raw' => '#f3cc30'], '--accent-hover' => ['raw' => '#eab308'], '--accent-foreground' => ['raw' => '#1a103d'],
+                    '--muted' => ['raw' => '#33206f'], '--muted-foreground' => ['raw' => '#c4b5fd'],
+                    '--glass-bg-base' => ['raw' => '38 23 88'], '--glass-border-base' => ['raw' => '75 45 153'], '--glass-bg-primary' => ['raw' => '231 121 193'],
+                ],
+                'coffee' => [
+                    'color-scheme' => 'dark',
+                    '--background' => ['raw' => '#20161f'], '--foreground' => ['raw' => '#f3e7d9'],
+                    '--card' => ['raw' => '#2c1e2a'], '--card-foreground' => ['raw' => '#f3e7d9'],
+                    '--popover' => ['raw' => '#2c1e2a'], '--popover-foreground' => ['raw' => '#f3e7d9'],
+                    '--border' => ['raw' => '#4a3446'], '--input' => ['raw' => '#382735'], '--ring' => ['raw' => '#db924b'], '--radius' => '0.5rem',
+                    '--p' => ['raw' => '#db924b'], '--pf' => ['raw' => '#c27a34'], '--pc' => ['raw' => '#20161f'],
+                    '--s' => ['raw' => '#263e3f'], '--sf' => ['raw' => '#1b2e2f'], '--sc' => ['raw' => '#f3e7d9'],
+                    '--a' => ['raw' => '#10576d'], '--af' => ['raw' => '#0b4152'], '--ac' => ['raw' => '#ffffff'],
+                    '--b1' => ['raw' => '#20161f'], '--b2' => ['raw' => '#2c1e2a'], '--b3' => ['raw' => '#382735'], '--bc' => ['raw' => '#f3e7d9'],
+                    '--primary' => ['raw' => '#db924b'], '--primary-hover' => ['raw' => '#c27a34'], '--primary-foreground' => ['raw' => '#20161f'],
+                    '--secondary' => ['raw' => '#263e3f'], '--secondary-hover' => ['raw' => '#1b2e2f'], '--secondary-foreground' => ['raw' => '#f3e7d9'],
+                    '--accent' => ['raw' => '#10576d'], '--accent-hover' => ['raw' => '#0b4152'], '--accent-foreground' => ['raw' => '#ffffff'],
+                    '--muted' => ['raw' => '#382735'], '--muted-foreground' => ['raw' => '#c5b19b'],
+                    '--glass-bg-base' => ['raw' => '44 30 42'], '--glass-border-base' => ['raw' => '74 52 70'], '--glass-bg-primary' => ['raw' => '219 146 75'],
+                ],
+                'luxury' => [
+                    'color-scheme' => 'dark',
+                    '--background' => ['raw' => '#09090b'], '--foreground' => ['raw' => '#fafaf9'],
+                    '--card' => ['raw' => '#18181b'], '--card-foreground' => ['raw' => '#fafaf9'],
+                    '--popover' => ['raw' => '#18181b'], '--popover-foreground' => ['raw' => '#fafaf9'],
+                    '--border' => ['raw' => '#3f3f46'], '--input' => ['raw' => '#27272a'], '--ring' => ['raw' => '#d4af37'], '--radius' => '0.375rem',
+                    '--p' => ['raw' => '#d4af37'], '--pf' => ['raw' => '#b89422'], '--pc' => ['raw' => '#09090b'],
+                    '--s' => ['raw' => '#152747'], '--sf' => ['raw' => '#0f1c33'], '--sc' => ['raw' => '#fafaf9'],
+                    '--a' => ['raw' => '#ca8a04'], '--af' => ['raw' => '#a16207'], '--ac' => ['raw' => '#ffffff'],
+                    '--b1' => ['raw' => '#09090b'], '--b2' => ['raw' => '#18181b'], '--b3' => ['raw' => '#27272a'], '--bc' => ['raw' => '#fafaf9'],
+                    '--primary' => ['raw' => '#d4af37'], '--primary-hover' => ['raw' => '#b89422'], '--primary-foreground' => ['raw' => '#09090b'],
+                    '--secondary' => ['raw' => '#152747'], '--secondary-hover' => ['raw' => '#0f1c33'], '--secondary-foreground' => ['raw' => '#fafaf9'],
+                    '--accent' => ['raw' => '#ca8a04'], '--accent-hover' => ['raw' => '#a16207'], '--accent-foreground' => ['raw' => '#ffffff'],
+                    '--muted' => ['raw' => '#27272a'], '--muted-foreground' => ['raw' => '#a1a1aa'],
+                    '--glass-bg-base' => ['raw' => '24 24 27'], '--glass-border-base' => ['raw' => '63 63 70'], '--glass-bg-primary' => ['raw' => '212 175 55'],
+                ],
+                'bangla_heritage' => [
+                    'color-scheme' => 'light',
+                    '--background' => ['raw' => '#fafaf5'], '--foreground' => ['raw' => '#0f2920'],
+                    '--card' => ['raw' => '#ffffff'], '--card-foreground' => ['raw' => '#0f2920'],
+                    '--popover' => ['raw' => '#ffffff'], '--popover-foreground' => ['raw' => '#0f2920'],
+                    '--border' => ['raw' => '#d1e7dd'], '--input' => ['raw' => '#e8f5ee'], '--ring' => ['raw' => '#006a4e'], '--radius' => '0.625rem',
+                    '--p' => ['raw' => '#006a4e'], '--pf' => ['raw' => '#00513b'], '--pc' => ['raw' => '#ffffff'],
+                    '--s' => ['raw' => '#f42a41'], '--sf' => ['raw' => '#d91c32'], '--sc' => ['raw' => '#ffffff'],
+                    '--a' => ['raw' => '#d97706'], '--af' => ['raw' => '#b45309'], '--ac' => ['raw' => '#ffffff'],
+                    '--b1' => ['raw' => '#fafaf5'], '--b2' => ['raw' => '#eef7f2'], '--b3' => ['raw' => '#d1e7dd'], '--bc' => ['raw' => '#0f2920'],
+                    '--primary' => ['raw' => '#006a4e'], '--primary-hover' => ['raw' => '#00513b'], '--primary-foreground' => ['raw' => '#ffffff'],
+                    '--secondary' => ['raw' => '#f42a41'], '--secondary-hover' => ['raw' => '#d91c32'], '--secondary-foreground' => ['raw' => '#ffffff'],
+                    '--accent' => ['raw' => '#d97706'], '--accent-hover' => ['raw' => '#b45309'], '--accent-foreground' => ['raw' => '#ffffff'],
+                    '--muted' => ['raw' => '#eef7f2'], '--muted-foreground' => ['raw' => '#335c4d'],
+                    '--glass-bg-base' => ['raw' => '250 250 245'], '--glass-border-base' => ['raw' => '209 231 221'], '--glass-bg-primary' => ['raw' => '0 106 78'],
+                ],
+                'monochrome' => [
+                    'color-scheme' => 'light',
+                    '--background' => ['raw' => '#ffffff'], '--foreground' => ['raw' => '#111827'],
+                    '--card' => ['raw' => '#f9fafb'], '--card-foreground' => ['raw' => '#111827'],
+                    '--popover' => ['raw' => '#ffffff'], '--popover-foreground' => ['raw' => '#111827'],
+                    '--border' => ['raw' => '#e5e7eb'], '--input' => ['raw' => '#d1d5db'], '--ring' => ['raw' => '#111827'], '--radius' => '0.25rem',
+                    '--p' => ['raw' => '#111827'], '--pf' => ['raw' => '#000000'], '--pc' => ['raw' => '#ffffff'],
+                    '--s' => ['raw' => '#4b5563'], '--sf' => ['raw' => '#374151'], '--sc' => ['raw' => '#ffffff'],
+                    '--a' => ['raw' => '#6b7280'], '--af' => ['raw' => '#4b5563'], '--ac' => ['raw' => '#ffffff'],
+                    '--b1' => ['raw' => '#ffffff'], '--b2' => ['raw' => '#f3f4f6'], '--b3' => ['raw' => '#e5e7eb'], '--bc' => ['raw' => '#111827'],
+                    '--primary' => ['raw' => '#111827'], '--primary-hover' => ['raw' => '#000000'], '--primary-foreground' => ['raw' => '#ffffff'],
+                    '--secondary' => ['raw' => '#4b5563'], '--secondary-hover' => ['raw' => '#374151'], '--secondary-foreground' => ['raw' => '#ffffff'],
+                    '--accent' => ['raw' => '#6b7280'], '--accent-hover' => ['raw' => '#4b5563'], '--accent-foreground' => ['raw' => '#ffffff'],
+                    '--muted' => ['raw' => '#f3f4f6'], '--muted-foreground' => ['raw' => '#6b7280'],
+                    '--glass-bg-base' => ['raw' => '255 255 255'], '--glass-border-base' => ['raw' => '229 231 235'], '--glass-bg-primary' => ['raw' => '17 24 39'],
+                ],
             ],
             'theme' => [
                 'screens' => [
@@ -4817,9 +4977,9 @@ class PHCS {
             }
             
             if ($query) {
-                $mediaQueriesByLayer[$targetLayer][$query][$sel] = array_merge_recursive($mediaQueriesByLayer[$targetLayer][$query][$sel] ?? [], $props);
+                $mediaQueriesByLayer[$targetLayer][$query][$sel] = array_replace($mediaQueriesByLayer[$targetLayer][$query][$sel] ?? [], $props);
             } else {
-                $cssRulesByLayer[$targetLayer][$sel] = array_merge_recursive($cssRulesByLayer[$targetLayer][$sel] ?? [], $props);
+                $cssRulesByLayer[$targetLayer][$sel] = array_replace($cssRulesByLayer[$targetLayer][$sel] ?? [], $props);
             }
         };
 
@@ -4869,6 +5029,7 @@ class PHCS {
                 }
             } elseif (str_starts_with($modKey, '[')) {
                 $content = str_replace('_', ' ', trim($modKey, '[]'));
+                if ($this->sanitizeCssValue($content, true) === null) continue;
                 if (str_starts_with($content, '@')) {
                     $query = $content;
                 } elseif (str_contains($content, '&')) {
@@ -4907,6 +5068,9 @@ class PHCS {
         // Arbitrary ভ্যারিয়েন্ট
         if (str_starts_with($modKey, '[')) {
             $arbitraryContent = str_replace('_', ' ', trim($modKey, '[]'));
+            if ($this->sanitizeCssValue($arbitraryContent, true) === null) {
+                return null;
+            }
             if (str_starts_with($arbitraryContent, '@')) {
                 $rule['query'] = $arbitraryContent;
             } elseif (str_contains($arbitraryContent, '&')) {
@@ -6981,17 +7145,19 @@ class PHCS {
     }
 
     private function handleBackgroundImageUrl(string $baseClassPart, array $matches): ?array {
-        $urlValue = $matches[1];
-        // কোটেশন এবং অন্যান্য অক্ষর ঠিক করা
-        $urlValue = trim($urlValue, '\'"');
-        $urlValue = str_replace(['(', ')'], ['\(', '\)'], $urlValue); // ব্র্যাকেট এস্কেপ করা (যদিও url() এর ভেতরে এটি সাধারণত প্রয়োজন হয় না)
-        
+        $urlValue = $this->sanitizeCssUrl($matches[1]);
+        if ($urlValue === null) {
+            return null;
+        }
         return ['background-image' => "url('{$urlValue}')"];
     }
 
     // bg-[radial-gradient(...)]-এর জন্য একটি ডেডিকেটেড হ্যান্ডলার
     private function handleBackgroundArbitraryGradient(string $baseClassPart, array $matches): ?array {
-        $gradientValue = str_replace('_', ' ', $matches[1]);
+        $gradientValue = $this->sanitizeCssValue(str_replace('_', ' ', $matches[1]));
+        if ($gradientValue === null) {
+            return null;
+        }
         return ['background' => $gradientValue];
     }
     
@@ -7731,7 +7897,7 @@ class PHCS {
         return ['layer' => 'components', 'style' => $styles];
     }
 
-    private function buildFilterFunctionString(array $currentVars): string {
+    private function buildFilterFunctionString(array $currentVars = []): string {
         $filters = [
             'blur' => '--tw-blur', 'brightness' => '--tw-brightness', 'contrast' => '--tw-contrast',
             'grayscale' => '--tw-grayscale', 'hue-rotate' => '--tw-hue-rotate', 'invert' => '--tw-invert',
@@ -7934,7 +8100,7 @@ class PHCS {
         if ($cssFunctionWithValue !== null) {
             return [
                 $cssVar => $cssFunctionWithValue,
-                'filter' => $this->buildFilterFunctionString(),
+                'filter' => $this->buildFilterFunctionString([$cssVar => $cssFunctionWithValue]),
             ];
         }
         return null;
@@ -7946,12 +8112,9 @@ class PHCS {
         // 1. Handle arbitrary values like mask-[linear-gradient(to_top,black,transparent)]
         if (strpos($valueKey, '[') === 0 && str_ends_with($valueKey, ']')) {
             $arbitraryValue = trim($valueKey, '[]');
-            
-            // Replace underscores with spaces for CSS functions
-            $cssValue = str_replace('_', ' ', $arbitraryValue);
+            $cssValue = $this->sanitizeCssValue(str_replace('_', ' ', $arbitraryValue));
 
-            // A basic check to see if it's a valid CSS image value
-            if (str_contains($cssValue, 'gradient') || str_contains($cssValue, 'url(')) {
+            if ($cssValue !== null && (str_contains($cssValue, 'gradient') || str_contains($cssValue, 'url('))) {
                 return [
                     '-webkit-mask-image' => $cssValue,
                     'mask-image' => $cssValue,
@@ -7993,6 +8156,9 @@ class PHCS {
         }
 
         $cssValue = str_replace('_', ' ', $value);
+        if ($this->sanitizeCssValue($cssValue) === null) {
+            return null;
+        }
 
         $finalFilterValue = '';
 
@@ -8000,14 +8166,21 @@ class PHCS {
             $finalFilterValue = $cssValue;
         } 
         elseif (str_starts_with($cssValue, 'data:image/svg+xml')) {
-            $finalFilterValue = "url('{$cssValue}')";
+            $safe = $this->sanitizeCssUrl($cssValue);
+            if ($safe === null) return null;
+            $finalFilterValue = "url('{$safe}')";
         }
         elseif (str_starts_with($cssValue, '/') || str_starts_with($cssValue, './') || str_starts_with($cssValue, '../')) {
-            $finalFilterValue = "url('{$cssValue}')";
+            $safe = $this->sanitizeCssUrl($cssValue);
+            if ($safe === null) return null;
+            $finalFilterValue = "url('{$safe}')";
         }
         else {
             if (!str_starts_with($cssValue, '#')) {
                 $cssValue = '#' . $cssValue;
+            }
+            if (!preg_match('/^#[a-zA-Z0-9_-]+$/', $cssValue)) {
+                return null;
             }
             $finalFilterValue = "url({$cssValue})";
         }
@@ -11515,6 +11688,46 @@ class PHCS {
         return null;
     }
     
+    private function sanitizeCssPropertyName(string $prop): ?string {
+        $prop = trim($prop);
+        if ($prop === '' || !preg_match('/^(--[a-zA-Z0-9_-]+|[a-zA-Z][a-zA-Z0-9-]*)$/', $prop)) {
+            return null;
+        }
+        return $prop;
+    }
+
+    private function sanitizeCssValue(string $val, bool $allowBracesForVariant = false): ?string {
+        $val = trim($val);
+        if ($val === '' || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $val)) {
+            return null;
+        }
+        if (strpbrk($val, ";<>") !== false) {
+            return null;
+        }
+        if (!$allowBracesForVariant && strpbrk($val, "{}") !== false) {
+            return null;
+        }
+        $lower = strtolower(preg_replace('/\s+|\/\*.*?\*\//s', '', $val));
+        if (
+            str_contains($lower, 'expression(') ||
+            str_contains($lower, 'javascript:') ||
+            str_contains($lower, 'vbscript:') ||
+            str_contains($lower, '@import') ||
+            (str_contains($lower, 'data:') && !preg_match('/data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)/', $lower))
+        ) {
+            return null;
+        }
+        return $val;
+    }
+
+    private function sanitizeCssUrl(string $rawUrl): ?string {
+        $url = trim($rawUrl, " \t\n\r\0\x0B'\"");
+        if ($url === '' || $this->sanitizeCssValue($url) === null) {
+            return null;
+        }
+        return str_replace(["\\", "'", '"', "(", ")"], ["\\\\", "\\'", '\\"', "\\(", "\\)"], $url);
+    }
+
     private function handleDynamicPropertyRegistration(string $baseClassPart, array $matches): ?array {
         $configString = $matches[1];
 
@@ -11524,14 +11737,22 @@ class PHCS {
         $parts = explode(':', $configString, 2);
         if (count($parts) !== 2) return null; // ভুল সিনট্যাক্স
 
-        $propertyName = trim($parts[0]);
-        if (!str_starts_with($propertyName, '--')) return null; // অবশ্যই কাস্টম প্রপার্টি হতে হবে
+        $propertyName = $this->sanitizeCssPropertyName($parts[0]);
+        if ($propertyName === null || !str_starts_with($propertyName, '--')) return null; // অবশ্যই কাস্টম প্রপার্টি হতে হবে
 
         $propertyConfig = [];
         $values = explode('|', $parts[1]);
 
-        if (isset($values[0])) $propertyConfig['syntax'] = '"' . trim($values[0]) . '"';
-        if (isset($values[1])) $propertyConfig['initial-value'] = trim($values[1]);
+        if (isset($values[0])) {
+            $syntaxClean = $this->sanitizeCssValue(str_replace(['"', "'"], '', $values[0]));
+            if ($syntaxClean === null) return null;
+            $propertyConfig['syntax'] = '"' . $syntaxClean . '"';
+        }
+        if (isset($values[1])) {
+            $initClean = $this->sanitizeCssValue($values[1]);
+            if ($initClean === null) return null;
+            $propertyConfig['initial-value'] = $initClean;
+        }
         if (isset($values[2])) $propertyConfig['inherits'] = trim($values[2]) === 'true' ? 'true' : 'false';
 
         // ডিফল্ট মান সেট করা
@@ -11555,11 +11776,12 @@ class PHCS {
         $variant = $matches[1] ?? null;
         $content = $matches[2];
 
-        list($prop, $rawVal) = explode(':', $content, 2);
-        $prop = trim($prop);
+        if (!str_contains($content, ':')) return null;
+        list($rawProp, $rawVal) = explode(':', $content, 2);
+        $prop = $this->sanitizeCssPropertyName($rawProp);
         $rawVal = trim($rawVal);
 
-        if ($rawVal === '') return null;
+        if ($prop === null || $rawVal === '') return null;
 
         // --- Special check for content ---
         if ($prop === 'content') {
@@ -11567,7 +11789,8 @@ class PHCS {
              $cleanVal = trim($rawVal, "'\"");
              // Replace underscores with spaces
              $cleanVal = str_replace('_', ' ', $cleanVal);
-             return ['content' => '"' . str_replace('"', '\\"', $cleanVal) . '"'];
+             if (preg_match('/[\x00-\x1F\x7F]/', $cleanVal)) return null;
+             return ['content' => '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $cleanVal) . '"'];
         }
 
         // --- চূড়ান্ত এবং উন্নত `_` (আন্ডারস্কোর) হ্যান্ডলিং ---
@@ -11638,6 +11861,11 @@ class PHCS {
             $i++;
         }
         
+        $resolvedVal = $this->sanitizeCssValue($resolvedVal);
+        if ($resolvedVal === null) {
+            return null;
+        }
+
         $styles = [];
 
         // --- ধাপ ৩: কম্পোজেবল প্রপার্টি এবং চূড়ান্ত স্টাইল তৈরি ---
@@ -11646,8 +11874,7 @@ class PHCS {
             $styles['transform'] = $this->buildTransformFunctionString();
         }
         elseif ($prop === 'filter') {
-            $styles['--tw-filter-arbitrary'] = $resolvedVal;
-            $styles['filter'] = $this->buildFilterFunctionString();
+            $styles['filter'] = $resolvedVal;
         } 
         elseif ($prop === 'backdrop-filter') {
             $styles['--tw-backdrop-filter-arbitrary'] = $resolvedVal;
@@ -11707,26 +11934,25 @@ class PHCS {
 
         // কেস: [--my-var:red]_&
         if (str_ends_with($variantPart, '_&')) {
-            $rule = rtrim($variantPart, '_&');
-            list($prop, $val) = array_map('trim', explode(':', $rule, 2));
-            
-            $wrapperSelector = '.' . $this->escapeClassNameForSelector($variantPart);
-            
-            // একটি সম্পূর্ণ CSS ব্লক তৈরি করে সরাসরি আউটপুটে যোগ করুন
-            $childCss = $this->buildCssRulesToString([$baseSelector => $utilityStyle]);
-            $finalCss = "{$wrapperSelector} { {$prop}: {$val}; }\n";
-            $finalCss .= "{$wrapperSelector} {$childCss}"; // Note: This might not be right, selector needs to be specific.
-            
-            // This approach is complex. A better way:
-            // We can't easily modify another class from here.
-            // Let's assume the base class is applied to the parent.
-            list($prop, $val) = array_map('trim', explode(':', str_replace('_', ' ', rtrim($variantPart, '_&'))));
+            $rule = substr($variantPart, 0, -2);
+            if (!str_contains($rule, ':')) {
+                return null;
+            }
+            list($rawProp, $rawVal) = explode(':', str_replace('_', ' ', $rule), 2);
+            $prop = $this->sanitizeCssPropertyName($rawProp);
+            $val = $this->sanitizeCssValue($rawVal);
+            if ($prop === null || $val === null) {
+                return null;
+            }
             return [$prop => $val]; // This will apply the style to the element with the class.
         }
         
         // কেস: [&_p]
         if (str_starts_with($variantPart, '&')) {
-            $selectorSuffix = str_replace('_', ' ', substr($variantPart, 1));
+            $selectorSuffix = $this->sanitizeCssValue(str_replace('_', ' ', substr($variantPart, 1)));
+            if ($selectorSuffix === null) {
+                return null;
+            }
             return ['_childSelectorStyles' => [$selectorSuffix => $utilityStyle]];
         }
 
@@ -12268,10 +12494,10 @@ class PHCS {
 
         // --- Generate CSS if a URL was successfully extracted ---
         if ($urlValue !== null && trim($urlValue) !== '') {
-            // Sanitize any single quotes that might be inside the URL itself, just to be safe
-            $sanitizedUrl = str_replace("'", "\\'", $urlValue);
-            
-            return ['background-image' => "url('{$sanitizedUrl}')"];
+            $sanitizedUrl = $this->sanitizeCssUrl($urlValue);
+            if ($sanitizedUrl !== null) {
+                return ['background-image' => "url('{$sanitizedUrl}')"];
+            }
         }
 
         return null;
@@ -12426,10 +12652,11 @@ class PHCS {
 
         // Check for arbitrary URL format: [url(path/to/image.png)]
         if (preg_match('/^\[url\((.+)\)\]$/', $value, $urlMatches)) {
-            $url = $urlMatches[1];
-            // It's good practice to wrap the URL in quotes if it's not already.
-            $formattedUrl = "url({$url})";
-            return ['list-style-image' => $formattedUrl];
+            $safeUrl = $this->sanitizeCssUrl($urlMatches[1]);
+            if ($safeUrl === null) {
+                return null;
+            }
+            return ['list-style-image' => "url('{$safeUrl}')"];
         }
 
         return null;
@@ -13000,7 +13227,7 @@ CSS;
         return $css;
     }
     
-    private function handleFormElement(string $baseClassPart, array $matches): ?array {
+    private function handleFormElement(string $baseClassPart, array $matches = []): ?array {
         $formsConfig = $this->config['forms'] ?? [];
         if (($formsConfig['strategy'] ?? 'class') !== 'class') {
             return null; // শুধুমাত্র 'class' স্ট্র্যাটেজিতে কাজ করবে
@@ -13743,12 +13970,11 @@ CSS;
             foreach ($properties as $prop => $value) {
                 if ($value !== null) {
                     if (is_array($value)) {
-                        print_r($value);
-                        // This case should ideally be handled by the utility generator.
-                        // Log this or decide on a default conversion (e.g., implode).
-                        // For now, let's skip it to prevent errors, but this indicates a bug in a handler.
-                        // error_log("Warning: CSS property '{$prop}' for selector '{$selector}' received an array value: " . json_encode($value));
-                        continue; 
+                        $flatValues = array_values(array_filter($value, 'is_scalar'));
+                        if (empty($flatValues)) {
+                            continue;
+                        }
+                        $value = (string) end($flatValues);
                     }
                     $string .= "  {$prop}: {$value};\n";
                 }
@@ -13802,71 +14028,68 @@ CSS;
     }
 
     private function parseApplyDirectives(string $cssContent): string {
-        $outputCss = '';
-        // Regex to find CSS rules containing @apply
-        preg_match_all('/([^{]+)\{([^}]+@apply[^}]+)\}/s', $cssContent, $matches, PREG_SET_ORDER);
-
-        foreach ($matches as $match) {
+        $result = preg_replace_callback('/([^{]+)\{([^}]*@apply[^}]*)\}/s', function ($match) {
             $selector = trim($match[1]);
             $body = trim($match[2]);
 
             $properties = [];
-            $applyLine = '';
+            $applyLines = [];
 
-            // Separate @apply line from other properties
+            // Separate @apply line(s) from other properties
             $lines = explode(';', $body);
             foreach ($lines as $line) {
-                if (strpos(trim($line), '@apply') === 0) {
-                    $applyLine = trim($line);
-                } elseif (trim($line) !== '') {
-                    list($prop, $val) = explode(':', $line, 2);
+                $trimmed = trim($line);
+                if ($trimmed === '') {
+                    continue;
+                }
+                if (strpos($trimmed, '@apply') === 0) {
+                    $applyLines[] = $trimmed;
+                } elseif (str_contains($trimmed, ':')) {
+                    list($prop, $val) = explode(':', $trimmed, 2);
                     $properties[trim($prop)] = trim($val);
                 }
             }
-            
-            // Extract utility classes from the @apply line
-            $utilitiesString = trim(substr($applyLine, strlen('@apply')));
-            $utilityClasses = preg_split('/\s+/', $utilitiesString);
 
             $generatedStyles = [];
             $pseudoStyles = [];
 
-            // Generate styles for each utility class
-            foreach ($utilityClasses as $className) {
-                if (empty($className)) continue;
-                
-                // এই মেথডটি parseClass থেকে রিফ্যাক্টর করা একটি helper মেথড
-                $style = $this->getStyleForClass($className); 
+            foreach ($applyLines as $applyLine) {
+                $utilitiesString = trim(substr($applyLine, strlen('@apply')));
+                $utilityClasses = preg_split('/\s+/', $utilitiesString);
 
-                if ($style) {
-                    // সিউডো-স্টাইল (যেমন hover:, focus:) এবং বেস স্টাইল আলাদা করুন
-                    foreach ($style['styles'] as $key => $value) {
-                        if (str_starts_with($key, '_')) {
-                            $pseudoKey = lcfirst(substr($key, 1, -6)); // _hoverStyles -> hover
-                            $pseudoStyles[$pseudoKey] = array_merge($pseudoStyles[$pseudoKey] ?? [], $value);
-                        } else {
-                            $generatedStyles[$key] = $value;
+                foreach ($utilityClasses as $className) {
+                    if (empty($className)) continue;
+
+                    $style = $this->getStyleForClass($className);
+                    if ($style) {
+                        foreach ($style['styles'] as $key => $value) {
+                            if (str_starts_with($key, '_')) {
+                                $pseudoKey = lcfirst(substr($key, 1, -6));
+                                $pseudoStyles[$pseudoKey] = array_merge($pseudoStyles[$pseudoKey] ?? [], $value);
+                            } else {
+                                $generatedStyles[$key] = $value;
+                            }
                         }
                     }
                 }
             }
 
-            // মূল সিলেক্টরের জন্য CSS তৈরি করুন
+            $outputCss = '';
             $finalStyles = array_merge($generatedStyles, $properties);
             if (!empty($finalStyles)) {
                 $outputCss .= $this->buildCssRuleString($selector, $finalStyles);
             }
 
-            // সিউডো-সিলেক্টরগুলোর জন্য CSS তৈরি করুন
-            $pseudoMap = $this->getPseudoMap(); // Helper to get all pseudo-class mappings
+            $pseudoMap = $this->getPseudoMap();
             foreach ($pseudoStyles as $key => $props) {
                 if (isset($pseudoMap[$key]) && !empty($props)) {
                     $outputCss .= $this->buildCssRuleString($selector . $pseudoMap[$key], $props);
                 }
             }
-        }
-        
-        return $outputCss;
+            return $outputCss;
+        }, $cssContent);
+
+        return $result ?? $cssContent;
     }
 
     private function getStyleForClass(string $className): ?array {
@@ -13885,7 +14108,7 @@ CSS;
                     if (is_string($generatedStyle)) continue; // @apply স্ট্রিং রিটার্ন করা হ্যান্ডলার সাপোর্ট করে না
 
                     // ভ্যারিয়েন্ট প্রয়োগ করুন
-                    return $this->applyModifiersToStyle('temp-selector', $generatedStyle, $modifiers, false);
+                    return $this->applyModifiersToStyle('temp-selector', $generatedStyle, $modifiers);
                 }
             }
         }
@@ -13925,7 +14148,7 @@ CSS;
             foreach ($this->layerCss[$layerName] as $cssBlock) {
                 if (preg_match('/^@(media|container|supports)/', trim($cssBlock), $matches)) {
                     // মিডিয়া কোয়েরি ব্লককে তার কন্ডিশনসহ সংরক্ষণ করা
-                    preg_match('/^(@[^{]+)\s*\{([\s\S]*)\}/', $cssBlock, $mqMatches);
+                    preg_match('/^(@[^{]+)\s*\{([\s\S]*)\}$/', trim($cssBlock), $mqMatches);
                     if (count($mqMatches) === 3) {
                         $condition = trim($mqMatches[1]);
                         $rules = trim($mqMatches[2]);

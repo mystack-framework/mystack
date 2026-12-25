@@ -73,17 +73,18 @@ class PHTR {
      * @var array
      */
     private static $languageMapping = [
-        'en' => ['en', 'eng', 'english', 'us', 'uk', 'usa', 'british', 'america', 'gb', 'london', 'washington', 'newyork', 'asia/london', 'english_us', 'english_uk', 'united states', 'united kingdom', 'dollar', 'GMT-5'],
-        'bn' => ['bn', 'bengali', 'bangla', 'bangladesh', 'india', 'bd', 'in', 'asia/dhaka', 'dhaka', 'কলকাতা', 'bengal', 'bengali_language', 'taka', 'GMT+6'],
-        'es' => ['es', 'spanish', 'spain', 'espana', 'mexico', 'mx', 'argentina', 'ar', 'latinamerica', 'espanol', 'es-es', 'es-mx', 'madrid', 'peso', 'GMT+1'],
-        'fr' => ['fr', 'french', 'france', 'francais', 'paris', 'fr-be', 'belgium', 'canada', 'quebec', 'fr-ca', 'french_canada', 'french_belgium', 'francophone', 'euro', 'GMT+1'],
-        'de' => ['de', 'german', 'deutsch', 'germany', 'de-de', 'berlin', 'vienna', 'austria', 'switzerland', 'ch', 'german_swiss', 'euro', 'GMT+1'],
-        'ru' => ['ru', 'russian', 'russia', 'moscow', 'ru-ru', 'русский', 'руссия', 'rouble', 'GMT+3'],
-        'ar' => ['ar', 'arabic', 'arab', 'saudi', 'ksa', 'uae', 'egypt', 'lebanon', 'syrian', 'arabic_saudi', 'arabic_uae', 'arabic_egypt', 'ar-sa', 'ar-ae', 'arabic_syria', 'riyal', 'GMT+3'],
-        'zh' => ['zh', 'chinese', 'mandarin', 'china', 'zh-cn', 'zh-tw', 'taiwan', 'beijing', 'shanghai', 'hongkong', 'asia/shanghai', 'zh-hans', 'zh-hant', 'taiwanese', 'yuan', 'GMT+8'],
-        'hi' => ['hi', 'hindi', 'india', 'indian', 'in', 'asia/kolkata', 'mumbai', 'delhi', 'hindi_india', 'rupee', 'GMT+5:30'],
-        'ja' => ['ja', 'japanese', 'japan', 'tokyo', 'asia/tokyo', 'japanese_japan', 'yen', 'GMT+9'],
-        'ko' => ['ko', 'korean', 'korea', 'southkorea', 'seoul', 'northkorea', 'pyongyang', 'korean_seoul', 'won', 'GMT+9'],
+        'auto' => ['auto', 'detect', 'auto-detect'],
+        'en' => ['en', 'eng', 'english', 'us', 'usa', 'british', 'america', 'gb', 'en-us', 'en-gb', 'london', 'washington', 'newyork', 'english_us', 'english_uk', 'united states', 'united kingdom', 'dollar'],
+        'bn' => ['bn', 'bengali', 'bangla', 'bangladesh', 'bd', 'asia/dhaka', 'dhaka', 'কলকাতা', 'bengal', 'bengali_language', 'taka'],
+        'es' => ['es', 'spanish', 'spain', 'espana', 'mexico', 'mx', 'argentina', 'es-ar', 'latinamerica', 'espanol', 'es-es', 'es-mx', 'madrid', 'peso'],
+        'fr' => ['fr', 'french', 'france', 'francais', 'paris', 'fr-be', 'belgium', 'canada', 'quebec', 'fr-ca', 'french_canada', 'french_belgium', 'francophone'],
+        'de' => ['de', 'german', 'deutsch', 'germany', 'de-de', 'berlin', 'vienna', 'austria', 'switzerland', 'ch', 'german_swiss'],
+        'ru' => ['ru', 'russian', 'russia', 'moscow', 'ru-ru', 'русский', 'руссия', 'rouble'],
+        'ar' => ['ar', 'arabic', 'arab', 'saudi', 'ksa', 'uae', 'egypt', 'lebanon', 'syrian', 'arabic_saudi', 'arabic_uae', 'arabic_egypt', 'ar-sa', 'ar-ae', 'arabic_syria', 'riyal'],
+        'zh' => ['zh', 'chinese', 'mandarin', 'china', 'zh-cn', 'zh-tw', 'taiwan', 'beijing', 'shanghai', 'hongkong', 'asia/shanghai', 'zh-hans', 'zh-hant', 'taiwanese', 'yuan'],
+        'hi' => ['hi', 'hindi', 'india', 'indian', 'in', 'asia/kolkata', 'mumbai', 'delhi', 'hindi_india', 'rupee'],
+        'ja' => ['ja', 'japanese', 'japan', 'tokyo', 'asia/tokyo', 'japanese_japan', 'yen'],
+        'ko' => ['ko', 'korean', 'korea', 'southkorea', 'seoul', 'northkorea', 'pyongyang', 'korean_seoul', 'won'],
         'pt' => ['pt', 'portuguese', 'portugal', 'brazil', 'pt-pt', 'pt-br', 'lisbon', 'rio', 'portuguese_brazil', 'real', 'GMT-3'],
         'it' => ['it', 'italian', 'italy', 'rome', 'milan', 'italian_italy', 'euro', 'GMT+1'],
         'nl' => ['nl', 'dutch', 'netherlands', 'holland', 'amsterdam', 'belgium', 'nl-nl', 'dutch_netherlands', 'euro', 'GMT+1'],
@@ -238,9 +239,22 @@ class PHTR {
 
         foreach (self::$servers as $serverName => $serverUrl) {
             $result = self::translate($input, $serverName, $sourceLang, $targetLang);
-            if ($result !== false) {
-                return $result;
+            if ($result === false) {
+                continue;
             }
+            if (is_array($result)) {
+                $hasValid = false;
+                foreach ($result as $item) {
+                    if ($item !== false) {
+                        $hasValid = true;
+                        break;
+                    }
+                }
+                if (!$hasValid) {
+                    continue;
+                }
+            }
+            return $result;
         }
 
         return false;
@@ -256,12 +270,14 @@ class PHTR {
      * @return string|false      Translated text or false on failure.
      */
     private static function translateSingle($text, $serverName, $sourceLang, $targetLang) {
-        if (empty($text)) {
+        if (!is_scalar($text) || (string) $text === '') {
             return $text;
         }
+        $text = (string) $text;
+        $cacheKey = $sourceLang . '|' . $serverName . '|' . $text;
 
-        if (self::isTranslated($text, $targetLang)) {
-            return self::$translatedCache[$targetLang][$text];
+        if (self::isTranslated($cacheKey, $targetLang)) {
+            return self::$translatedCache[$targetLang][$cacheKey];
         }
 
         $url = self::buildUrl($serverName, $text, $sourceLang, $targetLang);
@@ -298,7 +314,7 @@ class PHTR {
         if (!is_string($translatedText) || $translatedText === '') {
             return false;
         }
-        self::$translatedCache[$targetLang][$text] = $translatedText;
+        self::$translatedCache[$targetLang][$cacheKey] = $translatedText;
         if (count(self::$translatedCache[$targetLang]) > 500) {
             array_shift(self::$translatedCache[$targetLang]);
         }
@@ -325,7 +341,7 @@ class PHTR {
             
             case 'lingva':
                 $lingvaUrl = self::$servers[$serverName];
-                return str_replace(['{source}', '{target}', '{text}'], [$sourceLang, $targetLang, urlencode($text)], $lingvaUrl);
+                return str_replace(['{source}', '{target}', '{text}'], [$sourceLang, $targetLang, rawurlencode($text)], $lingvaUrl);
             
             case 'mymemory':
                 return str_replace(['{source}', '{target}', '{text}'], [$sourceLang, $targetLang, urlencode($text)], self::$servers[$serverName]);
@@ -369,7 +385,16 @@ class PHTR {
         switch ($serverName) {
             case 'google':
                 $translatedText = json_decode($response, true);
-                return $translatedText[0][0][0] ?? null;
+                if (!is_array($translatedText) || !is_array($translatedText[0] ?? null)) {
+                    return null;
+                }
+                $chunks = [];
+                foreach ($translatedText[0] as $segment) {
+                    if (is_array($segment) && isset($segment[0]) && is_string($segment[0])) {
+                        $chunks[] = $segment[0];
+                    }
+                }
+                return $chunks !== [] ? implode('', $chunks) : null;
             
             case 'libre':
                 $translatedText = json_decode($response, true);
@@ -436,9 +461,15 @@ class PHTR {
      * @return string      Returns the standardized language code (e.g., 'en', 'fr', 'bn').
      */
     private static function getLanguageCode($lang) {
-        $lang = strtolower($lang);
+        $lang = strtolower(trim((string) $lang));
+        if ($lang === '') {
+            return self::$defaultTargetLanguage;
+        }
+        if (array_key_exists($lang, self::$languageMapping)) {
+            return $lang;
+        }
         foreach (self::$languageMapping as $code => $identifiers) {
-            if (in_array($lang, $identifiers)) {
+            if (in_array($lang, array_map('strtolower', $identifiers), true)) {
                 return $code;
             }
         }

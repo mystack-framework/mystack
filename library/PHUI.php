@@ -133,26 +133,50 @@ class PHUI
     public static function attributes(array|string|null $attributes): string
     {
         if ($attributes === null) return '';
-        if (is_string($attributes)) return trim(self::sanitizeDynamicHtml($attributes));
+        if (is_string($attributes)) return trim(self::sanitizeAttributeFragment($attributes));
         $rendered = [];
         foreach ($attributes as $name => $value) {
             if (is_int($name) && is_string($value)) {
-                $rendered[] = trim($value);
+                $cleanFrag = trim(self::sanitizeAttributeFragment($value));
+                if ($cleanFrag !== '') $rendered[] = $cleanFrag;
                 continue;
             }
             $name = strtolower(trim((string) $name));
             if ($name === '' || !preg_match('/^[a-z_:][a-z0-9_.:-]*$/i', $name) || $value === false || $value === null) continue;
+            if (str_starts_with($name, 'on') || $name === 'srcdoc') continue;
             if ($value === true) {
                 $rendered[] = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
                 continue;
             }
             if (is_array($value) || is_object($value)) {
-                $value = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                $value = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            }
+            $strVal = (string) $value;
+            if (in_array($name, ['href', 'src', 'action', 'formaction', 'xlink:href'], true) && self::isUnsafeUrl($strVal)) {
+                $strVal = '#';
             }
             $rendered[] = htmlspecialchars($name, ENT_QUOTES, 'UTF-8') . '="' .
-                htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8') . '"';
+                htmlspecialchars($strVal, ENT_QUOTES, 'UTF-8') . '"';
         }
         return implode(' ', array_filter($rendered));
+    }
+
+    private static function isUnsafeUrl(string $url): bool
+    {
+        $decoded = html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $normalized = strtolower(preg_replace('/[\x00-\x20]+/', '', $decoded));
+        return (bool) preg_match('/^(?:javascript|vbscript|data:text\/html):/', $normalized);
+    }
+
+    private static function sanitizeAttributeFragment(string $fragment): string
+    {
+        $fragment = trim($fragment);
+        if ($fragment === '') return '';
+        $wrapped = self::sanitizeDynamicHtml('<div ' . $fragment . '>');
+        if (str_starts_with($wrapped, '<div ') && str_ends_with($wrapped, '>')) {
+            return trim(substr($wrapped, 5, -1));
+        }
+        return '';
     }
 
     /**
@@ -173,21 +197,32 @@ class PHUI
 
     private static function sanitizeDynamicHtml(string $value): string
     {
-        if ($value === '' || (!str_contains($value, '<') && !preg_match('/(?:javascript|vbscript|data\s*:\s*text\/html)\s*:/i', $value))) {
+        $decodedCheck = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if ($value === '' || (!str_contains($decodedCheck, '<') && !preg_match('/(?:javascript|vbscript|data\s*:\s*text\/html)\s*:/i', $decodedCheck) && !preg_match('/(?:^|[\s\/])on[a-z0-9_-]+\s*=/i', $decodedCheck))) {
             return $value;
         }
 
         $patterns = [
             '/<\s*(script|iframe|object|embed|base)\b[^>]*>.*?<\s*\/\s*\1\s*>/is' => '',
             '/<\s*(script|iframe|object|embed|base)\b[^>]*\/?\s*>/is' => '',
+            '/<\s*script\b.*$/is' => '',
+            '/<\s*(svg|math)\b[^>]*>.*?<\s*\/\s*\1\s*>/is' => '',
             '/<\s*meta\b[^>]*http-equiv\s*=\s*(["\']?)\s*(?:refresh|content-security-policy)\s*\1[^>]*>/is' => '',
-            '/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i' => '',
-            '/\s+srcdoc\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i' => '',
-            '/\s+(href|src|action|formaction|xlink:href)\s*=\s*(["\'])\s*(?:javascript|vbscript|data\s*:\s*text\/html)\s*:[^"\']*\2/i' => ' $1="#"',
-            '/\s+style\s*=\s*(["\'])[^"\']*(?:expression\s*\(|url\s*\(\s*["\']?\s*javascript\s*:)[^"\']*\1/i' => '',
+            '/(?<=[\s\/<])on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i' => '',
+            '/(?<=[\s\/<])srcdoc\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i' => '',
+            '/(?<=[\s\/])(href|src|action|formaction|xlink:href)\s*=\s*(["\'])\s*(?:javascript|vbscript|data\s*:\s*text\/html)\s*:[^"\']*\2/i' => ' $1="#"',
+            '/(?<=[\s\/])(href|src|action|formaction|xlink:href)\s*=\s*(?:javascript|vbscript|data\s*:\s*text\/html)\s*:[^\s>]+/i' => ' $1="#"',
+            '/(?<=[\s\/])style\s*=\s*(["\'])[^"\']*(?:expression\s*\(|url\s*\(\s*["\']?\s*javascript\s*:)[^"\']*\1/i' => '',
         ];
 
-        return (string) preg_replace(array_keys($patterns), array_values($patterns), $value);
+        $cleaned = (string) preg_replace(array_keys($patterns), array_values($patterns), $value);
+        // Strip obfuscated entity-encoded URI schemes inside href/src attributes
+        $cleaned = (string) preg_replace_callback(
+            '/(?<=[\s\/])(href|src|action|formaction|xlink:href)\s*=\s*(["\'])(.*?)\2/is',
+            static fn ($m) => self::isUnsafeUrl($m[3]) ? (' ' . $m[1] . '="#"') : $m[0],
+            $cleaned
+        );
+        return $cleaned;
     }
 
     public static function render(string $slug, array $data = []): string
@@ -243,111 +278,130 @@ class PHUI
 
         $template = (string) ($item['template'] ?? '');
 
-        // Advanced Nested Array Resolver with Aliases
-        foreach ($data as $dKey => &$dValue) {
-            if (in_array($dKey, ['attr', 'attrs'], true)) continue;
-            if (is_array($dValue) && strpos($template, "{{" . $dKey . "}}") !== false) {
-                $isAssociative = array_keys($dValue) !== range(0, count($dValue) - 1);
-                $renderedStr = '';
-                
-                if (!$isAssociative || (isset($dValue[1]) && is_array($dValue[1]))) {
-                    foreach ($dValue as $index => $item) {
-                        if (is_array($item)) {
-                            $iClass = $item['class'] ?? $item['css'] ?? '';
-                            $iAttr  = $item['attr'] ?? $item['attributes'] ?? '';
-                            $iLabel = $item['label'] ?? $item['text'] ?? $item['title'] ?? $item['name'] ?? $item['desc'] ?? '';
-                            $iLink  = $item['link'] ?? $item['url'] ?? $item['href'] ?? '#';
-                            $iSrc   = $item['src'] ?? $item['image'] ?? $item['img'] ?? $item['url'] ?? '';
-                            $iIconKey = $item['icon'] ?? $item['logo'] ?? $item['svg'] ?? '';
-                            $iIcon  = ($iIconKey && self::exists($iIconKey)) ? self::ui($iIconKey) : $iIconKey;
-                            
-                            // If it has a link but no specific format requested, build generic link/button
-                            if ($iLink !== '#') {
-                                $renderedStr .= "<a href=\"{$iLink}\" class=\"{$iClass}\" {$iAttr}>{$iIcon}{$iLabel}</a>";
-                            } elseif ($iSrc !== '') {
-                                $renderedStr .= "<img src=\"{$iSrc}\" class=\"{$iClass}\" alt=\"{$iLabel}\" {$iAttr}/>";
+        try {
+            // Advanced Nested Array Resolver with Aliases
+            foreach ($data as $dKey => &$dValue) {
+                if (in_array($dKey, ['attr', 'attrs'], true)) continue;
+                if (is_array($dValue) && strpos($template, "{{" . $dKey . "}}") !== false) {
+                    $isAssociative = array_keys($dValue) !== range(0, count($dValue) - 1);
+                    $renderedStr = '';
+                    
+                    if (!$isAssociative || (isset($dValue[1]) && is_array($dValue[1]))) {
+                        foreach ($dValue as $index => $item) {
+                            if (is_array($item)) {
+                                $iClass = htmlspecialchars((string) ($item['class'] ?? $item['css'] ?? ''), ENT_QUOTES, 'UTF-8');
+                                $iAttr  = self::sanitizeAttributeFragment((string) ($item['attr'] ?? $item['attributes'] ?? ''));
+                                $iLabel = self::sanitizeDynamicHtml((string) ($item['label'] ?? $item['text'] ?? $item['title'] ?? $item['name'] ?? $item['desc'] ?? ''));
+                                $rawLink = (string) ($item['link'] ?? $item['url'] ?? $item['href'] ?? '#');
+                                $iLink  = htmlspecialchars(self::isUnsafeUrl($rawLink) ? '#' : $rawLink, ENT_QUOTES, 'UTF-8');
+                                $rawSrc = (string) ($item['src'] ?? $item['image'] ?? $item['img'] ?? $item['url'] ?? '');
+                                $iSrc   = htmlspecialchars(self::isUnsafeUrl($rawSrc) ? '' : $rawSrc, ENT_QUOTES, 'UTF-8');
+                                $iIconKey = $item['icon'] ?? $item['logo'] ?? $item['svg'] ?? '';
+                                $iIcon  = ($iIconKey && self::exists($iIconKey)) ? self::ui($iIconKey) : self::sanitizeDynamicHtml((string) $iIconKey);
+                                
+                                // If it has a link but no specific format requested, build generic link/button
+                                if ($iLink !== '#') {
+                                    $renderedStr .= "<a href=\"{$iLink}\" class=\"{$iClass}\" {$iAttr}>{$iIcon}{$iLabel}</a>";
+                                } elseif ($iSrc !== '') {
+                                    $altText = htmlspecialchars(strip_tags($iLabel), ENT_QUOTES, 'UTF-8');
+                                    $renderedStr .= "<img src=\"{$iSrc}\" class=\"{$iClass}\" alt=\"{$altText}\" {$iAttr}/>";
+                                } else {
+                                    $renderedStr .= "<div class=\"{$iClass}\" {$iAttr}>{$iIcon}{$iLabel}</div>";
+                                }
+                            } elseif ($isSlug($item)) {
+                                $renderedStr .= self::ui($item);
                             } else {
-                                $renderedStr .= "<div class=\"{$iClass}\" {$iAttr}>{$iIcon}{$iLabel}</div>";
+                                $renderedStr .= self::sanitizeDynamicHtml((string)$item);
                             }
-                        } elseif ($isSlug($item)) {
-                            $renderedStr .= self::ui($item);
+                        }
+                    } else {
+                        $iClass = htmlspecialchars((string) ($dValue['class'] ?? $dValue['css'] ?? ''), ENT_QUOTES, 'UTF-8');
+                        $iAttr  = self::sanitizeAttributeFragment((string) ($dValue['attr'] ?? $dValue['attributes'] ?? ''));
+                        $iLabel = self::sanitizeDynamicHtml((string) ($dValue['label'] ?? $dValue['text'] ?? $dValue['title'] ?? $dValue['name'] ?? $dValue['desc'] ?? ''));
+                        $rawLink = (string) ($dValue['link'] ?? $dValue['url'] ?? $dValue['href'] ?? '#');
+                        $iLink  = htmlspecialchars(self::isUnsafeUrl($rawLink) ? '#' : $rawLink, ENT_QUOTES, 'UTF-8');
+                        $rawSrc = (string) ($dValue['src'] ?? $dValue['image'] ?? $dValue['img'] ?? $dValue['url'] ?? '');
+                        $iSrc   = htmlspecialchars(self::isUnsafeUrl($rawSrc) ? '' : $rawSrc, ENT_QUOTES, 'UTF-8');
+                        $iIconKey = $dValue['icon'] ?? $dValue['logo'] ?? $dValue['svg'] ?? '';
+                        $iIcon  = ($iIconKey && self::exists($iIconKey)) ? self::ui($iIconKey) : self::sanitizeDynamicHtml((string) $iIconKey);
+                        
+                        if (strpos(strtolower($dKey), 'button') !== false || strpos(strtolower($dKey), 'btn') !== false || strpos(strtolower($dKey), 'link') !== false) {
+                             $renderedStr = "<a href=\"{$iLink}\" class=\"{$iClass}\" {$iAttr}>{$iIcon}{$iLabel}</a>";
+                        } elseif (strpos(strtolower($dKey), 'image') !== false || strpos(strtolower($dKey), 'img') !== false || strpos(strtolower($dKey), 'src') !== false) {
+                             $altText = htmlspecialchars(strip_tags($iLabel), ENT_QUOTES, 'UTF-8');
+                             $renderedStr = "<img src=\"{$iSrc}\" class=\"{$iClass}\" alt=\"{$altText}\" {$iAttr}/>";
+                        } elseif (strpos(strtolower($dKey), 'logo') !== false || strpos(strtolower($dKey), 'brand') !== false || strpos(strtolower($dKey), 'text') !== false) {
+                             $renderedStr = "<div class=\"{$iClass}\" {$iAttr}>{$iIcon}{$iLabel}</div>";
                         } else {
-                            $renderedStr .= (string)$item;
+                             $renderedStr = $iIcon . $iLabel;
                         }
                     }
-                } else {
-                    $iClass = $dValue['class'] ?? $dValue['css'] ?? '';
-                    $iAttr  = $dValue['attr'] ?? $dValue['attributes'] ?? '';
-                    $iLabel = $dValue['label'] ?? $dValue['text'] ?? $dValue['title'] ?? $dValue['name'] ?? $dValue['desc'] ?? '';
-                    $iLink  = $dValue['link'] ?? $dValue['url'] ?? $dValue['href'] ?? '#';
-                    $iSrc   = $dValue['src'] ?? $dValue['image'] ?? $dValue['img'] ?? $dValue['url'] ?? '';
-                    $iIconKey = $dValue['icon'] ?? $dValue['logo'] ?? $dValue['svg'] ?? '';
-                    $iIcon  = ($iIconKey && self::exists($iIconKey)) ? self::ui($iIconKey) : $iIconKey;
-                    
-                    if (strpos(strtolower($dKey), 'button') !== false || strpos(strtolower($dKey), 'btn') !== false || strpos(strtolower($dKey), 'link') !== false) {
-                         $renderedStr = "<a href=\"{$iLink}\" class=\"{$iClass}\" {$iAttr}>{$iIcon}{$iLabel}</a>";
-                    } elseif (strpos(strtolower($dKey), 'image') !== false || strpos(strtolower($dKey), 'img') !== false || strpos(strtolower($dKey), 'src') !== false) {
-                         $renderedStr = "<img src=\"{$iSrc}\" class=\"{$iClass}\" alt=\"{$iLabel}\" {$iAttr}/>";
-                    } elseif (strpos(strtolower($dKey), 'logo') !== false || strpos(strtolower($dKey), 'brand') !== false || strpos(strtolower($dKey), 'text') !== false) {
-                         $renderedStr = "<div class=\"{$iClass}\" {$iAttr}>{$iIcon}{$iLabel}</div>";
-                    } else {
-                         $renderedStr = $iIcon . $iLabel;
+                    $dValue = $renderedStr;
+                }
+            }
+            unset($dValue);
+
+            // নিরাপদ সাধারণ অ্যারে রেফারেন্স হ্যান্ডলিং (আগের লজিক)
+            foreach ($data as $key => &$value) {
+                if (in_array($key, ['attr', 'attrs'], true)) continue;
+                if (is_array($value)) {
+                    $joined = '';
+                    foreach ($value as $val) {
+                        if (is_array($val)) continue;
+                        if ($isSlug($val)) $joined .= self::ui($val);
+                        else $joined .= self::sanitizeDynamicHtml((string)$val);
                     }
+                    $value = $joined;
+                } elseif ($isSlug($value)) {
+                    $value = self::ui($value);
                 }
-                $dValue = $renderedStr;
             }
-        }
-        unset($dValue);
+            unset($value);
 
-        // নিরাপদ সাধারণ অ্যারে রেফারেন্স হ্যান্ডলিং (আগের লজিক)
-        foreach ($data as $key => &$value) {
-            if (in_array($key, ['attr', 'attrs'], true)) continue;
-            if (is_array($value)) {
-                $joined = '';
-                foreach ($value as $val) {
-                    if (is_array($val)) continue; // Skip complex nested arrays already processed or irrelevant
-                    if ($isSlug($val)) $joined .= self::ui($val);
-                    else $joined .= (string)$val;
+            $html = preg_replace_callback('/\{\{\s*(.+?)\s*\}\}/', function($m) use ($data, &$usedKeys, $template) {
+                $parts = explode('|', $m[1][0]);
+                $key = trim($parts[0]);
+                $default = isset($parts[1]) ? trim($parts[1]) : '';
+                $usedKeys[] = $key;
+                if ($key === 'attr' || $key === 'attr_str') return 'attr_placeholder';
+                if ($key === 'style_attr') return $data['style_attr'] ?? '';
+                $rawVal = isset($data[$key]) ? (string) $data[$key] : $default;
+                // Check if placeholder is inside an HTML attribute value (e.g. href="{{url}}" or value="{{v}}")
+                $before = substr($template, max(0, (int)$m[0][1] - 40), min(40, (int)$m[0][1]));
+                if (preg_match('/([a-zA-Z0-9_.:-]+)\s*=\s*(["\'])[^"\']*$/i', $before, $attrMatch)) {
+                    $attrName = strtolower($attrMatch[1]);
+                    if (in_array($attrName, ['href', 'src', 'action', 'formaction', 'xlink:href'], true) && self::isUnsafeUrl($rawVal)) {
+                        $rawVal = '#';
+                    }
+                    return htmlspecialchars($rawVal, ENT_QUOTES, 'UTF-8');
                 }
-                $value = $joined;
-            } elseif ($isSlug($value)) {
-                $value = self::ui($value);
+                return self::sanitizeDynamicHtml($rawVal);
+            }, $template, -1, $dummyCount, PREG_OFFSET_CAPTURE);
+
+            // অতিরিক্ত অ্যাট্রিবিউট প্রসেসিং
+            $extraAttrs = [];
+            foreach ($data as $k => $v) {
+                if (in_array($k, $usedKeys, true) || str_starts_with((string) $k, '_')) continue;
+                $extraAttrs[$k] = $v;
             }
+            $attrStr = trim(self::attributes($data['attr'] ?? null) . ' ' . self::attributes($extraAttrs));
+
+            // রেজেক্স ইমপ্রুভমেন্ট (যেকোনো স্পেস বা নিউ-লাইন ট্রিমিং হ্যান্ডেল করবে)
+            if (str_contains($html, 'attr_placeholder')) {
+                $html = str_replace('attr_placeholder', $attrStr, $html);
+            } elseif (!empty($attrStr)) {
+                $html = (string) preg_replace_callback('/^\s*<([a-z0-9-]+)/i', static fn ($m) => '<' . $m[1] . ' ' . $attrStr, $html, 1);
+            }
+
+            if (str_contains($html, '@slot')) {
+                $html = str_replace('@slot', self::sanitizeDynamicHtml((string) ($data['slot'] ?? '')), $html);
+            }
+
+            self::trackTailwind($html);
+            return $html;
+        } finally {
+            unset(self::$recursionStack[$slug]);
         }
-        unset($value);
-
-        $html = preg_replace_callback('/\{\{\s*(.+?)\s*\}\}/', function($m) use ($data, &$usedKeys) {
-            $parts = explode('|', $m[1]);
-            $key = trim($parts[0]);
-            $default = isset($parts[1]) ? trim($parts[1]) : '';
-            $usedKeys[] = $key;
-            if ($key === 'attr' || $key === 'attr_str') return 'attr_placeholder';
-            if ($key === 'style_attr') return $data['style_attr'] ?? '';
-            return self::sanitizeDynamicHtml(isset($data[$key]) ? (string) $data[$key] : $default);
-        }, $template);
-
-        // অতিরিক্ত অ্যাট্রিবিউট প্রসেসিং
-        $extraAttrs = [];
-        foreach ($data as $k => $v) {
-            if (in_array($k, $usedKeys, true) || str_starts_with((string) $k, '_')) continue;
-            $extraAttrs[$k] = $v;
-        }
-        $attrStr = trim(self::attributes($data['attr'] ?? null) . ' ' . self::attributes($extraAttrs));
-
-        // রেজেক্স ইমপ্রুভমেন্ট (যেকোনো স্পেস বা নিউ-লাইন ট্রিমিং হ্যান্ডেল করবে)
-        if (str_contains($html, 'attr_placeholder')) {
-            $html = str_replace('attr_placeholder', $attrStr, $html);
-        } elseif (!empty($attrStr)) {
-            $html = preg_replace('/^\s*<([a-z0-9-]+)/i', '<$1 ' . $attrStr, $html);
-        }
-
-        if (str_contains($html, '@slot')) {
-            $html = str_replace('@slot', self::sanitizeDynamicHtml((string) ($data['slot'] ?? '')), $html);
-        }
-
-        unset(self::$recursionStack[$slug]); // পপ স্ট্যাক
-        self::trackTailwind($html);
-        return $html;
     }
 
     private static function renderType(string $type, string $slug, array $data): string
@@ -396,7 +450,7 @@ class PHUI
         if (isset($data['state']) && is_array($data['state'])) {
             $attributes['x-data'] = json_encode(
                 $data['state'],
-                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
             );
         }
         if (isset($data['on']) && is_array($data['on'])) {
@@ -449,6 +503,14 @@ class PHUI
         if (isset(self::$registry[$slug])) return $slug;
         $alternate = str_replace('.', ':', $slug);
         if (isset(self::$registry[$alternate])) return $alternate;
+        if (str_starts_with($slug, 'ui:kit-')) {
+            $kitAlias = 'kit:' . substr($slug, 7);
+            if (isset(self::$registry[$kitAlias])) return $kitAlias;
+        }
+        if (str_starts_with($slug, 'kit-') && !str_contains($slug, ':')) {
+            $kitAlias = 'kit:' . substr($slug, 4);
+            if (isset(self::$registry[$kitAlias])) return $kitAlias;
+        }
         if (str_starts_with($slug, 'button:')) {
             $buttonAlias = 'btn:' . substr($slug, 7);
             if (isset(self::$registry[$buttonAlias])) return $buttonAlias;
@@ -463,7 +525,7 @@ class PHUI
         }
     }
 
-    public static function boot(): void { if (!self::$booted) { self::$booted = true; self::loadSemanticRegistry(); self::loadVariantKit(); self::loadVariantKit2(); self::loadVariantKit3(); } }
+    public static function boot(): void { if (!self::$booted) { self::$booted = true; self::loadSemanticRegistry(); self::loadVariantKit(); self::loadVariantKit2(); self::loadVariantKit3(); self::loadDomainKits(); } }
 
     private static function loadSemanticRegistry(): void
     {
@@ -1452,11 +1514,11 @@ class PHUI
         $gen('ui:bottom-sheet', "<div class=\"fixed inset-x-0 __A__ z-50 border-t bg-background rounded-t-2xl p-4 __B__ {{class}}\" {{style_attr}} {{attr}} role=\"dialog\" aria-modal=\"true\">@slot</div>", ['bottom' => 'bottom-0', 'top' => 'top-0', 'left' => 'left-0', 'right' => 'right-0'], ['sm' => 'max-h-1/4', 'md' => 'max-h-1/2', 'lg' => 'max-h-3/4', 'xl' => 'max-h-full', 'auto' => ''], '%s Bottom Sheet %s');
         $gen('ui:date-range-picker', "<div class=\"inline-flex items-center gap-2 rounded-lg border __B__ bg-background p-2 __A {{class}}\" {{style_attr}} {{attr}}><input type=\"date\" class=\"bg-transparent text-sm focus:outline-none\" value=\"{{from|from}}\"/><span class=\"text-muted-foreground\">–</span><input type=\"date\" class=\"bg-transparent text-sm focus:outline-none\" value=\"{{to|to}}\"/></div>", ['xs' => 'text-xs', 'sm' => 'text-sm', 'md' => 'text-base', 'lg' => 'text-lg px-4', 'xl' => 'text-xl px-5'], ['outline' => 'border-border', 'filled' => 'border-transparent bg-muted', 'ghost' => 'border-transparent', 'rounded' => 'rounded-full', 'bold' => 'border-2'], 'Date Range %s %s');
         $gen('ui:image-compare', "<div class=\"relative overflow-hidden rounded-lg __A {{class}}\" {{style_attr}} {{attr}}><img src=\"{{before|before}}\" class=\"h-full w-full object-cover\" alt=\"{{alt|alt}}\"/><div class=\"absolute inset-0 __B__ overflow-hidden\"><img src=\"{{after|after}}\" class=\"h-full w-full object-cover\" alt=\"{{alt|alt}}\"/></div></div>", ['half' => 'w-1/2', 'third' => 'w-1/3', 'two-thirds' => 'w-2/3', 'quarter' => 'w-1/4', 'three-quarters' => 'w-3/4'], ['left' => 'left-0', 'right' => 'right-0', 'top' => 'top-0', 'bottom' => 'bottom-0', 'full' => 'inset-0'], 'Image Compare %s %s');
-        $gen('ui:kanban', "<div class=\"grid gap-4 __A {{class}}\" {{style_attr}} {{attr}} role=\"list\" aria-label=\"Kanban __A__ __B__\">@slot</div>", ['2' => 'grid-cols-2', '3' => 'grid-cols-3', '4' => 'grid-cols-4', '5' => 'grid-cols-5', '6' => 'grid-cols-6'], ['compact' => 'gap-2', 'normal' => 'gap-4', 'cozy' => 'gap-6', 'roomy' => 'gap-8'], 'Kanban %s cols %s');
+        $gen('ui:kanban', "<div class=\"grid __A __B {{class}}\" {{style_attr}} {{attr}} role=\"list\" aria-label=\"Kanban __A__ __B__\">@slot</div>", ['2' => 'grid-cols-2', '3' => 'grid-cols-3', '4' => 'grid-cols-4', '5' => 'grid-cols-5', '6' => 'grid-cols-6'], ['compact' => 'gap-2', 'normal' => 'gap-4', 'cozy' => 'gap-6', 'roomy' => 'gap-8'], 'Kanban %s cols %s');
         $gen('ui:number-input', "<div class=\"inline-flex items-stretch rounded-lg border __B__ bg-background __A {{class}}\" {{style_attr}} {{attr}}><button type=\"button\" class=\"px-2\" x-on:click=\"set #ni decrement\">-</button><input id=\"ni\" type=\"number\" class=\"w-16 bg-transparent text-center focus:outline-none\" value=\"{{value|value}}\"/><button type=\"button\" class=\"px-2\" x-on:click=\"set #ni increment\">+</button></div>", ['xs' => 'text-xs', 'sm' => 'text-sm', 'md' => 'text-base', 'lg' => 'text-lg', 'xl' => 'text-xl'], ['default' => 'border-border', 'error' => 'border-red-500', 'success' => 'border-green-500', 'disabled' => 'opacity-60', 'focus' => 'border-primary'], 'Number Input %s %s');
         $gen('ui:phone-input', "<div class=\"flex items-center rounded-lg border __B__ bg-background __A {{class}}\" {{style_attr}} {{attr}}><span class=\"px-3 text-muted-foreground\">{{code|+880}}</span><input type=\"tel\" class=\"w-full bg-transparent py-2 pr-3 focus:outline-none\" placeholder=\"{{placeholder|placeholder}}\"/></div>", ['xs' => 'text-xs', 'sm' => 'text-sm', 'md' => 'text-base', 'lg' => 'text-lg', 'xl' => 'text-xl'], ['outline' => 'border-border', 'filled' => 'border-transparent bg-muted', 'underline' => 'border-0 border-b rounded-none', 'rounded' => 'rounded-full', 'bold' => 'border-2'], 'Phone Input %s %s');
         $gen('ui:stack', "<div class=\"flex __A __B {{class}}\" {{style_attr}} {{attr}}>@slot</div>", ['vertical' => 'flex-col', 'horizontal' => 'flex-row', 'reverse' => 'flex-row-reverse', 'center' => 'flex-col items-center'], ['none' => 'gap-0', 'xs' => 'gap-1', 'sm' => 'gap-2', 'md' => 'gap-4', 'lg' => 'gap-8'], 'Stack %s %s');
-        $gen('ui:sticky-container', "<div class=\"sticky __A top-__B {{class}}\" {{style_attr}} {{attr}}>@slot</div>", ['top' => 'z-10', 'bottom' => 'bottom-0', 'left' => 'left-0', 'right' => 'right-0'], ['0' => '0', '4' => '4', '8' => '8', '12' => '12', '16' => '16'], 'Sticky %s %s');
+        $gen('ui:sticky-container', "<div class=\"sticky __A z-__B {{class}}\" {{style_attr}} {{attr}}>@slot</div>", ['top' => 'top-0', 'bottom' => 'bottom-0', 'left' => 'left-0', 'right' => 'right-0'], ['0' => '0', '4' => '10', '8' => '20', '12' => '30', '16' => '40'], 'Sticky %s %s');
     }
 
     /**
@@ -1570,6 +1632,512 @@ class PHUI
             $add($slug, str_replace('__T__', 'bg-primary text-primary-foreground', $tpl), $base);
             foreach ($tone as $t => $cls) {
                 $add("$slug-$t", str_replace('__T__', $cls, $tpl), $base . ' ' . ucfirst($t));
+            }
+        }
+    }
+
+    /**
+     * Part-by-part reusable A-Z domain component kits (Auth/RBAC/Admin, Commerce,
+     * Business, Portfolio, Editorial/LMS/Wiki, Social/Forum/Membership, Booking/Directories,
+     * Media/Entertainment, SaaS/Portal, SPA/PWA). Composable standalone, via @component,
+     * <x-ui-kit-*>, or drag-and-drop inside PHPB Studio.
+     */
+    private static function loadDomainKits(): void
+    {
+        $kits = [
+            // --- Auth, Role, User & Admin Management ---
+            'kit:auth-login' => [
+                'title' => 'Role-Aware Login Card',
+                'description' => 'Auth login form with CSRF slot, email/password validation attrs, and role notice.',
+                'template' => '<form method="{{method|POST}}" action="{{action|/login}}" class="mx-auto w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 shadow-sm {{class}}" {{style_attr}} {{attr}}><div><span class="inline-flex rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{{badge|Secure Sign In}}</span><h2 class="mt-2 text-2xl font-bold text-foreground">{{title|Welcome back}}</h2><p class="mt-1 text-sm text-muted-foreground">{{subtitle|Sign in to continue to your workspace.}}</p></div>{{csrf}}<label class="block text-sm font-medium text-foreground">Email<input type="email" name="email" required autocomplete="email" placeholder="you@example.com" class="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"/></label><label class="block text-sm font-medium text-foreground">Password<input type="password" name="password" required autocomplete="current-password" placeholder="••••••••" class="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"/></label><div class="flex items-center justify-between text-xs"><label class="inline-flex items-center gap-2"><input type="checkbox" name="remember" value="1" class="rounded border-border"/><span>Keep signed in</span></label><a href="{{register_url|/register}}" class="text-primary hover:underline">{{register_label|Create account}}</a></div><button type="submit" class="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90">{{submit|Sign In}}</button>@slot</form>',
+            ],
+            'kit:auth-register' => [
+                'title' => 'Account Registration Card',
+                'description' => 'Registration form with name, email, password confirmation, and CSRF slot.',
+                'template' => '<form method="{{method|POST}}" action="{{action|/register}}" class="mx-auto w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 shadow-sm {{class}}" {{style_attr}} {{attr}}><div><h2 class="text-2xl font-bold text-foreground">{{title|Create your account}}</h2><p class="mt-1 text-sm text-muted-foreground">{{subtitle|Protected by CSRF, PHVD validation & strong hashing.}}</p></div>{{csrf}}<label class="block text-sm font-medium">Full Name<input type="text" name="name" required minlength="2" maxlength="100" placeholder="Your name" class="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"/></label><label class="block text-sm font-medium">Email<input type="email" name="email" required autocomplete="email" placeholder="you@example.com" class="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"/></label><label class="block text-sm font-medium">Password<input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters" class="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"/></label><button type="submit" class="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90">{{submit|Create Account}}</button><p class="text-center text-xs text-muted-foreground">Already registered? <a href="{{login_url|/login}}" class="text-primary hover:underline">Sign In</a></p>@slot</form>',
+            ],
+            'kit:auth-role-badge' => [
+                'title' => 'User Role Badge',
+                'description' => 'Compact RBAC role badge pill.',
+                'template' => '<span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-primary/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-primary {{class}}" {{style_attr}} {{attr}}>{{role|member}}@slot</span>',
+            ],
+            'kit:user-profile-card' => [
+                'title' => 'User Account Profile Card',
+                'description' => 'Editable user profile & role overview panel.',
+                'template' => '<section class="rounded-2xl border border-border bg-card p-6 shadow-sm {{class}}" {{style_attr}} {{attr}}><div class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4"><div class="flex items-center gap-3"><div class="grid h-12 w-12 place-items-center rounded-full bg-primary/15 text-lg font-bold text-primary">{{initials|U}}</div><div><h3 class="text-lg font-bold text-foreground">{{name|Account User}}</h3><p class="text-xs text-muted-foreground">{{email|user@example.com}}</p></div></div><span class="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold uppercase text-primary">{{role|user}}</span></div><div class="mt-4 space-y-3">@slot</div></section>',
+            ],
+            'kit:admin-kpi-strip' => [
+                'title' => 'Admin Management KPI Strip',
+                'description' => '4-column admin metrics strip.',
+                'template' => '<section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 {{class}}" {{style_attr}} {{attr}}><div class="rounded-xl border border-border bg-card p-5"><p class="text-xs uppercase tracking-wide text-muted-foreground">{{kpi1_label|Total Users}}</p><p class="mt-2 text-2xl font-bold text-foreground">{{kpi1_val|0}}</p></div><div class="rounded-xl border border-border bg-card p-5"><p class="text-xs uppercase tracking-wide text-muted-foreground">{{kpi2_label|Active Sessions}}</p><p class="mt-2 text-2xl font-bold text-primary">{{kpi2_val|0}}</p></div><div class="rounded-xl border border-border bg-card p-5"><p class="text-xs uppercase tracking-wide text-muted-foreground">{{kpi3_label|Admins &amp; Staff}}</p><p class="mt-2 text-2xl font-bold text-foreground">{{kpi3_val|1}}</p></div><div class="rounded-xl border border-border bg-card p-5"><p class="text-xs uppercase tracking-wide text-muted-foreground">{{kpi4_label|Security Status}}</p><p class="mt-2 text-2xl font-bold text-emerald-500">{{kpi4_val|Protected}}</p></div>@slot</section>',
+            ],
+            'kit:admin-user-table' => [
+                'title' => 'Admin User Management Table',
+                'description' => 'Responsive user/role directory table shell.',
+                'template' => '<section class="overflow-hidden rounded-2xl border border-border bg-card shadow-sm {{class}}" {{style_attr}} {{attr}}><div class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4"><div><h3 class="text-base font-bold text-foreground">{{title|User &amp; Role Management}}</h3><p class="text-xs text-muted-foreground">{{subtitle|Assign roles, verify status, and manage user access.}}</p></div><div class="flex gap-2">{{actions}}</div></div><div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground"><tr><th class="px-4 py-3">User</th><th class="px-4 py-3">Role</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr></thead><tbody class="divide-y divide-border">@slot</tbody></table></div></section>',
+            ],
+            'kit:admin-role-matrix' => [
+                'title' => 'RBAC Role & Permission Matrix',
+                'description' => 'Role capability matrix card for admin panel.',
+                'template' => '<section class="rounded-2xl border border-border bg-card p-6 {{class}}" {{style_attr}} {{attr}}><h3 class="text-base font-bold text-foreground">{{title|Role Permissions Matrix}}</h3><p class="mt-1 text-xs text-muted-foreground">{{description|Server-enforced capabilities mapped per role.}}</p><div class="mt-4 grid gap-3 sm:grid-cols-3"><div class="rounded-xl border border-border p-4"><strong class="text-sm text-primary">admin</strong><p class="mt-1 text-xs text-muted-foreground">Full user, role, system &amp; billing access</p></div><div class="rounded-xl border border-border p-4"><strong class="text-sm text-foreground">moderator</strong><p class="mt-1 text-xs text-muted-foreground">Content moderation, listings &amp; support</p></div><div class="rounded-xl border border-border p-4"><strong class="text-sm text-foreground">user</strong><p class="mt-1 text-xs text-muted-foreground">Account profile, orders &amp; personal data</p></div></div>@slot</section>',
+            ],
+
+            // --- Commerce, Dropshipping, Auction, Crowdfunding, Affiliate, Coupon, Review, Comparison ---
+            'kit:shop-product-card' => [
+                'title' => 'E-Commerce Product Card',
+                'description' => 'Product showcase card with badge, price & cart action.',
+                'template' => '<article class="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition hover:shadow-md {{class}}" {{style_attr}} {{attr}}><div class="relative aspect-[4/3] bg-muted"><img src="{{image|data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20500%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230f172a%22%2F%3E%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%231e293b%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230284c7%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22500%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22620%22%20cy%3D%22125%22%20r%3D%2285%22%20fill%3D%22%2338bdf8%22%20fill-opacity%3D%22.22%22%2F%3E%3Cpath%20d%3D%22M0%20390%20L220%20240%20L410%20340%20L570%20210%20L800%20360%20V500%20H0%20Z%22%20fill%3D%22%23020617%22%20fill-opacity%3D%22.55%22%2F%3E%3C%2Fsvg%3E}}" alt="{{title|Product}}" class="h-full w-full object-cover"/><span class="absolute left-3 top-3 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">{{badge|New}}</span></div><div class="flex flex-1 flex-col p-4"><h3 class="font-bold text-foreground">{{title|Studio Product}}</h3><p class="mt-1 text-xs text-muted-foreground">{{subtitle|Verified supplier &amp; fast dispatch}}</p><div class="mt-auto flex items-center justify-between pt-4"><span class="text-lg font-extrabold text-primary">{{price|$49.00}}</span><button type="button" class="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" phjs="click: toast \'Added to cart\'">{{cta|Add to Cart}}</button></div>@slot</div></article>',
+            ],
+            'kit:shop-cart-summary' => [
+                'title' => 'Checkout Cart Summary',
+                'description' => 'Order subtotal, shipping, coupon input and checkout button.',
+                'template' => '<aside class="rounded-2xl border border-border bg-card p-6 shadow-sm {{class}}" {{style_attr}} {{attr}}><h3 class="text-lg font-bold text-foreground">{{title|Order Summary}}</h3><div class="mt-4 space-y-2 border-b border-border pb-4 text-sm"><div class="flex justify-between"><span>Subtotal</span><strong>{{subtotal|$98.00}}</strong></div><div class="flex justify-between text-muted-foreground"><span>Shipping</span><span>{{shipping|Free}}</span></div></div><div class="mt-4 flex items-center justify-between text-base font-bold"><span>Total</span><span class="text-primary">{{total|$98.00}}</span></div><div class="mt-4 space-y-3">@slot</div><a href="{{checkout_url|/checkout}}" class="mt-4 block w-full rounded-xl bg-primary py-2.5 text-center text-sm font-semibold text-primary-foreground">{{cta|Proceed to Checkout}}</a></aside>',
+            ],
+            'kit:dropship-supplier-badge' => [
+                'title' => 'Dropshipping Supplier Sync Card',
+                'description' => 'Warehouse stock, SLA and supplier fulfillment card.',
+                'template' => '<div class="rounded-xl border border-border bg-card p-4 {{class}}" {{style_attr}} {{attr}}><div class="flex items-center justify-between"><strong class="text-sm text-foreground">{{supplier|Global Warehouse #1}}</strong><span class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-500">{{stock|In Stock}}</span></div><p class="mt-2 text-xs text-muted-foreground">{{dispatch|Ships within 24h · Auto tracking sync via PHPA Courier}}</p>@slot</div>',
+            ],
+            'kit:auction-bid-card' => [
+                'title' => 'Live Auction Bid Card',
+                'description' => 'Current highest bid, countdown & bid input card.',
+                'template' => '<section class="rounded-2xl border border-border bg-card p-6 shadow-sm {{class}}" {{style_attr}} {{attr}}><div class="flex items-center justify-between"><span class="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-500">Live Auction</span><span class="font-mono text-xs text-muted-foreground">{{ends_in|02h 18m 40s left}}</span></div><h3 class="mt-3 text-xl font-bold text-foreground">{{title|Collectible Lot #104}}</h3><div class="mt-4 flex items-baseline gap-2"><span class="text-xs text-muted-foreground">Current Bid:</span><span class="text-2xl font-extrabold text-primary">{{current_bid|$420.00}}</span></div><form method="POST" action="{{action|/auction/bid}}" class="mt-4 flex gap-2">{{csrf}}<input type="number" step="1" name="amount" min="1" required placeholder="Your bid" class="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"/><button type="submit" class="shrink-0 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Place Bid</button></form>@slot</section>',
+            ],
+            'kit:crowdfund-campaign-card' => [
+                'title' => 'Crowdfunding Campaign Card',
+                'description' => 'Funding goal progress bar, backer count & pledge action.',
+                'template' => '<article class="rounded-2xl border border-border bg-card p-6 shadow-sm {{class}}" {{style_attr}} {{attr}}><span class="text-xs font-semibold uppercase tracking-wide text-primary">{{category|Innovation}}</span><h3 class="mt-1 text-xl font-bold text-foreground">{{title|Open Community Lab}}</h3><p class="mt-2 text-sm text-muted-foreground">{{summary|Funding open tools and scholarships for local builders.}}</p><div class="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full bg-primary" style="width:{{percent|72}}%"></div></div><div class="mt-3 flex justify-between text-xs"><strong class="text-foreground">{{raised|$14,400 raised}}</strong><span class="text-muted-foreground">Goal {{goal|$20,000}} · {{backers|184 backers}}</span></div><div class="mt-4">@slot</div></article>',
+            ],
+            'kit:coupon-deal-card' => [
+                'title' => 'Coupon & Affiliate Deal Card',
+                'description' => 'Discount badge, copyable promo code via PHJS and CTA.',
+                'template' => '<div class="flex flex-col justify-between gap-4 rounded-2xl border border-dashed border-primary/50 bg-card p-5 sm:flex-row sm:items-center {{class}}" {{style_attr}} {{attr}}><div><span class="inline-block rounded bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">{{discount|30% OFF}}</span><h3 class="mt-2 font-bold text-foreground">{{title|Annual Pro Plan Deal}}</h3><p class="text-xs text-muted-foreground">{{note|Verified promo · Partner disclosure applies}}</p></div><div class="flex items-center gap-2"><code class="rounded-lg border border-border bg-muted px-3 py-2 font-mono text-sm font-bold">{{code|MYSTACK30}}</code><button type="button" class="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground" phjs="click: copy \'{{code|MYSTACK30}}\'">Copy</button></div>@slot</div>',
+            ],
+            'kit:product-compare-table' => [
+                'title' => 'Product & Plan Comparison Table',
+                'description' => 'Side-by-side feature/spec comparison table.',
+                'template' => '<div class="overflow-x-auto rounded-2xl border border-border bg-card {{class}}" {{style_attr}} {{attr}}><table class="w-full text-left text-sm"><thead class="border-b border-border bg-muted/40"><tr><th class="p-4">Feature</th><th class="p-4">{{col1|Option A}}</th><th class="p-4 text-primary">{{col2|Option B (Recommended)}}</th><th class="p-4">{{col3|Option C}}</th></tr></thead><tbody class="divide-y divide-border">@slot</tbody></table></div>',
+            ],
+            'kit:review-rating-card' => [
+                'title' => 'Verified Review & Rating Card',
+                'description' => 'Star rating review card with pros/cons and reviewer role.',
+                'template' => '<article class="rounded-2xl border border-border bg-card p-5 {{class}}" {{style_attr}} {{attr}}><div class="flex items-center justify-between"><strong class="text-sm text-foreground">{{author|Verified Reviewer}}</strong><span class="text-amber-400" aria-label="Rating">{{stars|★★★★★}}</span></div><h4 class="mt-2 font-semibold text-foreground">{{title|Fast, reliable &amp; well-structured}}</h4><p class="mt-1 text-sm text-muted-foreground">{{body|Share detailed product or service feedback cleanly.}}</p>@slot</article>',
+            ],
+
+            // --- Business, Corporate, Brochure, Agency, Landing & Lead Gen ---
+            'kit:business-hero' => [
+                'title' => 'Corporate & Agency Hero',
+                'description' => 'Clean corporate/landing hero with primary CTA and trust strip.',
+                'template' => '<section class="mx-auto max-w-6xl px-6 py-16 text-center {{class}}" {{style_attr}} {{attr}}><span class="inline-flex rounded-full border border-border bg-muted px-3 py-1 text-xs font-semibold text-primary">{{eyebrow|Enterprise &amp; Agency Ready}}</span><h1 class="mt-4 text-4xl font-extrabold tracking-tight text-foreground sm:text-5xl">{{title|Build Trust &amp; Scale Your Business Online}}</h1><p class="mx-auto mt-4 max-w-2xl text-base text-muted-foreground">{{subtitle|Fast, secure and responsive web experiences engineered on MyStack.}}</p><div class="mt-8 flex flex-wrap justify-center gap-3"><a href="{{primary_url|#contact}}" class="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground">{{primary_cta|Get Proposal}}</a><a href="{{secondary_url|#services}}" class="rounded-xl border border-border px-6 py-3 text-sm font-semibold text-foreground">{{secondary_cta|Explore Services}}</a></div>@slot</section>',
+            ],
+            'kit:lead-capture-banner' => [
+                'title' => 'Lead Generation Capture Form',
+                'description' => 'High-converting lead form with PHVD email/phone attributes.',
+                'template' => '<section class="mx-auto max-w-4xl rounded-2xl border border-border bg-card p-8 shadow-sm {{class}}" {{style_attr}} {{attr}}><div class="grid gap-6 md:grid-cols-2 items-center"><div><h3 class="text-2xl font-bold text-foreground">{{title|Request a Free Consultation}}</h3><p class="mt-2 text-sm text-muted-foreground">{{subtitle|Leave your details and our specialists will respond within 1 business day.}}</p></div><form method="POST" action="{{action|/leads}}" class="space-y-3">{{csrf}}<input type="text" name="name" required placeholder="Full Name" class="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"/><input type="email" name="email" required placeholder="Work Email" class="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"/><button type="submit" class="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground">{{cta|Send Request}}</button></form></div>@slot</section>',
+            ],
+
+            // --- Portfolio, Personal & Photography ---
+            'kit:portfolio-bio' => [
+                'title' => 'Personal & Portfolio Bio Hero',
+                'description' => 'Creator bio card with role tags, resume CTA and social slots.',
+                'template' => '<section class="mx-auto max-w-5xl rounded-3xl border border-border bg-card p-8 {{class}}" {{style_attr}} {{attr}}><div class="flex flex-col gap-6 sm:flex-row sm:items-center"><div class="grid h-20 w-20 shrink-0 place-items-center rounded-2xl bg-primary/15 text-2xl font-bold text-primary">{{initials|SR}}</div><div class="flex-1"><h1 class="text-3xl font-bold text-foreground">{{name|Creator Name}}</h1><p class="mt-1 text-sm font-medium text-primary">{{headline|Full-Stack Engineer &amp; Product Designer}}</p><p class="mt-2 text-sm text-muted-foreground">{{bio|Crafting accessible software, scalable backends, and crisp interfaces.}}</p></div><div class="flex gap-2">@slot</div></div></section>',
+            ],
+            'kit:photo-gallery-masonry' => [
+                'title' => 'Photography Masonry Grid',
+                'description' => 'Responsive multi-column photo portfolio showcase.',
+                'template' => '<section class="mx-auto max-w-6xl px-4 py-10 {{class}}" {{style_attr}} {{attr}}><div class="mb-6 flex items-end justify-between"><h2 class="text-2xl font-bold text-foreground">{{title|Selected Photography}}</h2><span class="text-xs text-muted-foreground">{{meta|RAW · Editorial · Studio}}</span></div><div class="columns-1 gap-4 space-y-4 sm:columns-2 lg:columns-3">@slot</div></section>',
+            ],
+
+            // --- Editorial, Blog, News, Magazine, Educational/LMS, Wiki/Encyclopedia ---
+            'kit:news-ticker' => [
+                'title' => 'Breaking News Bar',
+                'description' => 'Live news headline strip for news/magazine portals.',
+                'template' => '<div class="flex items-center gap-3 overflow-hidden rounded-xl border border-border bg-card px-4 py-2.5 text-sm {{class}}" {{style_attr}} {{attr}}><span class="shrink-0 rounded bg-destructive px-2 py-0.5 text-xs font-bold uppercase text-destructive-foreground">{{label|Breaking}}</span><p class="truncate font-medium text-foreground">{{headline|Latest update from editorial desk — stay informed.}}</p>@slot</div>',
+            ],
+            'kit:blog-article-card' => [
+                'title' => 'Blog & Magazine Article Card',
+                'description' => 'Editorial post card with category, author, date and read link.',
+                'template' => '<article class="flex flex-col rounded-2xl border border-border bg-card p-5 shadow-sm {{class}}" {{style_attr}} {{attr}}><span class="text-xs font-semibold uppercase tracking-wide text-primary">{{category|Engineering}}</span><h3 class="mt-2 text-lg font-bold text-foreground">{{title|Article Headline}}</h3><p class="mt-2 flex-1 text-sm text-muted-foreground">{{excerpt|Concise article summary for readers.}}</p><div class="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground"><span>{{author|Editorial Team}} · {{date|Today}}</span><a href="{{url|#}}" class="font-semibold text-primary hover:underline">Read &rarr;</a></div>@slot</article>',
+            ],
+            'kit:lms-course-card' => [
+                'title' => 'E-Learning Course Card',
+                'description' => 'Course card with instructor, lesson count, progress & enroll CTA.',
+                'template' => '<article class="flex flex-col rounded-2xl border border-border bg-card p-5 shadow-sm {{class}}" {{style_attr}} {{attr}}><div class="flex items-center justify-between text-xs"><span class="rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">{{level|Beginner}}</span><span class="text-muted-foreground">{{lessons|12 Lessons}}</span></div><h3 class="mt-3 text-lg font-bold text-foreground">{{title|Modern Web Engineering}}</h3><p class="mt-1 text-sm text-muted-foreground">{{instructor|By Lead Instructor}}</p><div class="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-muted"><div class="h-full bg-primary" style="width:{{progress|40}}%"></div></div><div class="mt-4 flex items-center justify-between"><strong class="text-primary">{{price|Free}}</strong><a href="{{url|#}}" class="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">{{cta|Continue Learning}}</a></div>@slot</article>',
+            ],
+            'kit:wiki-infobox' => [
+                'title' => 'Wiki & Encyclopedia Infobox',
+                'description' => 'Structured knowledge-base infobox with facts & revision tag.',
+                'template' => '<aside class="w-full max-w-sm rounded-2xl border border-border bg-card p-5 text-sm {{class}}" {{style_attr}} {{attr}}><div class="border-b border-border pb-3"><span class="text-xs uppercase tracking-wide text-muted-foreground">{{topic|Encyclopedia Entry}}</span><h3 class="text-lg font-bold text-foreground">{{title|Article Subject}}</h3></div><dl class="mt-3 space-y-2 text-xs">@slot</dl></aside>',
+            ],
+
+            // --- Social Media, Forum, Community, Membership, Subscription, Nonprofit ---
+            'kit:social-feed-post' => [
+                'title' => 'Social Post Card',
+                'description' => 'Community/social feed post with author, body & reactions.',
+                'template' => '<article class="rounded-2xl border border-border bg-card p-5 {{class}}" {{style_attr}} {{attr}}><div class="flex items-center gap-3"><div class="grid h-10 w-10 place-items-center rounded-full bg-primary/15 font-bold text-primary">{{initials|M}}</div><div><strong class="block text-sm text-foreground">{{author|Community Member}}</strong><span class="text-xs text-muted-foreground">{{handle|@member}} · {{time|2m ago}}</span></div></div><p class="mt-3 text-sm leading-relaxed text-foreground">{{content|Sharing an update with the community!}}</p><div class="mt-4 flex gap-4 border-t border-border pt-3 text-xs text-muted-foreground"><button type="button" phjs="click: toast \'Liked!\'">&#9829; {{likes|12}}</button><button type="button">&#128172; {{comments|4}}</button><span>{{tag|#community}}</span></div>@slot</article>',
+            ],
+            'kit:forum-thread-row' => [
+                'title' => 'Forum Discussion Thread Row',
+                'description' => 'Topic row with category badge, replies & views.',
+                'template' => '<div class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 {{class}}" {{style_attr}} {{attr}}><div><span class="rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{{category|Discussion}}</span><a href="{{url|#}}" class="mt-1 block font-bold text-foreground hover:text-primary">{{title|How to structure multi-role apps cleanly?}}</a><p class="text-xs text-muted-foreground">Started by {{author|Alex}} · {{updated|10m ago}}</p></div><div class="flex gap-4 text-center text-xs"><div><strong class="block text-sm">{{replies|18}}</strong><span class="text-muted-foreground">Replies</span></div><div><strong class="block text-sm">{{views|320}}</strong><span class="text-muted-foreground">Views</span></div></div>@slot</div>',
+            ],
+            'kit:membership-paywall' => [
+                'title' => 'Membership & Subscription Gate',
+                'description' => 'Protected tier callout for member-only portals & content.',
+                'template' => '<section class="mx-auto max-w-xl rounded-2xl border border-primary/40 bg-card p-8 text-center shadow-sm {{class}}" {{style_attr}} {{attr}}><span class="inline-flex rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold text-primary">{{tier|Pro Member Only}}</span><h3 class="mt-3 text-2xl font-bold text-foreground">{{title|Unlock Full Member Access}}</h3><p class="mt-2 text-sm text-muted-foreground">{{description|Subscribe or sign in with an active membership role to view this resource.}}</p><div class="mt-6 flex justify-center gap-3"><a href="{{upgrade_url|/pricing}}" class="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">{{cta|Upgrade Plan}}</a><a href="{{login_url|/login}}" class="rounded-xl border border-border px-5 py-2.5 text-sm font-semibold">Member Login</a></div>@slot</section>',
+            ],
+            'kit:nonprofit-donate-card' => [
+                'title' => 'Nonprofit & Charity Donation Card',
+                'description' => 'Donation cause card with preset amounts & CSRF form.',
+                'template' => '<form method="POST" action="{{action|/donate}}" class="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4 {{class}}" {{style_attr}} {{attr}}>{{csrf}}<div><span class="text-xs font-semibold uppercase text-emerald-500">{{cause|Charity &amp; Relief}}</span><h3 class="mt-1 text-xl font-bold text-foreground">{{title|Support Clean Water Access}}</h3></div><div class="grid grid-cols-3 gap-2 text-center text-sm"><label class="cursor-pointer rounded-lg border border-border p-2 font-semibold"><input type="radio" name="amount" value="10" class="sr-only"/>$10</label><label class="cursor-pointer rounded-lg border border-primary bg-primary/10 p-2 font-semibold text-primary"><input type="radio" name="amount" value="25" checked class="sr-only"/>$25</label><label class="cursor-pointer rounded-lg border border-border p-2 font-semibold"><input type="radio" name="amount" value="50" class="sr-only"/>$50</label></div><button type="submit" class="w-full rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground">{{cta|Donate Securely}}</button>@slot</form>',
+            ],
+
+            // --- Events, Wedding, Booking, Directory, Job Board, Real Estate, Restaurant, Travel, Healthcare, Gov, Religious ---
+            'kit:booking-slot-picker' => [
+                'title' => 'Booking & Appointment Scheduler',
+                'description' => 'Date, time slot and service booking form.',
+                'template' => '<form method="POST" action="{{action|/appointments}}" class="rounded-2xl border border-border bg-card p-6 space-y-4 shadow-sm {{class}}" {{style_attr}} {{attr}}>{{csrf}}<h3 class="text-lg font-bold text-foreground">{{title|Book an Appointment}}</h3><div class="grid gap-3 sm:grid-cols-2"><label class="text-xs font-medium">Date<input type="date" name="date" required class="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"/></label><label class="text-xs font-medium">Time Slot<select name="slot" class="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"><option>09:00 AM</option><option>11:30 AM</option><option>03:00 PM</option><option>05:30 PM</option></select></label></div><input type="text" name="guest_name" required placeholder="Your Name" class="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"/><button type="submit" class="w-full rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground">{{cta|Confirm Booking}}</button>@slot</form>',
+            ],
+            'kit:wedding-event-rsvp' => [
+                'title' => 'Event & Wedding RSVP Card',
+                'description' => 'Invitation schedule summary and RSVP submission form.',
+                'template' => '<section class="mx-auto max-w-lg rounded-3xl border border-border bg-card p-8 text-center shadow-sm {{class}}" {{style_attr}} {{attr}}><p class="text-xs uppercase tracking-widest text-primary">{{eyebrow|Save the Date}}</p><h2 class="mt-2 text-3xl font-bold text-foreground">{{title|Annual Gala &amp; Celebration}}</h2><p class="mt-2 text-sm text-muted-foreground">{{when_where|Saturday, 7:00 PM · Grand Hall}}</p><form method="POST" action="{{action|/rsvp}}" class="mt-6 space-y-3 text-left">{{csrf}}<input type="text" name="name" required placeholder="Guest Name" class="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"/><select name="guests" class="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"><option value="1">1 Guest</option><option value="2">2 Guests</option><option value="3">3+ Guests</option></select><button type="submit" class="w-full rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground">{{cta|Submit RSVP}}</button></form>@slot</section>',
+            ],
+            'kit:directory-listing-card' => [
+                'title' => 'Directory & Business Listing Card',
+                'description' => 'Verified business/listing card with location, rating & CTA.',
+                'template' => '<article class="rounded-2xl border border-border bg-card p-5 {{class}}" {{style_attr}} {{attr}}><div class="flex items-start justify-between gap-2"><div><span class="text-xs font-semibold text-primary">{{category|Featured Listing}}</span><h3 class="mt-1 font-bold text-foreground">{{title|Apex Studio Dhaka}}</h3><p class="text-xs text-muted-foreground">{{location|Dhaka · Verified}}</p></div><span class="rounded bg-amber-500/15 px-2 py-0.5 text-xs font-bold text-amber-500">&#9733; {{rating|4.9}}</span></div><p class="mt-3 text-sm text-muted-foreground">{{summary|Trusted local service directory entry.}}</p>@slot</article>',
+            ],
+            'kit:job-listing-card' => [
+                'title' => 'Job Board Vacancy Card',
+                'description' => 'Job card with salary band, work type & quick apply link.',
+                'template' => '<article class="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center {{class}}" {{style_attr}} {{attr}}><div><div class="flex items-center gap-2 text-xs"><span class="rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">{{type|Remote}}</span><span class="text-muted-foreground">{{company|CloudWorks}}</span></div><h3 class="mt-2 text-lg font-bold text-foreground">{{title|Senior PHP Systems Engineer}}</h3><p class="text-xs text-muted-foreground">{{salary|$80k – $110k / yr · Full-time}}</p></div><a href="{{apply_url|#apply}}" class="shrink-0 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{{cta|Apply Now}}</a>@slot</article>',
+            ],
+            'kit:realestate-property-card' => [
+                'title' => 'Real Estate Property Card',
+                'description' => 'Property card with price, beds/baths/area & tour link.',
+                'template' => '<article class="overflow-hidden rounded-2xl border border-border bg-card shadow-sm {{class}}" {{style_attr}} {{attr}}><div class="aspect-[16/10] bg-muted"><img src="{{image|data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20500%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230f172a%22%2F%3E%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%231e293b%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230284c7%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22500%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22620%22%20cy%3D%22125%22%20r%3D%2285%22%20fill%3D%22%2338bdf8%22%20fill-opacity%3D%22.22%22%2F%3E%3Cpath%20d%3D%22M0%20390%20L220%20240%20L410%20340%20L570%20210%20L800%20360%20V500%20H0%20Z%22%20fill%3D%22%23020617%22%20fill-opacity%3D%22.55%22%2F%3E%3C%2Fsvg%3E}}" alt="{{title|Property}}" class="h-full w-full object-cover"/></div><div class="p-5"><div class="flex items-center justify-between"><strong class="text-xl font-extrabold text-primary">{{price|$340,000}}</strong><span class="rounded bg-muted px-2 py-0.5 text-xs">{{status|For Sale}}</span></div><h3 class="mt-2 font-bold text-foreground">{{title|Skyline Residence}}</h3><p class="mt-1 text-xs text-muted-foreground">{{specs|3 Beds · 2 Baths · 1,850 sq ft}}</p><div class="mt-4">@slot</div></div></article>',
+            ],
+            'kit:restaurant-menu-item' => [
+                'title' => 'Restaurant Menu & Table Card',
+                'description' => 'Menu dish card with price, dietary tag & order hook.',
+                'template' => '<div class="flex items-start justify-between gap-4 rounded-xl border border-border bg-card p-4 {{class}}" {{style_attr}} {{attr}}><div><div class="flex items-center gap-2"><h4 class="font-bold text-foreground">{{title|Signature Kacchi Platter}}</h4><span class="rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-500">{{tag|Chef Special}}</span></div><p class="mt-1 text-xs text-muted-foreground">{{ingredients|Aromatic saffron rice, tender spiced cuts &amp; sides.}}</p>@slot</div><strong class="shrink-0 text-base font-bold text-primary">{{price|$18.50}}</strong></div>',
+            ],
+            'kit:travel-package-card' => [
+                'title' => 'Travel Package & Itinerary Card',
+                'description' => 'Destination card with duration, highlights & booking action.',
+                'template' => '<article class="rounded-2xl border border-border bg-card p-5 shadow-sm {{class}}" {{style_attr}} {{attr}}><span class="text-xs font-semibold uppercase text-primary">{{duration|5 Days / 4 Nights}}</span><h3 class="mt-1 text-xl font-bold text-foreground">{{title|Sylhet &amp; Sundarbans Eco Tour}}</h3><p class="mt-2 text-sm text-muted-foreground">{{highlights|Guided transport, boutique stays &amp; curated meals.}}</p><div class="mt-4 flex items-center justify-between border-t border-border pt-3"><strong class="text-lg text-primary">{{price|$299}}</strong><a href="{{url|#book}}" class="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{{cta|Book Trip}}</a></div>@slot</article>',
+            ],
+            'kit:healthcare-doctor-card' => [
+                'title' => 'Healthcare Clinic & Doctor Card',
+                'description' => 'Practitioner profile with specialty, schedule & book button.',
+                'template' => '<article class="rounded-2xl border border-border bg-card p-5 {{class}}" {{style_attr}} {{attr}}><div class="flex items-center justify-between"><div><span class="text-xs font-semibold text-emerald-500">{{specialty|Cardiology · Verified}}</span><h3 class="mt-1 text-lg font-bold text-foreground">{{doctor|Dr. Nadia Rahman, MD}}</h3><p class="text-xs text-muted-foreground">{{hours|Mon–Thu · 10:00 AM – 4:00 PM}}</p></div><a href="{{book_url|#book}}" class="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{{cta|Book Visit}}</a></div>@slot</article>',
+            ],
+            'kit:civic-notice-card' => [
+                'title' => 'Government & Religious Notice Card',
+                'description' => 'Public civic portal or community/religious schedule notice.',
+                'template' => '<section class="rounded-2xl border border-border bg-card p-5 {{class}}" {{style_attr}} {{attr}}><div class="flex items-center justify-between"><span class="rounded-full bg-primary/10 px-3 py-0.5 text-xs font-semibold text-primary">{{department|Public Notice}}</span><span class="text-xs text-muted-foreground">{{date|Updated Today}}</span></div><h3 class="mt-3 text-lg font-bold text-foreground">{{title|Service &amp; Schedule Bulletin}}</h3><p class="mt-1 text-sm text-muted-foreground">{{summary|Official announcements, hours, and citizen/community services.}}</p><div class="mt-4">@slot</div></section>',
+            ],
+
+            // --- Streaming, Gaming, Music, Podcast, SaaS, Portal, SPA, PWA ---
+            'kit:streaming-media-card' => [
+                'title' => 'Streaming Video / Entertainment Card',
+                'description' => 'Video/episode stream card with play trigger & duration badge.',
+                'template' => '<article class="overflow-hidden rounded-2xl border border-border bg-card shadow-sm {{class}}" {{style_attr}} {{attr}}><div class="relative aspect-video bg-slate-900 flex items-center justify-center"><span class="rounded-full bg-primary/90 px-4 py-2 text-xs font-bold text-primary-foreground">&#9658; {{badge|Watch Stream}}</span><span class="absolute bottom-2 right-2 rounded bg-black/70 px-2 py-0.5 text-[11px] text-white">{{duration|42:10}}</span></div><div class="p-4"><h3 class="font-bold text-foreground">{{title|Featured Episode / Live Event}}</h3><p class="mt-1 text-xs text-muted-foreground">{{meta|HD · 1.2k watching}}</p>@slot</div></article>',
+            ],
+            'kit:podcast-music-card' => [
+                'title' => 'Podcast & Music Audio Player Card',
+                'description' => 'HTML5 audio track/podcast episode card with show notes.',
+                'template' => '<article class="rounded-2xl border border-border bg-card p-5 space-y-3 {{class}}" {{style_attr}} {{attr}}><div class="flex items-center justify-between"><div><span class="text-xs font-semibold text-primary">{{series|Weekly Audio}}</span><h3 class="font-bold text-foreground">{{title|Episode #24: Building Zero-Bloat Apps}}</h3></div><span class="text-xs text-muted-foreground">{{duration|34 min}}</span></div><audio controls src="{{src|}}" class="w-full"></audio>@slot</article>',
+            ],
+            'kit:gaming-leaderboard' => [
+                'title' => 'Gaming Leaderboard Panel',
+                'description' => 'Competitive ranked player scoreboard table.',
+                'template' => '<section class="rounded-2xl border border-border bg-card p-5 {{class}}" {{style_attr}} {{attr}}><div class="mb-3 flex items-center justify-between"><h3 class="font-bold text-foreground">{{title|Season Leaderboard}}</h3><span class="rounded bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">{{season|Season 4}}</span></div><div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="border-b border-border text-xs text-muted-foreground"><tr><th class="py-2">#</th><th>Player</th><th>Rating</th><th class="text-right">Wins</th></tr></thead><tbody class="divide-y divide-border">@slot</tbody></table></div></section>',
+            ],
+            'kit:portal-quick-grid' => [
+                'title' => 'SaaS & Web Portal Quick Launcher',
+                'description' => 'Multi-module app portal tile & workspace card.',
+                'template' => '<section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 {{class}}" {{style_attr}} {{attr}}><div class="rounded-2xl border border-border bg-card p-5"><strong class="text-foreground">{{tile1|User &amp; Role Portal}}</strong><p class="mt-1 text-xs text-muted-foreground">Manage RBAC roles, sessions &amp; 2FA.</p></div><div class="rounded-2xl border border-border bg-card p-5"><strong class="text-foreground">{{tile2|API &amp; Webhooks}}</strong><p class="mt-1 text-xs text-muted-foreground">PHAP endpoints, JWT &amp; live telemetry.</p></div><div class="rounded-2xl border border-border bg-card p-5"><strong class="text-foreground">{{tile3|Billing &amp; Reports}}</strong><p class="mt-1 text-xs text-muted-foreground">PHPA subscriptions, exports &amp; audit.</p></div>@slot</section>',
+            ],
+            'kit:spa-tab-router' => [
+                'title' => 'Native PHJS Single-Page Tab Shell',
+                'description' => 'Zero-reload PHJS SPA view switcher.',
+                'template' => '<section class="rounded-2xl border border-border bg-card p-5 {{class}}" {{style_attr}} {{attr}} x-phjs-data="{ tab: \'overview\' }"><div class="flex flex-wrap gap-2 border-b border-border pb-3"><button type="button" class="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground" phjs="click: toast \'Overview\'">Overview</button><button type="button" class="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold" phjs="click: toast \'Activity\'">Activity</button><button type="button" class="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold" phjs="click: toast \'Settings\'">Settings</button></div><div class="pt-4">@slot</div></section>',
+            ],
+            'kit:pwa-install-banner' => [
+                'title' => 'PWA Offline & Install Banner',
+                'description' => 'Service Worker /app-ready offline banner.',
+                'template' => '<aside class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/40 bg-card p-4 shadow-sm {{class}}" {{style_attr}} {{attr}}><div><strong class="text-sm text-foreground">{{title|Install Web App (PWA)}}</strong><p class="text-xs text-muted-foreground">{{subtitle|Offline caching via /sw.js &amp; /manifest.webmanifest ready.}}</p></div><button type="button" id="mystack-pwa-install" class="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground" phjs="click: toast \'PWA Ready via /sw.js\'">{{cta|Install App}}</button>@slot</aside>',
+            ],
+
+            // --- Multi-Variant Navigation & Headers ---
+            'kit:nav-minimal' => [
+                'title' => 'Navbar Variant 1: Minimal Sticky',
+                'description' => 'Clean sticky top navigation with brand, links & CTA.',
+                'template' => '<header class="sticky top-0 z-40 w-full border-b border-border bg-card/90 backdrop-blur px-6 py-3.5 {{class}}" {{style_attr}} {{attr}}><div class="mx-auto flex max-w-7xl items-center justify-between gap-4"><a href="{{home|#}}" class="text-lg font-extrabold tracking-tight text-foreground">{{brand|MyStack Studio}}</a><nav class="hidden md:flex items-center gap-6 text-sm font-medium text-muted-foreground"><a href="#features" class="hover:text-foreground">Features</a><a href="#pricing" class="hover:text-foreground">Pricing</a><a href="#faq" class="hover:text-foreground">FAQ</a></nav><div class="flex items-center gap-2"><a href="#login" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted">Sign in</a><a href="#start" class="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{{cta|Get Started}}</a></div>@slot</div></header>',
+            ],
+            'kit:nav-glass' => [
+                'title' => 'Navbar Variant 2: Floating Glass',
+                'description' => 'Floating rounded glassmorphic pill navigation bar.',
+                'template' => '<div class="px-4 pt-4 {{class}}" {{style_attr}} {{attr}}><header class="mx-auto flex max-w-6xl items-center justify-between rounded-2xl border border-white/15 bg-slate-900/75 px-5 py-3 text-white shadow-xl backdrop-blur-md"><strong class="text-base font-extrabold tracking-tight text-sky-400">{{brand|MyStack}}</strong><nav class="hidden md:flex items-center gap-5 text-xs font-semibold text-slate-200"><a href="#overview" class="hover:text-sky-400">Overview</a><a href="#modules" class="hover:text-sky-400">Modules</a><a href="#templates" class="hover:text-sky-400">Templates</a><a href="#contact" class="hover:text-sky-400">Contact</a></nav><button type="button" class="rounded-xl bg-sky-500 px-4 py-1.5 text-xs font-bold text-slate-950" phjs="click: toast \'Welcome!\'">{{cta|Launch}}</button>@slot</header></div>',
+            ],
+            'kit:nav-centered' => [
+                'title' => 'Navbar Variant 3: Centered Logo Split',
+                'description' => 'Three-zone header with centered brand & quick search.',
+                'template' => '<header class="w-full border-b border-border bg-card px-6 py-4 {{class}}" {{style_attr}} {{attr}}><div class="mx-auto grid max-w-7xl grid-cols-3 items-center"><nav class="hidden md:flex items-center gap-5 text-xs font-semibold text-muted-foreground"><a href="#shop" class="hover:text-foreground">Shop</a><a href="#collections" class="hover:text-foreground">Collections</a><a href="#journal" class="hover:text-foreground">Journal</a></nav><div class="text-center"><strong class="text-lg font-black uppercase tracking-widest text-foreground">{{brand|ATELIER}}</strong></div><div class="flex items-center justify-end gap-3 text-xs"><input type="search" placeholder="Search..." class="hidden sm:block w-36 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"/><button type="button" class="rounded-lg bg-primary px-3 py-1.5 font-semibold text-primary-foreground" phjs="click: toast \'Cart Opened\'">{{cta|Bag (2)}}</button></div></div>@slot</header>',
+            ],
+            'kit:nav-mega' => [
+                'title' => 'Navbar Variant 4: Enterprise Top Bar',
+                'description' => 'Dual-tier enterprise navigation with utility bar & mega links.',
+                'template' => '<header class="w-full border-b border-border bg-card {{class}}" {{style_attr}} {{attr}}><div class="border-b border-border bg-muted/40 px-6 py-1.5 text-[11px] text-muted-foreground"><div class="mx-auto flex max-w-7xl items-center justify-between"><span>{{notice|24/7 Enterprise SLA · Dhaka &amp; Global Nodes}}</span><span>Support: {{support|+880 1700-000000}}</span></div></div><div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-3.5"><strong class="text-lg font-bold text-primary">{{brand|EnterpriseCore}}</strong><nav class="hidden lg:flex items-center gap-6 text-sm font-medium text-foreground"><a href="#solutions">Solutions</a><a href="#platform">Platform</a><a href="#security">Security</a><a href="#docs">Docs</a></nav><div class="flex gap-2"><a href="#demo" class="rounded-lg border border-border px-3.5 py-2 text-xs font-semibold text-foreground">Book Demo</a><a href="#console" class="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Console</a></div></div>@slot</header>',
+            ],
+
+            // --- Multi-Variant Heroes ---
+            'kit:hero-minimal' => [
+                'title' => 'Hero Variant 1: Clean Editorial Center',
+                'description' => 'Centered headline hero with badge pill and dual action buttons.',
+                'template' => '<section class="mx-auto max-w-5xl px-6 py-20 text-center {{class}}" {{style_attr}} {{attr}}><span class="inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3.5 py-1 text-xs font-semibold text-primary">{{badge|New Release · Zero Build Bloat}}</span><h1 class="mt-5 text-4xl font-black tracking-tight text-foreground sm:text-6xl">{{title|Build Production Web Platforms Fast}}</h1><p class="mx-auto mt-5 max-w-2xl text-base text-muted-foreground sm:text-lg">{{subtitle|Composable PHUI components, visual layout studio, hardened routing and zero-config persistence in one clean PHP stack.}}</p><div class="mt-8 flex flex-wrap justify-center gap-3"><a href="#start" class="rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground shadow">{{cta_primary|Start Building}}</a><a href="#demo" class="rounded-xl border border-border bg-card px-6 py-3 text-sm font-semibold text-foreground">{{cta_secondary|Live Demo}}</a></div>@slot</section>',
+            ],
+            'kit:hero-split-media' => [
+                'title' => 'Hero Variant 2: Split Screen + Metrics',
+                'description' => 'Asymmetric 2-column hero with metrics bar & visual preview card.',
+                'template' => '<section class="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-6 py-16 lg:grid-cols-2 {{class}}" {{style_attr}} {{attr}}><div><span class="rounded-md bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">{{eyebrow|MODERN FULL-STACK}}</span><h1 class="mt-4 text-4xl font-extrabold leading-tight text-foreground sm:text-5xl">{{title|Design visually. Deploy clean PHP.}}</h1><p class="mt-4 text-sm leading-relaxed text-muted-foreground sm:text-base">{{subtitle|Switch seamlessly between Drag-and-Drop Canvas, Live Preview, Visual Flow and Ace Code IDE.}}</p><div class="mt-6 flex flex-wrap gap-3"><button type="button" class="rounded-xl bg-primary px-5 py-3 text-xs font-bold text-primary-foreground" phjs="click: toast \'Workspace Created\'">{{cta|Create Workspace}}</button><button type="button" class="rounded-xl border border-border px-5 py-3 text-xs font-semibold text-foreground" phjs="click: toast \'Tour Started\'">Watch Overview</button></div><div class="mt-8 grid grid-cols-3 gap-4 border-t border-border pt-6"><div><strong class="text-2xl font-extrabold text-foreground">100+</strong><p class="text-xs text-muted-foreground">UI Components</p></div><div><strong class="text-2xl font-extrabold text-foreground">62</strong><p class="text-xs text-muted-foreground">A–Z Starters</p></div><div><strong class="text-2xl font-extrabold text-foreground">0ms</strong><p class="text-xs text-muted-foreground">Node Bundling</p></div></div></div><div class="rounded-3xl border border-border bg-gradient-to-br from-sky-500/15 via-indigo-500/10 to-emerald-500/15 p-8 shadow-lg"><div class="rounded-2xl border border-border bg-card p-6 space-y-3"><div class="flex items-center justify-between text-xs text-muted-foreground"><span>Live Deployment</span><span class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-500">99.98% Healthy</span></div><h3 class="text-xl font-bold text-foreground">Unified Admin &amp; Portal</h3><p class="text-xs text-muted-foreground">RBAC roles, CSRF tokens, PHDB prepared storage &amp; Tailwind PHCS ready.</p>@slot</div></div></section>',
+            ],
+            'kit:hero-glass-dark' => [
+                'title' => 'Hero Variant 3: Dark Gradient Neon',
+                'description' => 'High-impact dark gradient hero with glowing CTA pill.',
+                'template' => '<section class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-sky-950 px-8 py-20 text-center text-white shadow-2xl {{class}}" {{style_attr}} {{attr}}><span class="inline-block rounded-full border border-sky-400/30 bg-sky-500/15 px-4 py-1 text-xs font-bold text-sky-300">{{badge|Next-Gen Web Architecture}}</span><h1 class="mx-auto mt-5 max-w-3xl text-4xl font-black tracking-tight sm:text-5xl">{{title|Launch Your SaaS, Store &amp; Portal Today}}</h1><p class="mx-auto mt-4 max-w-xl text-sm text-slate-300">{{subtitle|Built-in dark glass aesthetics with responsive mobile breakpoints and instant interactivity.}}</p><div class="mt-8 flex justify-center gap-3"><a href="#go" class="rounded-xl bg-sky-400 px-6 py-3 text-sm font-extrabold text-slate-950">{{cta|Deploy Now}}</a><a href="#more" class="rounded-xl border border-white/20 bg-white/5 px-6 py-3 text-sm font-semibold text-white">Explore Kits</a></div>@slot</section>',
+            ],
+            'kit:hero-search-portal' => [
+                'title' => 'Hero Variant 4: Search & Discovery Portal',
+                'description' => 'Hero designed for directories, docs, wiki, job boards & marketplaces.',
+                'template' => '<section class="rounded-3xl border border-border bg-card px-6 py-16 text-center shadow-sm {{class}}" {{style_attr}} {{attr}}><h1 class="text-3xl font-extrabold text-foreground sm:text-5xl">{{title|Find What You Need Instantly}}</h1><p class="mx-auto mt-3 max-w-xl text-sm text-muted-foreground">{{subtitle|Search listings, verified experts, documentation articles &amp; curated templates.}}</p><form method="GET" action="{{action|}}" class="mx-auto mt-7 flex max-w-xl flex-col gap-2 sm:flex-row"><input type="search" name="q" placeholder="{{placeholder|Search keywords, categories, or cities...}}" class="flex-1 rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground"/><button type="submit" class="rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground">{{cta|Search}}</button></form><div class="mt-4 flex flex-wrap justify-center gap-2 text-xs text-muted-foreground"><span>Popular:</span><span class="rounded-full bg-muted px-2.5 py-0.5">E-Commerce</span><span class="rounded-full bg-muted px-2.5 py-0.5">SaaS UI</span><span class="rounded-full bg-muted px-2.5 py-0.5">Booking</span><span class="rounded-full bg-muted px-2.5 py-0.5">Docs</span></div>@slot</section>',
+            ],
+            'kit:hero-video-showcase' => [
+                'title' => 'Hero Variant 5: Product Video Showcase',
+                'description' => 'Interactive announcement hero featuring widescreen video/player card.',
+                'template' => '<section class="mx-auto max-w-6xl px-6 py-14 text-center {{class}}" {{style_attr}} {{attr}}><h1 class="text-3xl font-extrabold text-foreground sm:text-5xl">{{title|See Your Workflow in Action}}</h1><p class="mx-auto mt-3 max-w-2xl text-sm text-muted-foreground">{{subtitle|2-minute guided walkthrough showing responsive layouts, database sync &amp; instant deploy.}}</p><div class="mx-auto mt-8 aspect-video max-w-4xl overflow-hidden rounded-3xl border border-border bg-slate-900 p-4 flex flex-col items-center justify-center text-white shadow-xl"><button type="button" class="rounded-full bg-primary px-6 py-3 text-sm font-bold text-primary-foreground shadow-lg" phjs="click: toast \'Playing Demo Video\'">&#9658; {{play|Play Walkthrough (02:15)}}</button><p class="mt-3 text-xs text-slate-400">HD Preview Frame · Embed &lt;video&gt; or Stream URL</p></div>@slot</section>',
+            ],
+
+            // --- Features & Bento Grids ---
+            'kit:feature-bento-grid' => [
+                'title' => 'Features Variant 1: Modern Bento Grid',
+                'description' => 'Asymmetric 4-cell bento showcase grid with spotlight card.',
+                'template' => '<section class="mx-auto max-w-7xl px-6 py-12 {{class}}" {{style_attr}} {{attr}}><div class="grid grid-cols-1 gap-4 md:grid-cols-3"><div class="md:col-span-2 rounded-3xl border border-border bg-card p-6"><span class="text-xs font-bold uppercase text-primary">{{tag1|Spotlight}}</span><h3 class="mt-2 text-2xl font-bold text-foreground">{{title1|Unified Design &amp; Code Studio}}</h3><p class="mt-2 text-sm text-muted-foreground">{{desc1|Edit visually in GrapesJS or switch to Ace PHP/CSS/JS tabs without losing layout synchronization.}}</p></div><div class="rounded-3xl border border-border bg-card p-6"><span class="text-xs font-bold uppercase text-emerald-500">Security</span><h3 class="mt-2 text-lg font-bold text-foreground">{{title2|WAF + CSRF Guard}}</h3><p class="mt-2 text-xs text-muted-foreground">Route middleware &amp; signed tokens enabled by default.</p></div><div class="rounded-3xl border border-border bg-card p-6"><span class="text-xs font-bold uppercase text-indigo-500">Performance</span><h3 class="mt-2 text-lg font-bold text-foreground">{{title3|Zero-Bloat CSS}}</h3><p class="mt-2 text-xs text-muted-foreground">PHCS extracts only active utilities into cache.</p></div><div class="md:col-span-2 rounded-3xl border border-border bg-gradient-to-r from-primary/10 to-indigo-500/10 p-6"><h3 class="text-xl font-bold text-foreground">{{title4|Ready-to-Use Auth, Billing &amp; APIs}}</h3><p class="mt-2 text-sm text-muted-foreground">Scaffold role-based portals, carts, bookings &amp; REST resources in seconds.</p></div></div>@slot</section>',
+            ],
+            'kit:feature-alternating' => [
+                'title' => 'Features Variant 2: Alternating Z-Rows',
+                'description' => 'Left-right alternating deep feature storytelling sections.',
+                'template' => '<section class="mx-auto max-w-6xl space-y-12 px-6 py-12 {{class}}" {{style_attr}} {{attr}}><div class="grid items-center gap-8 md:grid-cols-2"><div><span class="text-xs font-bold text-primary">01 · WORKFLOW</span><h3 class="mt-2 text-2xl font-bold text-foreground">{{row1_title|Visual Flow Logic Without Boilerplate}}</h3><p class="mt-3 text-sm text-muted-foreground">Connect frontend DOM triggers and backend controller pipelines cleanly.</p></div><div class="rounded-2xl border border-border bg-muted/40 p-8 text-center text-xs text-muted-foreground">Visual Preview Box 1</div></div><div class="grid items-center gap-8 md:grid-cols-2"><div class="order-2 md:order-1 rounded-2xl border border-border bg-muted/40 p-8 text-center text-xs text-muted-foreground">Visual Preview Box 2</div><div class="order-1 md:order-2"><span class="text-xs font-bold text-emerald-500">02 · MULTI-DB</span><h3 class="mt-2 text-2xl font-bold text-foreground">{{row2_title|MySQL, SQLite &amp; PostgreSQL Drivers}}</h3><p class="mt-3 text-sm text-muted-foreground">Prepared statements and atomic transactions unified under PHDB.</p></div></div>@slot</section>',
+            ],
+            'kit:feature-icon-cards' => [
+                'title' => 'Features Variant 3: 4-Col Bordered Cards',
+                'description' => 'Compact 4-column feature cards with icon badges.',
+                'template' => '<section class="mx-auto max-w-7xl px-6 py-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 {{class}}" {{style_attr}} {{attr}}><div class="rounded-2xl border border-border bg-card p-5"><div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 font-bold text-sky-500">01</div><h4 class="font-bold text-foreground">Responsive UI</h4><p class="mt-1 text-xs text-muted-foreground">Mobile, tablet, laptop &amp; desktop tested utilities.</p></div><div class="rounded-2xl border border-border bg-card p-5"><div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 font-bold text-emerald-500">02</div><h4 class="font-bold text-foreground">Role Access</h4><p class="mt-1 text-xs text-muted-foreground">Built-in admin, member &amp; moderator guards.</p></div><div class="rounded-2xl border border-border bg-card p-5"><div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 font-bold text-amber-500">03</div><h4 class="font-bold text-foreground">Fast Validation</h4><p class="mt-1 text-xs text-muted-foreground">PHVD strict input rules across all endpoints.</p></div><div class="rounded-2xl border border-border bg-card p-5"><div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-purple-500/15 font-bold text-purple-500">04</div><h4 class="font-bold text-foreground">PWA Offline</h4><p class="mt-1 text-xs text-muted-foreground">Service Worker + Web App Manifest included.</p></div>@slot</section>',
+            ],
+            'kit:feature-tabs-phjs' => [
+                'title' => 'Features Variant 4: Interactive Tab Panel',
+                'description' => 'Multi-tab interactive feature spotlight powered by PHJS.',
+                'template' => '<section class="mx-auto max-w-5xl rounded-3xl border border-border bg-card p-6 {{class}}" {{style_attr}} {{attr}}><div class="flex flex-wrap gap-2 border-b border-border pb-4"><button type="button" class="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground" phjs="click: toast \'Tab: Design Canvas\'">Design Canvas</button><button type="button" class="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-foreground" phjs="click: toast \'Tab: Backend Routes\'">Backend Routes</button><button type="button" class="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-foreground" phjs="click: toast \'Tab: Analytics\'">Live Telemetry</button></div><div class="pt-6 grid gap-6 md:grid-cols-2 items-center"><div><h3 class="text-xl font-bold text-foreground">{{title|Interactive Multi-Mode Workspace}}</h3><p class="mt-2 text-sm text-muted-foreground">Preview components, edit CSS/JS, and verify routes in one unified panel.</p></div><div class="rounded-2xl border border-dashed border-border bg-muted/30 p-6 text-center text-xs text-muted-foreground">@slot</div></div></section>',
+            ],
+
+            // --- Pricing & Conversion Variants ---
+            'kit:pricing-3tier' => [
+                'title' => 'Pricing Variant 1: 3-Tier Featured Ring',
+                'description' => 'SaaS 3-column pricing table with highlighted Popular plan.',
+                'template' => '<section class="mx-auto max-w-6xl px-6 py-12 grid grid-cols-1 gap-6 md:grid-cols-3 {{class}}" {{style_attr}} {{attr}}><div class="rounded-2xl border border-border bg-card p-6 flex flex-col justify-between"><div><h3 class="font-bold text-foreground">Starter</h3><p class="mt-2 text-3xl font-black text-foreground">$0<span class="text-xs font-normal text-muted-foreground">/mo</span></p><ul class="mt-4 space-y-2 text-xs text-muted-foreground"><li>&#10003; Core UI Kits</li><li>&#10003; Single Project</li><li>&#10003; Community Support</li></ul></div><a href="#starter" class="mt-6 block rounded-xl border border-border py-2.5 text-center text-xs font-bold text-foreground">Choose Starter</a></div><div class="rounded-2xl border-2 border-primary bg-card p-6 shadow-xl flex flex-col justify-between"><div><div class="flex items-center justify-between"><h3 class="font-bold text-primary">Growth Pro</h3><span class="rounded-full bg-primary/15 px-2.5 py-0.5 text-[10px] font-bold text-primary">POPULAR</span></div><p class="mt-2 text-3xl font-black text-foreground">$29<span class="text-xs font-normal text-muted-foreground">/mo</span></p><ul class="mt-4 space-y-2 text-xs text-foreground"><li>&#10003; Unlimited Starters &amp; Variants</li><li>&#10003; RBAC Auth + API Bar</li><li>&#10003; Payment Gateways Ready</li></ul></div><a href="#pro" class="mt-6 block rounded-xl bg-primary py-2.5 text-center text-xs font-bold text-primary-foreground">Upgrade to Pro</a></div><div class="rounded-2xl border border-border bg-card p-6 flex flex-col justify-between"><div><h3 class="font-bold text-foreground">Enterprise</h3><p class="mt-2 text-3xl font-black text-foreground">$99<span class="text-xs font-normal text-muted-foreground">/mo</span></p><ul class="mt-4 space-y-2 text-xs text-muted-foreground"><li>&#10003; Dedicated Cluster &amp; Audit</li><li>&#10003; Custom SSO / OIDC</li><li>&#10003; Priority 24/7 SLA</li></ul></div><a href="#enterprise" class="mt-6 block rounded-xl border border-border py-2.5 text-center text-xs font-bold text-foreground">Contact Sales</a></div>@slot</section>',
+            ],
+            'kit:pricing-toggle-phjs' => [
+                'title' => 'Pricing Variant 2: Monthly / Yearly Switcher',
+                'description' => 'Billing cadence header + dual comparison cards with PHJS toast.',
+                'template' => '<section class="mx-auto max-w-5xl px-6 py-12 {{class}}" {{style_attr}} {{attr}}><div class="text-center mb-8"><h2 class="text-3xl font-extrabold text-foreground">{{title|Simple Transparent Pricing}}</h2><div class="mt-4 inline-flex rounded-xl border border-border bg-muted/50 p-1 text-xs"><button type="button" class="rounded-lg bg-primary px-4 py-1.5 font-bold text-primary-foreground" phjs="click: toast \'Monthly Billing\'">Monthly</button><button type="button" class="rounded-lg px-4 py-1.5 font-semibold text-foreground" phjs="click: toast \'Yearly (Save 20%)\'">Yearly -20%</button></div></div><div class="grid gap-6 md:grid-cols-2"><div class="rounded-2xl border border-border bg-card p-6"><h3 class="font-bold text-foreground">Creator Plan</h3><strong class="mt-2 block text-3xl font-black text-primary">$19/mo</strong><p class="mt-2 text-xs text-muted-foreground">Full DevTools Studio, components &amp; export.</p></div><div class="rounded-2xl border border-border bg-card p-6"><h3 class="font-bold text-foreground">Agency Team</h3><strong class="mt-2 block text-3xl font-black text-primary">$59/mo</strong><p class="mt-2 text-xs text-muted-foreground">Unlimited client projects &amp; shared UI library.</p></div></div>@slot</section>',
+            ],
+            'kit:pricing-comparison-table' => [
+                'title' => 'Pricing Variant 3: Feature Comparison Table',
+                'description' => 'Side-by-side plan matrix comparing capabilities cleanly.',
+                'template' => '<section class="mx-auto max-w-6xl overflow-x-auto rounded-2xl border border-border bg-card p-6 {{class}}" {{style_attr}} {{attr}}><table class="w-full text-left text-sm"><thead class="border-b border-border text-xs uppercase text-muted-foreground"><tr><th class="py-3">Capability</th><th>Starter</th><th class="text-primary">Pro</th><th>Enterprise</th></tr></thead><tbody class="divide-y divide-border text-xs"><tr><td class="py-3 font-semibold text-foreground">Visual + Ace Studio</td><td>Included</td><td>Included</td><td>Included</td></tr><tr><td class="py-3 font-semibold text-foreground">RBAC &amp; 2FA TOTP</td><td>Basic</td><td>Full Matrix</td><td>SSO + Audit</td></tr><tr><td class="py-3 font-semibold text-foreground">PHPA Payments &amp; Webhooks</td><td>—</td><td>Included</td><td>Multi-Merchant</td></tr></tbody></table>@slot</section>',
+            ],
+            'kit:cta-split-newsletter' => [
+                'title' => 'CTA Variant 1: Gradient Newsletter Banner',
+                'description' => 'High-contrast conversion card with email capture form.',
+                'template' => '<section class="mx-auto max-w-6xl rounded-3xl bg-gradient-to-r from-sky-600 to-indigo-700 p-8 text-white shadow-xl flex flex-col justify-between gap-6 md:flex-row md:items-center {{class}}" {{style_attr}} {{attr}}><div><h3 class="text-2xl font-extrabold">{{title|Stay Ahead With Product Releases}}</h3><p class="mt-1 text-xs text-sky-100">{{subtitle|Weekly developer updates, UI kits &amp; security tips.}}</p></div><form method="POST" action="" class="flex w-full max-w-md gap-2">{{csrf}}<input type="email" name="email" required placeholder="you@company.com" class="flex-1 rounded-xl bg-white/95 px-4 py-2.5 text-xs text-slate-900"/><button type="submit" class="rounded-xl bg-slate-950 px-5 py-2.5 text-xs font-bold text-white">{{cta|Subscribe}}</button></form>@slot</section>',
+            ],
+            'kit:cta-glass-card' => [
+                'title' => 'CTA Variant 2: Centered Soft Callout',
+                'description' => 'Minimal boxed call-to-action card with dual buttons.',
+                'template' => '<section class="mx-auto max-w-4xl rounded-3xl border border-primary/30 bg-primary/5 p-10 text-center {{class}}" {{style_attr}} {{attr}}><h2 class="text-2xl font-extrabold text-foreground sm:text-3xl">{{title|Ready to Launch Your Next Project?}}</h2><p class="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">{{subtitle|Install a starter blueprint or drag UI kits onto your page right now.}}</p><div class="mt-6 flex justify-center gap-3"><button type="button" class="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground" phjs="click: toast \'Ready!\'">{{cta|Deploy Site}}</button><a href="#docs" class="rounded-xl border border-border bg-card px-5 py-2.5 text-xs font-semibold text-foreground">Read Docs</a></div>@slot</section>',
+            ],
+
+            // --- Social Proof, Logos & Teams ---
+            'kit:logo-cloud-strip' => [
+                'title' => 'Brand Logo Cloud Strip',
+                'description' => 'Trusted-by partner / client logo bar.',
+                'template' => '<section class="mx-auto max-w-6xl px-6 py-8 text-center {{class}}" {{style_attr}} {{attr}}><p class="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{{heading|Trusted by 2,500+ Engineering &amp; Product Teams}}</p><div class="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-5 text-sm font-black tracking-tight text-muted-foreground/80"><div class="rounded-xl border border-border bg-card py-3">NORTHSTAR</div><div class="rounded-xl border border-border bg-card py-3">BENGALPAY</div><div class="rounded-xl border border-border bg-card py-3">CLOUDGRID</div><div class="rounded-xl border border-border bg-card py-3">NEXUSLAB</div><div class="rounded-xl border border-border bg-card py-3">APEXMEDIA</div></div>@slot</section>',
+            ],
+            'kit:testimonial-masonry' => [
+                'title' => 'Testimonials Variant 1: 3-Col Star Quotes',
+                'description' => 'Three customer review cards with star ratings & avatars.',
+                'template' => '<section class="mx-auto max-w-7xl px-6 py-10 grid grid-cols-1 gap-5 md:grid-cols-3 {{class}}" {{style_attr}} {{attr}}><blockquote class="rounded-2xl border border-border bg-card p-6 space-y-3"><div class="text-amber-400 text-xs">&#9733;&#9733;&#9733;&#9733;&#9733;</div><p class="text-sm text-foreground">"We shipped our entire marketplace MVP in 4 days without touching Webpack."</p><footer class="text-xs text-muted-foreground"><strong class="text-foreground">Sadia Akter</strong> · Founder, CraftBD</footer></blockquote><blockquote class="rounded-2xl border border-border bg-card p-6 space-y-3"><div class="text-amber-400 text-xs">&#9733;&#9733;&#9733;&#9733;&#9733;</div><p class="text-sm text-foreground">"Having Visual Flow + PHP Ace editor inside DevTools saves hours every sprint."</p><footer class="text-xs text-muted-foreground"><strong class="text-foreground">Tanvir Ahmed</strong> · CTO, FinOps</footer></blockquote><blockquote class="rounded-2xl border border-border bg-card p-6 space-y-3"><div class="text-amber-400 text-xs">&#9733;&#9733;&#9733;&#9733;&#9733;</div><p class="text-sm text-foreground">"Built-in RBAC, CSRF and clean flat files make auditing effortless."</p><footer class="text-xs text-muted-foreground"><strong class="text-foreground">Mehedi Hasan</strong> · Security Lead</footer></blockquote>@slot</section>',
+            ],
+            'kit:testimonial-spotlight' => [
+                'title' => 'Testimonials Variant 2: Executive Spotlight',
+                'description' => 'Single large centered quote + stat metric callout.',
+                'template' => '<section class="mx-auto max-w-4xl rounded-3xl border border-border bg-card p-8 text-center {{class}}" {{style_attr}} {{attr}}><p class="text-lg font-medium italic text-foreground sm:text-xl">"{{quote|MyStack cut our page delivery time by 68% while maintaining strict security headers and sub-50ms server responses.}}"</p><div class="mt-5 flex items-center justify-center gap-3"><div class="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center font-bold text-primary">RH</div><div class="text-left text-xs"><strong class="block text-foreground">{{author|Rafiqul Haque}}</strong><span class="text-muted-foreground">{{role|VP of Engineering, ScaleCorp}}</span></div></div>@slot</section>',
+            ],
+            'kit:team-grid-cards' => [
+                'title' => 'Team Member Profile Grid',
+                'description' => 'Clean 3-column team directory cards with roles & bios.',
+                'template' => '<section class="mx-auto max-w-6xl px-6 py-10 grid grid-cols-1 gap-6 sm:grid-cols-3 {{class}}" {{style_attr}} {{attr}}><div class="rounded-2xl border border-border bg-card p-5 text-center"><div class="mx-auto h-16 w-16 rounded-full bg-sky-500/20 flex items-center justify-center text-lg font-bold text-sky-500">AR</div><h4 class="mt-3 font-bold text-foreground">Ariful Rahman</h4><p class="text-xs font-semibold text-primary">Lead Architect</p><p class="mt-2 text-xs text-muted-foreground">Distributed systems &amp; high-speed PHP runtimes.</p></div><div class="rounded-2xl border border-border bg-card p-5 text-center"><div class="mx-auto h-16 w-16 rounded-full bg-emerald-500/20 flex items-center justify-center text-lg font-bold text-emerald-500">NS</div><h4 class="mt-3 font-bold text-foreground">Nusrat Sultana</h4><p class="text-xs font-semibold text-primary">Product Designer</p><p class="mt-2 text-xs text-muted-foreground">Design systems, accessibility &amp; responsive kits.</p></div><div class="rounded-2xl border border-border bg-card p-5 text-center"><div class="mx-auto h-16 w-16 rounded-full bg-purple-500/20 flex items-center justify-center text-lg font-bold text-purple-500">MK</div><h4 class="mt-3 font-bold text-foreground">Mahmudul Karim</h4><p class="text-xs font-semibold text-primary">Security Engineer</p><p class="mt-2 text-xs text-muted-foreground">AppSec, WAF policies &amp; compliance.</p></div>@slot</section>',
+            ],
+
+            // --- Dashboard, Kanban, Chat & SaaS Widgets ---
+            'kit:stats-kpi-spark' => [
+                'title' => 'Dashboard Variant 1: KPI Metrics Strip',
+                'description' => '4-card analytics metric strip with positive/negative deltas.',
+                'template' => '<section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 {{class}}" {{style_attr}} {{attr}}><div class="rounded-2xl border border-border bg-card p-5"><span class="text-xs text-muted-foreground">Monthly Recurring</span><div class="mt-2 flex items-baseline justify-between"><strong class="text-2xl font-extrabold text-foreground">$42,890</strong><span class="rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-500">+14.2%</span></div></div><div class="rounded-2xl border border-border bg-card p-5"><span class="text-xs text-muted-foreground">Active Sessions</span><div class="mt-2 flex items-baseline justify-between"><strong class="text-2xl font-extrabold text-foreground">3,912</strong><span class="rounded bg-sky-500/15 px-2 py-0.5 text-[11px] font-bold text-sky-500">Live</span></div></div><div class="rounded-2xl border border-border bg-card p-5"><span class="text-xs text-muted-foreground">Checkout Conversion</span><div class="mt-2 flex items-baseline justify-between"><strong class="text-2xl font-extrabold text-foreground">5.84%</strong><span class="rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-500">+0.9%</span></div></div><div class="rounded-2xl border border-border bg-card p-5"><span class="text-xs text-muted-foreground">Avg Latency</span><div class="mt-2 flex items-baseline justify-between"><strong class="text-2xl font-extrabold text-foreground">28ms</strong><span class="rounded bg-purple-500/15 px-2 py-0.5 text-[11px] font-bold text-purple-500">P95</span></div></div>@slot</section>',
+            ],
+            'kit:kanban-board' => [
+                'title' => 'SaaS Kanban Task Board',
+                'description' => '3-column sprint workflow board (Backlog, In Progress, Shipped).',
+                'template' => '<section class="grid grid-cols-1 gap-4 md:grid-cols-3 {{class}}" {{style_attr}} {{attr}}><div class="rounded-2xl border border-border bg-muted/30 p-4 space-y-3"><div class="flex items-center justify-between text-xs font-bold uppercase text-muted-foreground"><span>Backlog</span><span class="rounded bg-card px-2 py-0.5">2</span></div><div class="rounded-xl border border-border bg-card p-3"><strong class="text-xs text-foreground">Add Invoice PDF Export</strong><p class="mt-1 text-[11px] text-muted-foreground">Backend · High Priority</p></div><div class="rounded-xl border border-border bg-card p-3"><strong class="text-xs text-foreground">Optimize Mobile Drawer</strong><p class="mt-1 text-[11px] text-muted-foreground">UI Kit · Design</p></div></div><div class="rounded-2xl border border-border bg-muted/30 p-4 space-y-3"><div class="flex items-center justify-between text-xs font-bold uppercase text-sky-500"><span>In Progress</span><span class="rounded bg-card px-2 py-0.5">1</span></div><div class="rounded-xl border border-sky-500/40 bg-card p-3"><strong class="text-xs text-foreground">Visual Flow Compiler</strong><p class="mt-1 text-[11px] text-muted-foreground">Frontend + PHP Actions</p></div></div><div class="rounded-2xl border border-border bg-muted/30 p-4 space-y-3"><div class="flex items-center justify-between text-xs font-bold uppercase text-emerald-500"><span>Completed</span><span class="rounded bg-card px-2 py-0.5">1</span></div><div class="rounded-xl border border-emerald-500/40 bg-card p-3"><strong class="text-xs text-foreground">RBAC Auth Scaffolding</strong><p class="mt-1 text-[11px] text-muted-foreground">Verified &amp; Deployed</p></div></div>@slot</section>',
+            ],
+            'kit:chat-widget' => [
+                'title' => 'Live Chat / AI Support Widget',
+                'description' => 'Clean message thread card with reply composer & PHJS toast.',
+                'template' => '<section class="mx-auto max-w-md rounded-2xl border border-border bg-card overflow-hidden shadow-md {{class}}" {{style_attr}} {{attr}}><div class="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-3"><strong class="text-sm text-foreground">{{title|Support Desk}}</strong><span class="text-[11px] font-semibold text-emerald-500">&#9679; Online</span></div><div class="space-y-3 p-4 text-xs"><div class="rounded-xl bg-muted p-3 text-foreground">Hi! How can we help configure your MyStack module today?</div><div class="ml-8 rounded-xl bg-primary p-3 text-primary-foreground">Need help binding a checkout webhook route.</div></div><form class="flex gap-2 border-t border-border p-3" onsubmit="return false"><input type="text" placeholder="Type a message..." class="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs"/><button type="button" class="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground" phjs="click: toast \'Message Sent\'">Send</button></form>@slot</section>',
+            ],
+            'kit:notification-feed' => [
+                'title' => 'Activity & Audit Notification Feed',
+                'description' => 'Timeline activity panel showing system & user events.',
+                'template' => '<section class="rounded-2xl border border-border bg-card p-5 space-y-3 {{class}}" {{style_attr}} {{attr}}><div class="flex items-center justify-between"><h3 class="font-bold text-foreground">{{title|Recent Activity}}</h3><span class="text-xs text-primary">Mark all read</span></div><div class="divide-y divide-border text-xs"><div class="py-2.5 flex justify-between"><span><strong>Admin</strong> updated pricing route permissions</span><span class="text-muted-foreground">2m ago</span></div><div class="py-2.5 flex justify-between"><span><strong>Order #4910</strong> paid via PHPA webhook</span><span class="text-muted-foreground">18m ago</span></div><div class="py-2.5 flex justify-between"><span><strong>Backup</strong> SQLite snapshot verified</span><span class="text-muted-foreground">1h ago</span></div></div>@slot</section>',
+            ],
+            'kit:command-search-bar' => [
+                'title' => 'Command Palette & Top Filter Bar',
+                'description' => 'Toolbar search box + keyboard shortcut hint + action pills.',
+                'template' => '<div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 {{class}}" {{style_attr}} {{attr}}><div class="flex flex-1 items-center gap-2 rounded-xl border border-border bg-background px-3 py-2 min-w-[220px]"><span class="text-xs text-muted-foreground">&#128269;</span><input type="search" placeholder="{{placeholder|Jump to page, user, or order...}}" class="w-full bg-transparent text-xs text-foreground outline-none"/><kbd class="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">Ctrl+K</kbd></div><div class="flex gap-2"><button type="button" class="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground">Filter</button><button type="button" class="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground">+ New Item</button></div>@slot</div>',
+            ],
+            'kit:empty-state-action' => [
+                'title' => 'Empty State Onboarding Card',
+                'description' => 'Clean placeholder state when no records exist yet.',
+                'template' => '<section class="rounded-3xl border-2 border-dashed border-border bg-card/60 p-10 text-center {{class}}" {{style_attr}} {{attr}}><div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-xl text-primary">&#10022;</div><h3 class="text-lg font-bold text-foreground">{{title|No Records Found Yet}}</h3><p class="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">{{subtitle|Create your first item or import a template pack to populate this section.}}</p><button type="button" class="mt-5 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground" phjs="click: toast \'Creating New Item\'">{{cta|+ Create First Item}}</button>@slot</section>',
+            ],
+
+            // --- E-Commerce Variants ---
+            'kit:shop-product-minimal' => [
+                'title' => 'Product Card Variant 1: Minimal Clean',
+                'description' => 'Sleek product card with category label, price & add button.',
+                'template' => '<article class="overflow-hidden rounded-2xl border border-border bg-card transition hover:shadow-md {{class}}" {{style_attr}} {{attr}}><div class="aspect-square bg-muted flex items-center justify-center text-xs text-muted-foreground">{{image_label|Product Visual}}</div><div class="p-4"><span class="text-[11px] font-semibold uppercase text-muted-foreground">{{category|Electronics}}</span><h4 class="mt-1 font-bold text-foreground">{{title|Studio Wireless Headphones}}</h4><div class="mt-3 flex items-center justify-between"><strong class="text-base font-extrabold text-primary">{{price|$149.00}}</strong><button type="button" class="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground" phjs="click: toast \'Added to Cart\'">+ Add</button></div></div>@slot</article>',
+            ],
+            'kit:shop-product-badge' => [
+                'title' => 'Product Card Variant 2: Sale + Swatches',
+                'description' => 'High-converting ecommerce card with discount badge & ratings.',
+                'template' => '<article class="relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-sm {{class}}" {{style_attr}} {{attr}}><span class="absolute left-3 top-3 rounded-full bg-rose-500 px-2.5 py-0.5 text-[10px] font-bold text-white">{{badge|-25% OFF}}</span><div class="aspect-[4/3] rounded-xl bg-muted flex items-center justify-center text-xs text-muted-foreground">Product Preview</div><div class="mt-3 flex items-center justify-between text-xs"><span class="text-amber-400">&#9733; 4.9 (128)</span><span class="text-emerald-500 font-semibold">In Stock</span></div><h4 class="mt-1 font-bold text-foreground">{{title|Pro Mechanical Keyboard}}</h4><div class="mt-2 flex items-baseline gap-2"><strong class="text-lg font-extrabold text-primary">$96.00</strong><span class="text-xs line-through text-muted-foreground">$128.00</span></div><button type="button" class="mt-3 w-full rounded-xl bg-primary py-2 text-xs font-bold text-primary-foreground" phjs="click: toast \'Added to Bag\'">Add to Bag</button>@slot</article>',
+            ],
+            'kit:shop-cart-drawer' => [
+                'title' => 'Shopping Cart & Coupon Summary Card',
+                'description' => 'Order summary sidebar with promo code input & checkout CTA.',
+                'template' => '<aside class="rounded-2xl border border-border bg-card p-5 space-y-4 {{class}}" {{style_attr}} {{attr}}><h3 class="text-lg font-bold text-foreground">{{title|Order Summary}}</h3><div class="space-y-2 text-xs"><div class="flex justify-between"><span class="text-muted-foreground">Subtotal (2 items)</span><strong class="text-foreground">$245.00</strong></div><div class="flex justify-between"><span class="text-muted-foreground">Courier Shipping</span><strong class="text-emerald-500">Free</strong></div></div><div class="flex gap-2"><input type="text" placeholder="Promo code (SAVE20)" class="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs"/><button type="button" class="rounded-lg border border-border px-3 py-2 text-xs font-semibold" phjs="click: toast \'Promo Applied\'">Apply</button></div><div class="flex justify-between border-t border-border pt-3 text-base font-extrabold text-foreground"><span>Total</span><span class="text-primary">$245.00</span></div><a href="#checkout" class="block w-full rounded-xl bg-primary py-3 text-center text-xs font-bold text-primary-foreground">{{cta|Proceed to Checkout}}</a>@slot</aside>',
+            ],
+            'kit:checkout-stepper' => [
+                'title' => '3-Step Checkout Progress Bar',
+                'description' => 'Cart -> Shipping -> Payment visual step tracker.',
+                'template' => '<nav aria-label="Checkout Steps" class="rounded-2xl border border-border bg-card p-4 {{class}}" {{style_attr}} {{attr}}><ol class="grid grid-cols-3 gap-2 text-center text-xs font-semibold"><li class="rounded-xl bg-primary/15 py-2 text-primary">1. Shipping Details</li><li class="rounded-xl bg-primary py-2 text-primary-foreground">2. Payment Gateway</li><li class="rounded-xl bg-muted py-2 text-muted-foreground">3. Confirmation</li></ol>@slot</nav>',
+            ],
+            'kit:invoice-receipt' => [
+                'title' => 'Order Invoice & Receipt Sheet',
+                'description' => 'Printable order invoice with itemized rows & total.',
+                'template' => '<section class="mx-auto max-w-2xl rounded-2xl border border-border bg-card p-6 space-y-5 {{class}}" {{style_attr}} {{attr}}><div class="flex justify-between border-b border-border pb-4"><div><strong class="text-lg text-foreground">{{company|MyStack Commerce}}</strong><p class="text-xs text-muted-foreground">Invoice #INV-2026-0419</p></div><span class="h-fit rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-500">PAID</span></div><table class="w-full text-left text-xs"><thead class="border-b border-border text-muted-foreground"><tr><th class="py-2">Description</th><th>Qty</th><th class="text-right">Amount</th></tr></thead><tbody class="divide-y divide-border"><tr><td class="py-2.5">Pro Studio License</td><td>1</td><td class="text-right font-semibold">$129.00</td></tr><tr><td class="py-2.5">Express Courier</td><td>1</td><td class="text-right font-semibold">$10.00</td></tr></tbody></table><div class="flex justify-between border-t border-border pt-3 text-base font-bold"><span>Total Paid</span><span class="text-primary">$139.00</span></div>@slot</section>',
+            ],
+
+            // --- Editorial, FAQ, Timeline & Gallery ---
+            'kit:faq-accordion-phjs' => [
+                'title' => 'FAQ Accordion List (PHJS Interactive)',
+                'description' => 'Expandable Q&A items powered natively by PHJS toggle.',
+                'template' => '<section class="mx-auto max-w-3xl space-y-3 {{class}}" {{style_attr}} {{attr}}><div class="rounded-2xl border border-border bg-card p-4"><button type="button" class="flex w-full items-center justify-between text-left text-sm font-bold text-foreground" phjs="click: toggle #phui-faq-1"><span>Can I customize these UI kits per component?</span><span>+</span></button><p id="phui-faq-1" class="mt-2 text-xs text-muted-foreground">Yes — insert via + Visual, + @component, or + HTML and customize any class or slot.</p></div><div class="rounded-2xl border border-border bg-card p-4"><button type="button" class="flex w-full items-center justify-between text-left text-sm font-bold text-foreground" phjs="click: toggle #phui-faq-2"><span>Are PHCS utility styles generated offline?</span><span>+</span></button><p id="phui-faq-2" class="hidden mt-2 text-xs text-muted-foreground">Yes — local tailwind + PHCS server compilation works 100% offline.</p></div>@slot</section>',
+            ],
+            'kit:timeline-roadmap' => [
+                'title' => 'Process Steps & Product Roadmap',
+                'description' => 'Vertical numbered step timeline with status tags.',
+                'template' => '<section class="mx-auto max-w-3xl rounded-2xl border border-border bg-card p-6 space-y-5 {{class}}" {{style_attr}} {{attr}}><div class="flex gap-4"><div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</div><div><h4 class="font-bold text-foreground">Design Layout Visually</h4><p class="text-xs text-muted-foreground">Arrange responsive sections and variants directly on canvas.</p></div></div><div class="flex gap-4"><div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">2</div><div><h4 class="font-bold text-foreground">Connect Logic &amp; Visual Flow</h4><p class="text-xs text-muted-foreground">Bind DOM actions, validation &amp; PHDB routes visually.</p></div></div><div class="flex gap-4"><div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs font-bold text-white">&#10003;</div><div><h4 class="font-bold text-foreground">Deploy Clean PHP Artifacts</h4><p class="text-xs text-muted-foreground">Publish to production with zero runtime bundler.</p></div></div>@slot</section>',
+            ],
+            'kit:changelog-release' => [
+                'title' => 'Release Changelog Feed',
+                'description' => 'Clean update log with version pills & categorized bullets.',
+                'template' => '<article class="mx-auto max-w-3xl rounded-2xl border border-border bg-card p-6 space-y-3 {{class}}" {{style_attr}} {{attr}}><div class="flex items-center justify-between"><span class="rounded-full bg-primary/15 px-3 py-0.5 text-xs font-bold text-primary">{{tag|Release Update}}</span><time class="text-xs text-muted-foreground">{{date|December 2026}}</time></div><h3 class="text-lg font-bold text-foreground">{{title|Multi-Variant UI Kits &amp; Visual Flow Studio}}</h3><ul class="list-disc pl-5 text-xs text-muted-foreground space-y-1"><li>Added 50+ multi-variant PHUI design presets across all categories.</li><li>Direct visual preview sync for @component directives &amp; HTML snippets.</li><li>One-click Clear canvas &amp; code body cleanup.</li></ul>@slot</article>',
+            ],
+            'kit:pricing-calculator' => [
+                'title' => 'Interactive Plan / ROI Estimator Card',
+                'description' => 'Interactive estimation card with tier summary & CTA.',
+                'template' => '<section class="mx-auto max-w-xl rounded-2xl border border-border bg-card p-6 space-y-4 {{class}}" {{style_attr}} {{attr}}><h3 class="text-lg font-bold text-foreground">{{title|Plan Cost Estimator}}</h3><label class="block text-xs font-semibold text-muted-foreground">Monthly Active Users: <strong class="text-primary">25,000</strong><input type="range" min="1000" max="100000" value="25000" class="mt-2 w-full accent-sky-500"/></label><div class="flex items-center justify-between rounded-xl bg-muted/50 p-4"><span class="text-xs text-muted-foreground">Estimated Monthly Rate</span><strong class="text-2xl font-black text-primary">$39/mo</strong></div>@slot</section>',
+            ],
+            'kit:gallery-masonry' => [
+                'title' => 'Showcase Image & Media Gallery Grid',
+                'description' => '3-column showcase grid for portfolios & photography.',
+                'template' => '<section class="grid grid-cols-1 gap-4 sm:grid-cols-3 {{class}}" {{style_attr}} {{attr}}><figure class="overflow-hidden rounded-2xl border border-border bg-card"><div class="aspect-[4/3] bg-muted flex items-center justify-center text-xs text-muted-foreground">Shot 01</div><figcaption class="p-3 text-xs font-semibold text-foreground">Minimal Brand Identity</figcaption></figure><figure class="overflow-hidden rounded-2xl border border-border bg-card"><div class="aspect-[4/3] bg-muted flex items-center justify-center text-xs text-muted-foreground">Shot 02</div><figcaption class="p-3 text-xs font-semibold text-foreground">FinTech Mobile Experience</figcaption></figure><figure class="overflow-hidden rounded-2xl border border-border bg-card"><div class="aspect-[4/3] bg-muted flex items-center justify-center text-xs text-muted-foreground">Shot 03</div><figcaption class="p-3 text-xs font-semibold text-foreground">SaaS Control Room</figcaption></figure>@slot</section>',
+            ],
+
+            // --- Auth, Consent, Alerts & System Pages ---
+            'kit:auth-split-cover' => [
+                'title' => 'Auth Variant 2: Split-Screen Login Cover',
+                'description' => 'Two-column modern authentication screen with brand side panel.',
+                'template' => '<section class="mx-auto grid max-w-5xl overflow-hidden rounded-3xl border border-border bg-card shadow-lg md:grid-cols-2 {{class}}" {{style_attr}} {{attr}}><div class="flex flex-col justify-between bg-gradient-to-br from-slate-900 to-indigo-950 p-8 text-white"><strong class="text-lg font-bold text-sky-400">{{brand|MyStack Portal}}</strong><div><h3 class="text-2xl font-extrabold">Secure Access, Role Ready</h3><p class="mt-2 text-xs text-slate-300">Encrypted sessions, TOTP MFA &amp; audit logging built right in.</p></div><span class="text-[11px] text-slate-400">Protected by PHRO::guard()</span></div><form method="POST" action="{{action|}}" class="p-8 space-y-4"><h2 class="text-xl font-bold text-foreground">Sign in to Workspace</h2>{{csrf}}<label class="block text-xs font-semibold">Email<input type="email" name="email" required class="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"/></label><label class="block text-xs font-semibold">Password<input type="password" name="password" required class="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"/></label><button type="submit" class="w-full rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground">Continue</button></form>@slot</section>',
+            ],
+            'kit:auth-otp-verify' => [
+                'title' => 'Auth Variant 3: 2FA / OTP Code Box',
+                'description' => 'One-time verification code entry card with PHTP hook.',
+                'template' => '<form method="POST" action="{{action|}}" class="mx-auto max-w-sm rounded-2xl border border-border bg-card p-6 text-center space-y-4 shadow-md {{class}}" {{style_attr}} {{attr}}><h3 class="text-lg font-bold text-foreground">{{title|Two-Factor Verification}}</h3><p class="text-xs text-muted-foreground">{{subtitle|Enter the 6-digit security code from your authenticator app or email.}}</p>{{csrf}}<input type="text" name="otp" maxlength="6" placeholder="0 0 0 0 0 0" required class="w-full rounded-xl border border-border bg-background py-3 text-center text-lg font-mono tracking-[0.5em] text-foreground"/><button type="submit" class="w-full rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground">{{cta|Verify &amp; Proceed}}</button>@slot</form>',
+            ],
+            'kit:cookie-consent-bar' => [
+                'title' => 'Cookie & Privacy Consent Banner',
+                'description' => 'Interactive GDPR consent bar with PHJS preference action.',
+                'template' => '<aside id="cookie-consent-box" class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 shadow-lg {{class}}" {{style_attr}} {{attr}}><p class="max-w-2xl text-xs text-muted-foreground">{{message|We use strictly necessary security cookies (PHCO) to keep your session protected.}}</p><div class="flex gap-2"><button type="button" class="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground" phjs="click: toast \'Essential Only Saved\'">Essential Only</button><button type="button" class="rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground" phjs="click: toast \'Preferences Saved\'">Accept All</button></div>@slot</aside>',
+            ],
+            'kit:announcement-ribbon' => [
+                'title' => 'Top Promo & Announcement Ribbon',
+                'description' => 'Compact dismissible top alert banner.',
+                'template' => '<div id="promo-ribbon" class="flex items-center justify-between gap-3 bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground {{class}}" {{style_attr}} {{attr}}><span class="mx-auto">{{text|New: Visual Flow + Multi-Variant UI Kits are live in DevTools Studio!}} <a href="#explore" class="underline ml-1">Explore &rarr;</a></span><button type="button" class="opacity-80 hover:opacity-100" phjs="click: toggle #promo-ribbon">&#10005;</button>@slot</div>',
+            ],
+            'kit:error-404' => [
+                'title' => 'System Page: 404 Not Found Hero',
+                'description' => 'Clean error recovery section with Back Home action.',
+                'template' => '<section class="mx-auto max-w-xl px-6 py-20 text-center {{class}}" {{style_attr}} {{attr}}><strong class="text-6xl font-black text-primary">404</strong><h1 class="mt-3 text-2xl font-extrabold text-foreground">{{title|Page Not Found}}</h1><p class="mt-2 text-sm text-muted-foreground">{{subtitle|The route you requested does not exist or may have moved.}}</p><a href="/" class="mt-6 inline-block rounded-xl bg-primary px-6 py-2.5 text-xs font-bold text-primary-foreground">{{cta|Return Home}}</a>@slot</section>',
+            ],
+            'kit:maintenance-mode' => [
+                'title' => 'System Page: Scheduled Maintenance',
+                'description' => 'Clean status card during platform upgrades.',
+                'template' => '<section class="mx-auto max-w-lg rounded-3xl border border-amber-500/30 bg-card p-8 text-center {{class}}" {{style_attr}} {{attr}}><span class="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-500">SYSTEM UPGRADE</span><h2 class="mt-4 text-2xl font-extrabold text-foreground">{{title|We\'ll Be Back Shortly}}</h2><p class="mt-2 text-xs text-muted-foreground">{{subtitle|Scheduled database &amp; server maintenance is underway. Estimated completion: 15 minutes.}}</p>@slot</section>',
+            ],
+            'kit:coming-soon' => [
+                'title' => 'System Page: Coming Soon Waitlist',
+                'description' => 'Pre-launch waitlist hero with email signup form.',
+                'template' => '<section class="mx-auto max-w-2xl rounded-3xl border border-border bg-card p-10 text-center {{class}}" {{style_attr}} {{attr}}><span class="text-xs font-bold uppercase tracking-widest text-primary">{{badge|Launching Soon}}</span><h1 class="mt-3 text-3xl font-black text-foreground sm:text-4xl">{{title|Something Fast &amp; Clean is Coming}}</h1><p class="mt-3 text-sm text-muted-foreground">{{subtitle|Join early access to get launch updates &amp; starter credits.}}</p><form method="POST" action="" class="mx-auto mt-6 flex max-w-md gap-2">{{csrf}}<input type="email" name="email" required placeholder="you@domain.com" class="flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-xs"/><button type="submit" class="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground">Notify Me</button></form>@slot</section>',
+            ],
+
+            // --- Footer Variants ---
+            'kit:footer-minimal' => [
+                'title' => 'Footer Variant 1: Minimal Inline Bar',
+                'description' => 'Single-row compact footer with brand, links & copyright.',
+                'template' => '<footer class="w-full border-t border-border bg-card px-6 py-6 text-xs text-muted-foreground {{class}}" {{style_attr}} {{attr}}><div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 sm:flex-row"><strong class="text-foreground">{{brand|MyStack App}}</strong><nav class="flex flex-wrap gap-5"><a href="#privacy" class="hover:text-foreground">Privacy</a><a href="#terms" class="hover:text-foreground">Terms</a><a href="#status" class="hover:text-foreground">Status</a></nav><span>{{copy|© 2026 All rights reserved.}}</span></div>@slot</footer>',
+            ],
+            'kit:footer-mega' => [
+                'title' => 'Footer Variant 2: 4-Column Mega Footer',
+                'description' => 'Structured multi-column sitemap footer with newsletter.',
+                'template' => '<footer class="w-full border-t border-border bg-card px-6 py-12 text-xs text-muted-foreground {{class}}" {{style_attr}} {{attr}}><div class="mx-auto grid max-w-7xl grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4"><div><strong class="text-base font-extrabold text-foreground">{{brand|MyStack Studio}}</strong><p class="mt-2 leading-relaxed">Zero-Node PHP framework with Visual Builder, RBAC Auth &amp; PHDB.</p></div><div><h5 class="mb-3 font-bold text-foreground">Product</h5><ul class="space-y-1.5"><li><a href="#kits">UI Kits</a></li><li><a href="#starters">A–Z Starters</a></li><li><a href="#flow">Visual Flow</a></li></ul></div><div><h5 class="mb-3 font-bold text-foreground">Developers</h5><ul class="space-y-1.5"><li><a href="#docs">Documentation</a></li><li><a href="#api">PHAP APIs</a></li><li><a href="#cli">CLI Commands</a></li></ul></div><div><h5 class="mb-3 font-bold text-foreground">Stay Updated</h5><form method="POST" action="" class="flex gap-2">{{csrf}}<input type="email" placeholder="Email" class="w-full rounded-lg border border-border bg-background px-3 py-1.5"/><button type="submit" class="rounded-lg bg-primary px-3 py-1.5 font-bold text-primary-foreground">Join</button></form></div></div>@slot</footer>',
+            ],
+            'kit:footer-dark-newsletter' => [
+                'title' => 'Footer Variant 3: High-Contrast Dark Brand',
+                'description' => 'Rich dark footer with contact card & social pills.',
+                'template' => '<footer class="w-full bg-slate-950 px-6 py-12 text-xs text-slate-400 {{class}}" {{style_attr}} {{attr}}><div class="mx-auto flex max-w-7xl flex-col justify-between gap-8 md:flex-row md:items-center"><div><strong class="text-xl font-black text-white">{{brand|MyStack Platform}}</strong><p class="mt-2 max-w-md text-slate-400">Built for speed, clean maintenance, and full-stack control.</p></div><div class="flex flex-wrap gap-2"><a href="#github" class="rounded-lg border border-slate-800 px-3 py-1.5 text-slate-200 hover:border-sky-500">GitHub</a><a href="#docs" class="rounded-lg border border-slate-800 px-3 py-1.5 text-slate-200 hover:border-sky-500">Docs</a><a href="#support" class="rounded-lg bg-sky-500 px-4 py-1.5 font-bold text-slate-950">Contact Support</a></div></div>@slot</footer>',
+            ],
+        ];
+
+        foreach ($kits as $slug => $meta) {
+            self::$registry[$slug] = $meta;
+            self::$registry["ui:$slug"] = $meta;
+            if (str_starts_with($slug, 'kit:')) {
+                $short = substr($slug, 4);
+                self::$registry["ui:kit-$short"] = $meta;
             }
         }
     }

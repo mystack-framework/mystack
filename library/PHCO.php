@@ -57,7 +57,12 @@ class PHCO {
      */
     private static function getDomainVariations(): array {
         $host = strtolower($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? 'localhost');
-        $host = explode(':', $host)[0];
+        if (str_starts_with($host, '[')) {
+            $endBracket = strpos($host, ']');
+            $host = $endBracket !== false ? substr($host, 1, $endBracket - 1) : $host;
+        } else {
+            $host = explode(':', $host)[0];
+        }
         if (!filter_var($host, FILTER_VALIDATE_IP)
             && $host !== 'localhost'
             && !preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i', $host)) {
@@ -101,7 +106,7 @@ class PHCO {
             $path = $parsed['path'] ?? '/';
         } else {
             // Fallback: current script's base path
-            $path = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/';
+            $path = rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')), '/\\') . '/';
         }
         
         // Ensure it ends with / (very important for sub-folder match)
@@ -133,17 +138,19 @@ class PHCO {
             $lastSegment = end($segments) ?? "root";
             
             if ($lastSegment && $lastSegment !== 'index.php') {
-                $prefix = strtolower(preg_replace('/[^a-z0-9]/i', '', $lastSegment)) . '_';
+                $cleaned = strtolower((string) preg_replace('/[^a-z0-9]/i', '', $lastSegment));
+                $prefix = $cleaned !== '' ? ($cleaned . '_') : '';
             }
         }
 
         // Fallback: current folder name
         if (empty($prefix)) {
-            $scriptDir = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/\\');
-            $segments = explode('/', $scriptDir);
+            $scriptDir = rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')), '/\\');
+            $segments = explode('/', str_replace('\\', '/', $scriptDir));
             $lastSegment = end($segments);
             if ($lastSegment && $lastSegment !== '') {
-                $prefix = strtolower(preg_replace('/[^a-z0-9]/i', '', $lastSegment)) . '_';
+                $cleaned = strtolower((string) preg_replace('/[^a-z0-9]/i', '', $lastSegment));
+                $prefix = $cleaned !== '' ? ($cleaned . '_') : '';
             }
         }
 
@@ -228,9 +235,10 @@ class PHCO {
         if (!self::exists($name)) {
             return false;
         }
-        $name = self::pre() . $name;
-        // Immediately unset from PHP's perspective
-        unset($_COOKIE[$name]);
+        $primaryName = self::pre() . $name;
+        $browserName = self::browserPre() . $name;
+        unset($_COOKIE[$primaryName], $_COOKIE[$browserName]);
+        $namesToDelete = array_unique([$primaryName, $browserName]);
 
         // Get ONLY project-specific path (e.g., /projects/lakelandpost/)
         $projectPath = self::path() ?? self::PATH;
@@ -241,7 +249,7 @@ class PHCO {
         // Paths: ONLY project path + current script's directory (if different)
         // NO root '/' path — to avoid affecting other projects
         $paths = [$projectPath];
-        $scriptDir = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/';
+        $scriptDir = rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')), '/\\') . '/';
         if ($scriptDir !== $projectPath && $scriptDir !== '//') {
             $paths[] = $scriptDir;
         }
@@ -264,8 +272,10 @@ class PHCO {
                 $opts['path']   = $path;
 
                 // Try to expire the cookie
-                if (setcookie($name, '', $opts)) {
-                    $success = true;
+                foreach ($namesToDelete as $delName) {
+                    if (setcookie($delName, '', $opts)) {
+                        $success = true;
+                    }
                 }
             }
         }
@@ -274,8 +284,10 @@ class PHCO {
         $opts = $options;
         $opts['domain'] = '';           // Some servers need this
         $opts['path']   = $projectPath;
-        if (setcookie($name, '', $opts)) {
-            $success = true;
+        foreach ($namesToDelete as $delName) {
+            if (setcookie($delName, '', $opts)) {
+                $success = true;
+            }
         }
 
         return $success;
@@ -295,21 +307,21 @@ class PHCO {
 
             // Step 2: Check if prefixed cookie exists
             if (isset($_COOKIE[$prefixedName])) {
-                $payload = self::parsePayload($_COOKIE[$prefixedName]);
-                return $payload['v'] ?? $_COOKIE[$prefixedName];
+                $payload = self::parsePayload((string) $_COOKIE[$prefixedName]);
+                return array_key_exists('v', $payload) ? $payload['v'] : $_COOKIE[$prefixedName];
             }
 
             // PHJS compatibility: project names historically retained `_`/`-`.
             $browserPrefixedName = self::browserPre() . $name;
             if ($browserPrefixedName !== $prefixedName && isset($_COOKIE[$browserPrefixedName])) {
-                $payload = self::parsePayload($_COOKIE[$browserPrefixedName]);
-                return $payload['v'] ?? $_COOKIE[$browserPrefixedName];
+                $payload = self::parsePayload((string) $_COOKIE[$browserPrefixedName]);
+                return array_key_exists('v', $payload) ? $payload['v'] : $_COOKIE[$browserPrefixedName];
             }
 
             // Step 3: Fallback to non-prefixed (legacy support)
             if (isset($_COOKIE[$name])) {
-                $payload = self::parsePayload($_COOKIE[$name]);
-                return $payload['v'] ?? $_COOKIE[$name];
+                $payload = self::parsePayload((string) $_COOKIE[$name]);
+                return array_key_exists('v', $payload) ? $payload['v'] : $_COOKIE[$name];
             }
 
             // Step 4: No cookie found
@@ -340,12 +352,13 @@ class PHCO {
      * @return bool
      */
     public static function expired(string $name): bool {
-
-        if (!self::exists($name)) {
+        $primaryName = self::pre() . $name;
+        $browserName = self::browserPre() . $name;
+        $rawCookie = $_COOKIE[$primaryName] ?? $_COOKIE[$browserName] ?? null;
+        if (!is_string($rawCookie)) {
             return true;
         }
-        $name = self::pre() . $name;
-        $payload = self::parsePayload($_COOKIE[$name]);
+        $payload = self::parsePayload($rawCookie);
         
         // If 'e' (expiry) is 0, it is a session cookie, technically not expired until browser closes
         if (isset($payload['e']) && $payload['e'] > 0) {
@@ -372,9 +385,11 @@ class PHCO {
      * @return int|null Seconds remaining, or null if not exists/session cookie.
      */
     public static function getExpiredDetails(string $name): ?int {
-        if (self::exists($name)) {
-            $name = self::pre() . $name;
-            $payload = self::parsePayload($_COOKIE[$name]);
+        $primaryName = self::pre() . $name;
+        $browserName = self::browserPre() . $name;
+        $rawCookie = $_COOKIE[$primaryName] ?? $_COOKIE[$browserName] ?? null;
+        if (is_string($rawCookie)) {
+            $payload = self::parsePayload($rawCookie);
             
             if (isset($payload['e']) && $payload['e'] > 0) {
                 return $payload['e'] - time();
@@ -398,12 +413,19 @@ class PHCO {
     public static function getAll(): array {
         $cleanCookies = [];
         $prefix = self::pre();
+        $browserPrefix = self::browserPre();
 
         foreach ($_COOKIE as $name => $value) {
             if (str_starts_with($name, $prefix)) {
                 $originalName = substr($name, strlen($prefix));
-                $payload = self::parsePayload($value);
-                $cleanCookies[$originalName] = $payload['v'] ?? $value;
+                $payload = self::parsePayload((string) $value);
+                $cleanCookies[$originalName] = array_key_exists('v', $payload) ? $payload['v'] : $value;
+            } elseif ($browserPrefix !== $prefix && str_starts_with($name, $browserPrefix)) {
+                $originalName = substr($name, strlen($browserPrefix));
+                if (!array_key_exists($originalName, $cleanCookies)) {
+                    $payload = self::parsePayload((string) $value);
+                    $cleanCookies[$originalName] = array_key_exists('v', $payload) ? $payload['v'] : $value;
+                }
             }
         }
         return $cleanCookies;

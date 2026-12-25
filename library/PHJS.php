@@ -61,26 +61,26 @@ class PHJS {
         // ALPINE.JS CORE (ইন্টারঅ্যাকশন ও স্টেট ম্যানেজমেন্ট)
         // ==================================================
         'data'       => 'x-data', 'state' => 'x-data', 'ctx' => 'x-data', 'store' => 'x-data', 'local' => 'x-data', 'scope' => 'x-data', 'vm' => 'x-data', 'data-y' => 'y-data', // ডেটা বা স্টেট ডিক্লেয়ার করা
-        'init'       => 'x-init', 'start' => 'x-init', 'begin' => 'x-init', 'load' => 'x-init', 'boot' => 'x-init', 'setup' => 'x-init', 'on-load' => 'x-init', 'init-y' => 'y-init', // লোড হওয়ার সাথে সাথে কিছু করা
+        'init'       => 'x-init', 'start' => 'x-init', 'boot' => 'x-init', 'setup' => 'x-init', 'on-load' => 'x-init', 'init-y' => 'y-init', // লোড হওয়ার সাথে সাথে কিছু করা
         'show'       => 'x-show', 'visible' => 'x-show', 'display' => 'x-show', 'reveal' => 'x-show', 'appear' => 'x-show', 'block' => 'x-show', 'view' => 'x-show', 'show-y' => 'y-show', // কন্ডিশনাল ডিসপ্লে (display: none)
         'bind'       => 'x-bind', 'attr' => 'x-bind', 'prop' => 'x-bind', 'set' => 'x-bind', 'assign' => 'x-bind', 'dynamic' => 'x-bind', 'bind-y' => 'y-bind', // এইচটিএমএল অ্যাট্রিবিউট বা ক্লাস বাইন্ড করা
-        'on'         => 'x-on',   'event' => 'x-on',  'listen' => 'x-on', 'handle' => 'x-on', 'when' => 'x-on', 'trigger-on' => 'x-on', 'on-y' => 'y-on', // ইভেন্ট লিসেনার (@click)
-        'text'       => 'x-text', 'content' => 'x-text', 'txt' => 'x-text', 'string' => 'x-text', 'label' => 'x-text', 'msg' => 'x-text', 'value-text' => 'x-text', 'text-y' => 'y-text', // টেক্সট কন্টেন্ট সেট করা
+        'on'         => 'x-on',   'event' => 'x-on',  'listen' => 'x-on', 'handle' => 'x-on', 'trigger-on' => 'x-on', 'on-y' => 'y-on', // ইভেন্ট লিসেনার (@click)
+        'text'       => 'x-text', 'content' => 'x-text', 'txt' => 'x-text', 'string' => 'x-text', 'msg' => 'x-text', 'value-text' => 'x-text', 'text-y' => 'y-text', // টেক্সট কন্টেন্ট সেট করা
         'html'       => 'x-html', 'raw' => 'x-html', 'inner' => 'x-html', 'markup' => 'x-html', 'dom' => 'x-html', 'render-html' => 'x-html', 'html-y' => 'y-html', // এইচটিএমএল কন্টেন্ট সেট করা
-        'model'      => 'x-model', 'val' => 'x-model', 'input' => 'x-model', 'sync' => 'x-model', 'bind-val' => 'x-model', 'two-way' => 'x-model', 'model-y' => 'y-model', // ফর্ম ইনপুট বাইন্ডিং
+        'model'      => 'x-model', 'sync' => 'x-model', 'bind-val' => 'x-model', 'two-way' => 'x-model', 'model-y' => 'y-model', // ফর্ম ইনপুট বাইন্ডিং
         'modelable'  => 'x-modelable', 'exclude' => 'x-modelable', 'share' => 'x-modelable', 'modelable-y' => 'y-modelable', // কাস্টম ইনপুট বাইন্ডিং
         'for'        => 'x-for', 'loop' => 'x-for', 'each' => 'x-for', 'iterate' => 'x-for', 'repeat' => 'x-for', 'list' => 'x-for', 'map' => 'x-for', 'for-y' => 'y-for', // লুপ চালানো
         'transition' => 'x-transition', 'anim' => 'x-transition', 'animate' => 'x-transition', 'fade' => 'x-transition', 'motion' => 'x-transition', 'fx' => 'x-transition', 'transition-y' => 'y-transition', // এনিমেশন বা ট্রানজিশন
         'effect'     => 'x-effect', 'run' => 'x-effect', 'watch' => 'x-effect', 'react' => 'x-effect', 'autorun' => 'x-effect', 'calc' => 'x-effect', 'effect-y' => 'y-effect', // সাইড ইফেক্ট চালানো
-        'ignore'     => 'x-ignore', 'skip' => 'x-ignore', 'no-alpine' => 'x-ignore', 'static' => 'x-ignore', 'plain' => 'x-ignore', 'ignore-y' => 'y-ignore', // আলপাইন ইগনোর করবে
-        'ref'        => 'x-ref', 'name' => 'x-ref', 'key' => 'x-ref', 'reference' => 'x-ref', 'as' => 'x-ref', 'alias' => 'x-ref', 'ref-y' => 'y-ref', // এলিমেন্ট রেফারেন্স
+        'ignore'     => 'x-ignore', 'skip' => 'x-ignore', 'no-alpine' => 'x-ignore', 'plain' => 'x-ignore', 'ignore-y' => 'y-ignore', // আলপাইন ইগনোর করবে
+        'ref'        => 'x-ref', 'key' => 'x-ref', 'reference' => 'x-ref', 'as' => 'x-ref', 'alias' => 'x-ref', 'ref-y' => 'y-ref', // এলিমেন্ট রেফারেন্স
         'cloak'      => 'x-cloak', 'hide-until-load' => 'x-cloak', 'wait' => 'x-cloak', 'stealth' => 'x-cloak', 'mask-load' => 'x-cloak', 'cloak-y' => 'y-cloak', // লোড না হওয়া পর্যন্ত লুকানো
         'teleport'   => 'x-teleport', 'move' => 'x-teleport', 'portal' => 'x-teleport', 'send-to' => 'x-teleport', 'render-in' => 'x-teleport', 'teleport-y' => 'y-teleport', // অন্য জায়গায় রেন্ডার করা
         'if'         => 'x-if', 'cond' => 'x-if', 'condition' => 'x-if', 'render-if' => 'x-if', 'exists' => 'x-if', 'template-if' => 'x-if', 'if-y' => 'y-if', // কন্ডিশনাল রেন্ডারিং (DOM রিমুভ)
         'id'         => 'x-id', 'uid' => 'x-id', 'unique' => 'x-id', 'generate-id' => 'x-id', 'auto-id' => 'x-id', 'id-y' => 'y-id', // ইউনিক আইডি জেনারেট
 
         // --- ALPINE PLUGINS (অফিসিয়াল প্লাগিনসমূহ) ---
-        'mask'       => 'x-mask', 'format' => 'x-mask', 'pattern' => 'x-mask', 'input-mask' => 'x-mask', 'mask-y' => 'y-mask', // ইনপুট মাস্কিং
+        'format' => 'x-mask', 'pattern' => 'x-mask', 'input-mask' => 'x-mask', 'mask-y' => 'y-mask', // ইনপুট মাস্কিং
         'intersect'  => 'x-intersect', 'viewport' => 'x-intersect', 'in-view' => 'x-intersect', 'scroll-spy' => 'x-intersect', 'visible-in' => 'x-intersect', 'intersect-y' => 'y-intersect', // স্ক্রিনে আসলে ডিটেক্ট করা
         'resize'     => 'x-resize', 'on-resize' => 'x-resize', 'size-change' => 'x-resize', 'responsive' => 'x-resize', 'resize-y' => 'y-resize', // এলিমেন্ট রিসাইজ ডিটেক্ট
         'trap'       => 'x-trap', 'focus-trap' => 'x-trap', 'lock-focus' => 'x-trap', 'modal-focus' => 'x-trap', 'trap-y' => 'y-trap', // ফোকাস ট্র্যাপ (মোডালের জন্য)
@@ -91,7 +91,7 @@ class PHJS {
         'persist'    => 'x-data', // ডেটা লোকাল স্টোরেজে সেভ রাখা
 
         // --- HTMX CORE (সার্ভার রিকোয়েস্ট) ---
-        'get'        => 'hx-get', 'fetch' => 'hx-get', 'load' => 'hx-get', 'read' => 'hx-get', 'retrieve' => 'hx-get', 'get-y' => 'hx-get', // GET রিকোয়েস্ট
+        'get'        => 'hx-get', 'fetch' => 'hx-get', 'read' => 'hx-get', 'retrieve' => 'hx-get', 'get-y' => 'hx-get', // GET রিকোয়েস্ট
         'post'       => 'hx-post', 'send' => 'hx-post', 'submit' => 'hx-post', 'create' => 'hx-post', 'write' => 'hx-post', 'post-y' => 'hx-post', // POST রিকোয়েস্ট
         'put'        => 'hx-put', 'update' => 'hx-put', 'replace-data' => 'hx-put', 'put-y' => 'hx-put', // PUT রিকোয়েস্ট
         'delete'     => 'hx-delete', 'remove' => 'hx-delete', 'destroy' => 'hx-delete', 'erase' => 'hx-delete', 'del' => 'hx-delete', 'delete-y' => 'hx-delete', // DELETE রিকোয়েস্ট
@@ -99,12 +99,12 @@ class PHJS {
 
         // --- HTMX ATTRIBUTES (ফিচার ও কনফিগারেশন) ---
         'trigger'     => 'hx-trigger', 'when' => 'hx-trigger', 'on-event' => 'hx-trigger', 'listen-htmx' => 'hx-trigger', 'start-on' => 'hx-trigger', 'trigger-y' => 'hx-trigger', // কখন রিকোয়েস্ট যাবে
-        'target'      => 'hx-target', 'dest' => 'hx-target', 'into' => 'hx-target', 'to' => 'hx-target', 'output' => 'hx-target', 'place-in' => 'hx-target', 'target-y' => 'hx-target', // রেসপন্স কোথায় বসবে
-        'swap'        => 'hx-swap', 'render' => 'hx-swap', 'replace-method' => 'hx-swap', 'insert' => 'hx-swap', 'placement' => 'hx-swap', 'swap-y' => 'hx-swap', // কিভাবে বসবে (innerHTML/outerHTML)
+        'target'      => 'hx-target', 'dest' => 'hx-target', 'into' => 'hx-target', 'output' => 'hx-target', 'place-in' => 'hx-target', 'target-y' => 'hx-target', // রেসপন্স কোথায় বসবে
+        'swap'        => 'hx-swap', 'replace-method' => 'hx-swap', 'insert' => 'hx-swap', 'placement' => 'hx-swap', 'swap-y' => 'hx-swap', // কিভাবে বসবে (innerHTML/outerHTML)
         'select'      => 'hx-select', 'pick' => 'hx-select', 'extract' => 'hx-select', 'filter-response' => 'hx-select', 'choose' => 'hx-select', 'select-y' => 'hx-select', // রেসপন্স থেকে নির্দিষ্ট অংশ নেওয়া
         'vals'        => 'hx-vals', 'values' => 'hx-vals', 'data-htmx' => 'hx-vals', 'params-json' => 'hx-vals', 'payload' => 'hx-vals', 'vals-y' => 'hx-vals', // রিকোয়েস্টে এক্সট্রা ডাটা পাঠানো
         'indicator'   => 'hx-indicator', 'loading' => 'hx-indicator', 'spinner' => 'hx-indicator', 'loader' => 'hx-indicator', 'busy' => 'hx-indicator', 'indicator-y' => 'hx-indicator', // লোডিং ইন্ডিকেটর
-        'push'        => 'hx-push-url', 'url' => 'hx-push-url', 'history-push' => 'hx-push-url', 'new-url' => 'hx-push-url', 'change-url' => 'hx-push-url', // ব্রাউজার URL আপডেট করা
+        'push'        => 'hx-push-url', 'history-push' => 'hx-push-url', 'new-url' => 'hx-push-url', 'change-url' => 'hx-push-url', // ব্রাউজার URL আপডেট করা
         'confirm'     => 'hx-confirm', 'ask' => 'hx-confirm', 'sure' => 'hx-confirm', 'verify' => 'hx-confirm', 'dialog' => 'hx-confirm', // কনফার্মেশন ডায়ালগ
         'boost'       => 'hx-boost', 'spa' => 'hx-boost', 'link-boost' => 'hx-boost', 'ajaxify' => 'hx-boost', 'preload-links' => 'hx-boost', // সাধারণ লিংককে Ajax এ রূপান্তর
         'disable'     => 'hx-disable', 'off' => 'hx-disable', 'ignore-htmx' => 'hx-disable', 'no-htmx' => 'hx-disable', // HTMX বন্ধ করা
@@ -118,14 +118,14 @@ class PHJS {
         'include'     => 'hx-include', 'with' => 'hx-include', 'send-also' => 'hx-include', 'combine' => 'hx-include', // অন্য ফর্মের ডাটা ইনক্লুড করা
         'inherit'     => 'hx-inherit', 'parent-attr' => 'hx-inherit', // প্যারেন্ট থেকে অ্যাট্রিবিউট নেওয়া
         'params'      => 'hx-params', 'fields' => 'hx-params', 'filter-params' => 'hx-params', 'only' => 'hx-params', // কোন প্যারামিটার যাবে তা ফিল্টার করা
-        'preserve'    => 'hx-preserve', 'keep' => 'hx-preserve', 'static' => 'hx-preserve', 'no-change' => 'hx-preserve', 'persist-dom' => 'hx-preserve', // কন্টেন্ট সোয়াপ না করা
+        'preserve'    => 'hx-preserve', 'keep' => 'hx-preserve', 'no-change' => 'hx-preserve', 'persist-dom' => 'hx-preserve', // কন্টেন্ট সোয়াপ না করা
         'prompt'      => 'hx-prompt', 'ask-input' => 'hx-prompt', 'input-dialog' => 'hx-prompt', // ইউজার থেকে ইনপুট নেওয়া
         'replace-url' => 'hx-replace-url', 'url-replace' => 'hx-replace-url', 'swap-url' => 'hx-replace-url', // URL রিপ্লেস করা (হিস্ট্রি ছাড়া)
         'request'     => 'hx-request', 'config' => 'hx-request', 'settings' => 'hx-request', 'req-cfg' => 'hx-request', // রিকোয়েস্ট কনফিগারেশন
         'select-oob'  => 'hx-select-oob', 'pick-oob' => 'hx-select-oob', 'extract-oob' => 'hx-select-oob', // OOB সিলেক্ট করা
         'swap-oob'    => 'hx-swap-oob', 'oob' => 'hx-swap-oob', 'out-of-band' => 'hx-swap-oob', 'external-swap' => 'hx-swap-oob', // অন্য এলিমেন্ট সোয়াপ করা
         'sync'        => 'hx-sync', 'queue' => 'hx-sync', 'coordinate' => 'hx-sync', 'wait-for' => 'hx-sync', 'serialize' => 'hx-sync', // রিকোয়েস্ট সিঙ্ক্রোনাইজেশন
-        'validate'    => 'hx-validate', 'check' => 'hx-validate', 'valid' => 'hx-validate', 'form-check' => 'hx-validate', // ভ্যালিডেশন ফোর্স করা
+        'check' => 'hx-validate', 'valid' => 'hx-validate', 'form-check' => 'hx-validate', // ভ্যালিডেশন ফোর্স করা
         'vars'        => 'hx-vars', // ভ্যারিয়েবল (Deprecated)
 
         // --- COMMON EXTENSIONS (জনপ্রিয় এক্সটেনশন শর্টকাট) ---
@@ -140,7 +140,7 @@ class PHJS {
         'after-swap'    => 'hx-on:htmx:after-swap', 'done' => 'hx-on:htmx:after-swap', 'swapped' => 'hx-on:htmx:after-swap', // সোয়াপ হওয়ার পর
         'before-swap'   => 'hx-on:htmx:before-swap', 'will-swap' => 'hx-on:htmx:before-swap', // সোয়াপ হওয়ার আগে
         'after-request' => 'hx-on:htmx:after-request', 'finished' => 'hx-on:htmx:after-request', 'complete' => 'hx-on:htmx:after-request', // রিকোয়েস্ট শেষ হলে
-        'before-request'=> 'hx-on:htmx:before-request', 'starting' => 'hx-on:htmx:before-request', 'begin' => 'hx-on:htmx:before-request', // রিকোয়েস্ট শুরুর আগে
+        'before-request'=> 'hx-on:htmx:before-request', 'starting' => 'hx-on:htmx:before-request', // রিকোয়েস্ট শুরুর আগে
         'config-request'=> 'hx-on:htmx:config-request', 'setup-req' => 'hx-on:htmx:config-request', // কনফিগ মডিফাই
         'load-error'    => 'hx-on:htmx:load-error', 'fail' => 'hx-on:htmx:load-error', 'err' => 'hx-on:htmx:load-error', // লোড এরর
         'send-error'    => 'hx-on:htmx:send-error', 'net-err' => 'hx-on:htmx:send-error', // নেটওয়ার্ক এরর
@@ -195,6 +195,19 @@ class PHJS {
         'resume'      => 'x-resume', 'persist-state' => 'x-resume', // State resume
         'paginate'    => 'x-paginate', 'infinite-scroll' => 'x-paginate', // Pagination
         'sortable'    => 'x-sortable', 'reorder-list' => 'x-sortable', // Sortable lists
+
+        // --- PHJS End-User App Utility Pack ---
+        'stream'           => 'ph-stream', 'stream-target' => 'ph-stream-target', 'stream-append' => 'ph-stream-append',
+        'job-poll'         => 'ph-job-poll', 'job-target' => 'ph-job-target', 'job-progress' => 'ph-job-progress',
+        'job-interval'     => 'ph-job-interval', 'job-toast' => 'ph-job-toast',
+        'copy-text'        => 'ph-copy', 'copy-target' => 'ph-copy-target', 'copied-label' => 'ph-copied-label', 'copy-toast' => 'ph-copy-toast',
+        'share-btn'        => 'ph-share', 'share-title' => 'ph-share-title', 'share-text' => 'ph-share-text', 'share-url' => 'ph-share-url',
+        'countdown'        => 'ph-countdown', 'countdown-format' => 'ph-countdown-format', 'countdown-enable' => 'ph-countdown-enable',
+        'mask'             => 'ph-mask',
+        'dirty-guard'      => 'ph-dirty-guard',
+        'infinite'         => 'ph-infinite', 'infinite-target' => 'ph-infinite-target', 'infinite-done' => 'ph-infinite-done',
+        'voice-input'      => 'ph-voice-input', 'voice-lang' => 'ph-voice-lang',
+        'speak'            => 'ph-speak', 'speak-lang' => 'ph-speak-lang',
     ];
 
     /**
@@ -272,7 +285,7 @@ class PHJS {
             $part = trim($part); 
             if (empty($part)) continue;
             
-            if (preg_match('/^([a-zA-Z0-9@\-_]+)\s*[:]\s*(.*)$/s', $part, $m)) {
+            if (preg_match('/^([a-zA-Z0-9@\-_.]+(?::[a-zA-Z0-9.\-_]+)?)\s*:\s*(.*)$/s', $part, $m)) {
                 $key = trim($m[1]); 
                 $val = trim($m[2]);
                 $attrKey = self::resolveKey($key);
@@ -288,7 +301,8 @@ class PHJS {
                             $isNum = is_numeric($v);
                             $isBool = in_array(strtolower($v), ['true', 'false', 'null']);                            
                             $vStr = ($isNum || $isBool) ? $v : "'".addslashes($v)."'";
-                            $obj[] = "{$k}: {$vStr}";
+                            $objKey = preg_match('/^[a-zA-Z_$][\w$]*$/', $k) ? $k : json_encode($k);
+                            $obj[] = "{$objKey}: {$vStr}";
                         }
                     }
                     $finalVal = "{ " . implode(', ', $obj) . " }";
@@ -510,6 +524,23 @@ class PHJS {
     public static function appXrInit(array $opts = []): string { return "APP.xr.init(".self::encodeFunction($opts).");"; }
     public static function appPwaEnable(array $opts = []): string { return "APP.enablePWA(".self::encodeFunction($opts).");"; }
     public static function appHydrate(): string { return "APP.hydrate();"; }
+    public static function appStream(string $url, array $opts = []): string { return "APP.stream.start(".self::encode($url).", ".self::encodeFunction($opts).")"; }
+    public static function appStreamPost(string $url, mixed $payload = null, array $opts = []): string { return "APP.stream.post(".self::encode($url).", ".self::encodeFunction($payload).", ".self::encodeFunction($opts).")"; }
+    public static function appStreamAbort(string $id): string { return "APP.stream.abort(".self::encode($id).");"; }
+    public static function appJobPoll(string $url, array $opts = []): string { return "APP.jobs.poll(".self::encode($url).", ".self::encodeFunction($opts).")"; }
+    public static function appJobStop(string $id): string { return "APP.jobs.stop(".self::encode($id).");"; }
+    public static function appCopy(string $textOrSelector, array $opts = []): string { return "APP.clipboard.copy(".self::encode($textOrSelector).", ".self::encodeFunction($opts).")"; }
+    public static function appShare(array $data = []): string { return "APP.share.open(".self::encodeFunction($data).")"; }
+    public static function appCountdown(string $selector, array $opts = []): string { return "APP.countdown.mount(".self::encode($selector).", ".self::encodeFunction($opts).")"; }
+    public static function appMask(string $selector, string $pattern): string { return "APP.mask.apply(".self::encode($selector).", ".self::encode($pattern).");"; }
+    public static function appDirtyGuard(string $selector = 'form', array $opts = []): string { return "APP.dirty.guard(".self::encode($selector).", ".self::encodeFunction($opts).")"; }
+    public static function appSpeechListen(array $opts = []): string { return "APP.speech.listen(".self::encodeFunction($opts).")"; }
+    public static function appSpeechSpeak(string $textOrSelector, array $opts = []): string { return "APP.speech.speak(".self::encode($textOrSelector).", ".self::encodeFunction($opts).")"; }
+    public static function appImageCompress(string|PHJSExpression $fileVar = 'file', array $opts = []): string {
+        $arg = $fileVar instanceof PHJSExpression ? (string)$fileVar : (function() use ($fileVar) { self::assertIdentifier($fileVar); return $fileVar; })();
+        return "APP.imageCompress($arg, ".self::encodeFunction($opts).")";
+    }
+    public static function appInfinite(string $sentinelSelector, array $opts = []): string { return "APP.infinite.mount(".self::encode($sentinelSelector).", ".self::encodeFunction($opts).")"; }
 
     // =================================================================
     // PART 2.5: TYPED JAVASCRIPT BUILDER (PHP -> modern JavaScript)
@@ -706,7 +737,7 @@ class PHJS {
     }
 
     public static function assign(string $target, mixed $value, string $operator = '='): string {
-        self::assertAssignable($target);
+        self::assertAssignable($target, false);
         if (!in_array($operator, ['=', '+=', '-=', '*=', '/=', '%=', '&&=', '||=', '??='], true)) {
             throw new InvalidArgumentException("Unsupported JavaScript assignment operator: {$operator}");
         }
@@ -735,7 +766,7 @@ class PHJS {
     }
 
     public static function construct(string $className, mixed ...$args): PHJSExpression {
-        self::assertCallable($className);
+        self::assertCallable($className, false);
         return self::expr('new ' . $className . '(' . implode(', ', array_map([self::class, 'encodeValue'], $args)) . ')');
     }
 
@@ -786,7 +817,8 @@ class PHJS {
     public static function switchBlock(mixed $test, array $cases, mixed $default = null): string {
         $parts = [];
         foreach ($cases as $case => $body) {
-            $parts[] = 'case ' . self::asExpression($case instanceof PHJSExpression ? $case : $case) . ":\n"
+            $caseExpr = is_int($case) ? (string) $case : self::asExpression($case);
+            $parts[] = 'case ' . $caseExpr . ":\n"
                 . self::indent(self::build($body), 2);
         }
         if ($default !== null) $parts[] = "default:\n" . self::indent(self::build($default), 2);
@@ -903,8 +935,8 @@ class PHJS {
         }
         if (is_string($value)) {
             // Backward compatibility for the builder's historical function-string input.
-            if (preg_match('/^\s*(?:async\s+)?function(?:\s*\*)?\b[\s\S]*}\s*$/', $value)
-                || preg_match('/^\s*(?:async\s+)?(?:\([^)]*\)|[a-zA-Z_$][\w$]*)\s*=>[\s\S]+$/', $value)) {
+            if (preg_match('/^\s*(?:async\s+)?function(?:\s*\*)?(?:\s+[a-zA-Z_$][\w$]*)?\s*\([^)]*\)\s*\{[\s\S]*\}\s*$/', $value)
+                || preg_match('/^\s*(?:async\s+)?(?:\([^)]*\)|[a-zA-Z_$][\w$]*)\s*=>\s*(?:\{[\s\S]*\}|[^\r\n;]+)\s*$/', $value)) {
                 return trim($value);
             }
             return self::jsonString($value);
@@ -1001,14 +1033,16 @@ class PHJS {
         }
     }
 
-    private static function assertCallable(string $callable): void {
-        if (!preg_match('/^[a-zA-Z_$][\w$]*(?:(?:\.|\?\.)[a-zA-Z_$][\w$]*)*$/', $callable)) {
+    private static function assertCallable(string $callable, bool $allowOptional = true): void {
+        $sep = $allowOptional ? '(?:\.|\?\.)' : '\.';
+        if (!preg_match('/^[a-zA-Z_$][\w$]*(?:' . $sep . '[a-zA-Z_$][\w$]*)*$/', $callable)) {
             throw new InvalidArgumentException("Invalid JavaScript callable/member path: {$callable}");
         }
     }
 
-    private static function assertAssignable(string $target): void {
-        if (!preg_match('/^[a-zA-Z_$][\w$]*(?:(?:\.|\?\.)[a-zA-Z_$][\w$]*|\[(?:\d+|[\'"][^\'"]+[\'"])\])*$/', $target)) {
+    private static function assertAssignable(string $target, bool $allowOptional = false): void {
+        $sep = $allowOptional ? '(?:\.|\?\.)' : '\.';
+        if (!preg_match('/^[a-zA-Z_$][\w$]*(?:' . $sep . '[a-zA-Z_$][\w$]*|\[(?:\d+|[\'"][^\'"]+[\'"])\])*$/', $target)) {
             throw new InvalidArgumentException("Invalid JavaScript assignment target: {$target}");
         }
     }
@@ -1071,6 +1105,8 @@ class PHJS {
             ['pattern' => '/^confirm\s+(.*)$/i', 'handler' => 'handleConfirm', 'priority' => 10],
             ['pattern' => '/^scroll\s+(?:to|until)\s+(.*)$/i', 'handler' => 'handleScroll', 'priority' => 11],
             ['pattern' => '/^(?:send\s+)?(get|post|put|delete|patch|fetch)(?:\s+request)?\s+(?:to\s+)?([\'"].*?[\'"]|\S+)(?:\s+(?:with|body|using|data)\s+(.+?))?(?:\s+then\s+(.*))?$/i', 'handler' => 'handleApiRequest', 'priority' => 20],
+            ['pattern' => '/^stream\s+(?:from\s+)?([\'"].*?[\'"]|\S+)(?:\s+(?:to|into)\s+([#\.\[][\w\-\[\]\="]+))?$/i', 'handler' => 'handleStream', 'priority' => 21],
+            ['pattern' => '/^poll\s+job\s+([\'"].*?[\'"]|\S+)(?:\s+(?:to|into)\s+([#\.\[][\w\-\[\]\="]+))?$/i', 'handler' => 'handleJobPoll', 'priority' => 22],
             ['pattern' => '/^(?:when|if|once)\s+(?:document|page|window|dom)\s+(?:ready|loaded)(?:\s+then\s+(.*))?$/i', 'handler' => 'handleDocReady', 'priority' => 25],
             ['pattern' => '/^(?:trigger|fire|emit)\s+([\'"]?[\w\-]+[\'"]?)\s+(?:on|at|for)\s+(.+)$/i', 'handler' => 'handleTriggerEvent', 'priority' => 26],
             ['pattern' => '/^(?:when|if|on)?\s*'.$event.'\s+(?:on|in|to|for)?\s*(.+?)(?:\s+(?:value|val|text|html))?(?:\s+then\s+(.*))?$/i', 'handler' => 'handleEvents', 'priority' => 30],
@@ -1084,9 +1120,14 @@ class PHJS {
             ['pattern' => '/^(add|remove|toggle|switch)\s+(?:class\s+)?([\w\-\s]+)\s+(?:to|on|from|of)\s+(.*)$/i', 'handler' => 'handleClasses', 'priority' => 60],
             ['pattern' => '/^(hide|show|toggle|remove|delete|empty|clear)\s+(.+)$/i', 'handler' => 'handleDomEffects', 'priority' => 61],
             ['pattern' => '/^(highlight|blink|shake|pulse|slide|zoom|fade)\s+(.*)$/i', 'handler' => 'handleDomAnimations', 'priority' => 62],
+            ['pattern' => '/^countdown\s+(\d+)\s*(?:s|sec|seconds?)?(?:\s+(?:on|in|to)\s+([#\.\[][\w\-\[\]\="]+))?(?:\s+(?:and\s+)?enable\s+([#\.\[][\w\-\[\]\="]+))?$/i', 'handler' => 'handleCountdown', 'priority' => 63],
+            ['pattern' => '/^mask\s+([#\.\[][\w\-\[\]\="]+)\s+(?:as|with)\s+([\'"]?[\w\-\*:\/]+[\'"]?)$/i', 'handler' => 'handleMask', 'priority' => 64],
+            ['pattern' => '/^guard\s+(?:dirty|unsaved)\s+(?:on\s+)?([#\.\[][\w\-\[\]\="]+|form)$/i', 'handler' => 'handleDirtyGuard', 'priority' => 65],
             ['pattern' => '/^(let|var|const|remember|store)\s+(\w+)\s*(?:as|=|is|to)\s*(.+)$/i', 'handler' => 'handleVariables', 'priority' => 70],
             ['pattern' => '/^(increase|decrease|add|subtract)\s+(\w+|\S+)\s*(?:by|with)?\s*(.+)$/i', 'handler' => 'handleMathOp', 'priority' => 71],
             ['pattern' => '/^get\s+(text|html|value|val|property)\s+of\s+(.*?)\s+(?:save|store|keep)\s+as\s+(\w+)$/i', 'handler' => 'handleExtraction', 'priority' => 75],
+            ['pattern' => '/^(listen|voice\s+input)(?:\s+(?:into|to)\s+([#\.\[][\w\-\[\]\="]+))?(?:\s+in\s+([\w\-]+))?$/i', 'handler' => 'handleSpeech', 'priority' => 78],
+            ['pattern' => '/^speak\s+(.+?)(?:\s+in\s+([\w\-]+))?$/i', 'handler' => 'handleSpeech', 'priority' => 79],
             ['pattern' => '/^(?:vibrate|share|copy|fullscreen|pwa|install)\s+(.*)$/i', 'handler' => 'handleHardwareSystem', 'priority' => 80],
             ['pattern' => '/^(play|pause|stop|mute|unmute)\s+(?:video|audio|media)(?:\s+in)?\s+(.*)$/i', 'handler' => 'handleMediaControl', 'priority' => 85],
             ['pattern' => '/^(submit|clear|reset|validate|check)\s+(?:form)?\s+(.*)$/i', 'handler' => 'handleFormAction', 'priority' => 90],
@@ -1267,10 +1308,43 @@ class PHJS {
         if ($type==='session') return "let $var = sessionStorage.getItem($key);";
         return "let $var = document.cookie.split('; ').find(row => row.startsWith($key + '='))?.split('=')[1];";
     }
+    private static function handleStream($m) {
+        $url = trim($m[1], "'\""); $target = isset($m[2]) && $m[2] !== '' ? trim($m[2]) : null;
+        return self::appStream($url, $target ? ['target' => $target] : []) . ';';
+    }
+    private static function handleJobPoll($m) {
+        $url = trim($m[1], "'\""); $target = isset($m[2]) && $m[2] !== '' ? trim($m[2]) : null;
+        return self::appJobPoll($url, $target ? ['target' => $target] : []) . ';';
+    }
+    private static function handleCountdown($m) {
+        $sec = (int)$m[1];
+        $sel = isset($m[2]) && $m[2] !== '' ? trim($m[2]) : '#countdown';
+        $opts = ['seconds' => $sec];
+        if (!empty($m[3])) $opts['enable'] = trim($m[3]);
+        return self::appCountdown($sel, $opts) . ';';
+    }
+    private static function handleMask($m) {
+        return self::appMask(trim($m[1]), trim($m[2], "'\""));
+    }
+    private static function handleDirtyGuard($m) {
+        return self::appDirtyGuard(trim($m[1])) . ';';
+    }
+    private static function handleSpeech($m) {
+        $cmd = strtolower(trim($m[1]));
+        if ($cmd === 'listen' || str_starts_with($cmd, 'voice')) {
+            $opts = [];
+            if (!empty($m[2])) $opts['target'] = trim($m[2]);
+            if (!empty($m[3])) $opts['lang'] = trim($m[3]);
+            return self::appSpeechListen($opts) . ';';
+        }
+        $opts = !empty($m[2]) ? ['lang' => trim($m[2])] : [];
+        return self::appSpeechSpeak(trim($m[1], "'\""), $opts) . ';';
+    }
     private static function handleFuzzyIntent($m) {
-        $s = strtolower($m[1]);
-        if (str_contains($s, 'toast')) return self::appToast(trim(str_replace('toast','',$s)));
-        if (str_contains($s, 'modal')) return self::appModal(trim(str_replace(['modal','open','show'],'',$s)));
+        $raw = $m[1];
+        $s = strtolower($raw);
+        if (str_contains($s, 'toast')) return self::appToast(trim((string) preg_replace('/\btoast\b/i', '', $raw)));
+        if (str_contains($s, 'modal')) return self::appModal(trim((string) preg_replace('/\b(?:modal|open|show)\b/i', '', $raw)));
         if (str_contains($s, 'reload') || str_contains($s, 'refresh')) return "window.location.reload();";
         if (str_contains($s, 'go back')) return "window.history.back();";
         if (str_contains($s, 'go forward')) return "window.history.forward();";
@@ -1310,18 +1384,21 @@ class PHJS {
         if (in_array(strtolower($v), ['true','false','null','undefined'])) return strtolower($v);
         if (preg_match('/^[a-zA-Z_\$][\w\$]*(\.[a-zA-Z_\$][\w\$]*)+$/', $v)) return $v;
         if (is_numeric($v) || preg_match('/^[\'"].*[\'"]$/', $v) || in_array($v, self::$memory)) return $v;
-        if (preg_match('/^[#\.\[]/', $v)) return "(document.querySelector('$v')?.value || document.querySelector('$v')?.innerText || '')";
+        if (preg_match('/^[#\.\[]/', $v)) {
+            $safeSel = addcslashes($v, "'\\");
+            return "(document.querySelector('{$safeSel}')?.value || document.querySelector('{$safeSel}')?.innerText || '')";
+        }
         return "'".addslashes($v)."'";
     }
 
     private static function mapSelector(string $s): string {
         $s = trim($s); if (in_array(strtolower($s), ['it','this'])) return 'it';
-        if (preg_match('/^all\s+(.*)$/i', $s, $m)) return $m[1];
+        if (preg_match('/^all\s+(.*)$/i', $s, $m)) return addcslashes(trim($m[1]), "'\\");
         if (preg_match('/^(parent|next|prev)\s+of\s+(.+)$/i', $s, $m)) {
-            $base = self::mapSelector($m[2]);
+            $base = addcslashes(self::mapSelector($m[2]), "'\\");
             return match(strtolower($m[1])) { 'parent'=>"document.querySelector('$base')?.parentElement", 'next'=>"document.querySelector('$base')?.nextElementSibling", 'prev'=>"document.querySelector('$base')?.previousElementSibling" };
         }
-        return $s;
+        return addcslashes($s, "'\\");
     }
 
     private static function mapDomProperty(string $p): string {

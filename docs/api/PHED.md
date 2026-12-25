@@ -1,7 +1,7 @@
 # PHED API
 
 Source: `library/PHED.php`  
-SHA-256: `ae43014ef16868809ff9b8cdf03c567fb4f46cc36d8fb49a337c011ab9b03f75`
+SHA-256: `488f30f1a181e79437ee0b1e2b89b9589f580806535ade39193a1f58bd70ebc0`
 
 Classes: `PHED`
 

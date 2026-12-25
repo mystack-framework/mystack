@@ -124,6 +124,7 @@ class PHVD
         'confirmed' => 'validateConfirmed',
         'unique' => 'validateUnique',
         'exist' => 'validateExist',
+        'exists' => 'validateExists',
         'in' => 'validateIn',
         'not_in' => 'validateNotIn',
         'distinct' => 'validateDistinct',
@@ -319,6 +320,9 @@ class PHVD
         'url_https' => 'The :field must be a valid HTTPS URL.',
     ];
 
+    private static bool $activeSeparateMode = false;
+    private static string $activeFieldName = '';
+
     public static function check(array $rules, array|bool|null $data = null, bool $debug = false): array
     {
         // --- Flexible Debug Parameter Handling ---
@@ -333,16 +337,30 @@ class PHVD
         }
 
         $tasks = [];
+        self::$activeSeparateMode = ($data !== null);
         // --- Auto-detect mode and normalize validation tasks ---
         if ($data !== null) { // Separate Data Mode (e.g., check($rules, $data))
             if ($debug)
                 echo "<strong>Mode: Separate Data & Rules</strong>\n";
             $data = array_merge($data, $_FILES); // Include file uploads
             foreach ($rules as $field_name => $config) {
-                $path = $config[0] ?? $field_name;
-                $rule_string = $config[1] ?? '';
+                if (is_string($config)) {
+                    $path = $field_name;
+                    $rule_string = $config;
+                } elseif (is_array($config)) {
+                    if (array_key_exists(1, $config)) {
+                        $path = $config[0] ?? $field_name;
+                        $rule_string = $config[1] ?? '';
+                    } else {
+                        $path = $field_name;
+                        $rule_string = $config[0] ?? '';
+                    }
+                } else {
+                    $path = $field_name;
+                    $rule_string = '';
+                }
 
-                $found_paths = self::expandWildcardPath($path, $data);
+                $found_paths = self::expandWildcardPath((string) $path, $data);
                 foreach ($found_paths as $concrete_path => $value) {
                     $tasks[$concrete_path] = ['value' => $value, 'rules' => $rule_string, 'original_field' => $field_name];
                 }
@@ -351,7 +369,11 @@ class PHVD
             if ($debug)
                 echo "<strong>Mode: Embedded Data</strong>\n";
             foreach ($rules as $field_name => $config) {
-                $tasks[$field_name] = ['value' => $config[0] ?? null, 'rules' => $config[1] ?? '', 'original_field' => $field_name];
+                $tasks[$field_name] = [
+                    'value' => is_array($config) ? ($config[0] ?? null) : null,
+                    'rules' => is_array($config) ? ($config[1] ?? '') : (string) $config,
+                    'original_field' => $field_name,
+                ];
             }
         }
 
@@ -368,8 +390,9 @@ class PHVD
         // --- Perform validation on the normalized tasks ---
         foreach ($tasks as $field_path => $task) {
             $value = $task['value'];
-            $field_rules = is_array($task['rules']) ? $task['rules'] : explode('|', $task['rules']);
+            $field_rules = is_array($task['rules']) ? $task['rules'] : explode('|', (string) $task['rules']);
             $original_field = $task['original_field'];
+            self::$activeFieldName = (string) $field_path;
 
             if ($debug)
                 echo "\n<hr><strong>Validating Field: '{$original_field}'</strong> (Path: '{$field_path}')\n";
@@ -378,7 +401,7 @@ class PHVD
             if ($debug)
                 echo "   - Rules: " . implode('|', $field_rules) . "\n";
 
-            if (in_array('nullable', $field_rules) && self::isEmpty($value)) {
+            if (in_array('nullable', $field_rules, true) && self::isEmpty($value)) {
                 if ($debug)
                     echo "   <span style='color: #00ffc5;'>- Rule 'nullable' matched. Skipping further validation.</span>\n";
                 $count = count($field_rules);
@@ -514,10 +537,19 @@ class PHVD
         }
 
         $paths = [];
-        // Split the path at the first wildcard.
-        $key_parts = explode('.*.', $path, 2);
-        $prefix = $key_parts[0];
-        $suffix = $key_parts[1] ?? null;
+        // Split the path at the first wildcard (handling trailing '.*' too).
+        if (str_contains($path, '.*.')) {
+            $key_parts = explode('.*.', $path, 2);
+            $prefix = $key_parts[0];
+            $suffix = $key_parts[1] ?? null;
+        } elseif (str_ends_with($path, '.*')) {
+            $prefix = substr($path, 0, -2);
+            $suffix = null;
+        } else {
+            $key_parts = explode('*', $path, 2);
+            $prefix = rtrim($key_parts[0], '.');
+            $suffix = ltrim($key_parts[1] ?? '', '.') ?: null;
+        }
 
         // Get the array segment that the wildcard applies to.
         $items = self::data_get($data, $prefix);
@@ -574,7 +606,11 @@ class PHVD
         $params = [];
         if (strpos($rule, ':') !== false) {
             [$rule_name, $param_string] = explode(':', $rule, 2);
-            $params = explode(',', $param_string);
+            if ($rule_name === 'regex' || $rule_name === 'not_regex') {
+                $params = [$param_string];
+            } else {
+                $params = explode(',', $param_string);
+            }
         } else {
             $rule_name = $rule;
         }
@@ -661,29 +697,38 @@ class PHVD
     {
         if (!class_exists('PHDB'))
             return false;
+        self::assertDatabaseIdentifier((string) ($p[0] ?? ''));
+        self::assertDatabaseIdentifier((string) ($p[1] ?? ''));
         return !empty(PHDB::select($p[0], $p[1], [$p[1] => $v]));
     }
     private static function validateUnused($v, $p): bool
     {
         if (!class_exists('PHDB'))
             return false;
-        $rows = PHDB::select($p[0], $p[1] . ($p[2] ?? '' ? ',' . ($p[3] ?? 'id') : ''), [$p[1] => $v]);
+        self::assertDatabaseIdentifier((string) ($p[0] ?? ''));
+        self::assertDatabaseIdentifier((string) ($p[1] ?? ''));
+        $colId = (string) ($p[3] ?? 'id');
+        if (isset($p[2])) {
+            self::assertDatabaseIdentifier($colId);
+        }
+        $rows = PHDB::select($p[0], $p[1] . (isset($p[2]) && $p[2] !== '' ? ',' . $colId : ''), [$p[1] => $v]);
         if (empty($rows))
             return true;
         if (isset($p[2]) && isset($rows[0])) {
-            $colId = $p[3] ?? 'id';
             return isset($rows[0][$colId]) && $rows[0][$colId] == $p[2];
         }
         return false;
     }
     private static function validateConfirmed($value, $params, $all_validations): bool
     {
-        $current_field_name = null;
-        foreach ($all_validations as $name => $config) {
-            $rules = is_array($config[1]) ? $config[1] : explode('|', $config[1]);
-            if ($config[0] === $value && (in_array('confirmed', $rules) || str_starts_with(current(array_filter($rules, fn($r) => str_starts_with($r, 'confirmed:'))), 'confirmed:'))) {
-                $current_field_name = $name;
-                break;
+        $current_field_name = self::$activeFieldName !== '' ? self::$activeFieldName : null;
+        if ($current_field_name === null && !self::$activeSeparateMode) {
+            foreach ($all_validations as $name => $config) {
+                $rules = is_array($config[1] ?? null) ? $config[1] : explode('|', (string) ($config[1] ?? ''));
+                if (($config[0] ?? null) === $value && (in_array('confirmed', $rules, true) || str_starts_with((string) current(array_filter($rules, fn($r) => str_starts_with($r, 'confirmed:'))), 'confirmed:'))) {
+                    $current_field_name = $name;
+                    break;
+                }
             }
         }
         if ($current_field_name === null)
@@ -694,8 +739,9 @@ class PHVD
         } else {
             $common_suffixes = ['_confirmation', '_confirm', '_retype', '_re_enter'];
             foreach ($common_suffixes as $suffix) {
-                if (isset($all_validations[$current_field_name . $suffix])) {
-                    $confirmation_field_name = $current_field_name . $suffix;
+                $candidate = $current_field_name . $suffix;
+                if (self::$activeSeparateMode ? (self::data_get($all_validations, $candidate) !== null) : array_key_exists($candidate, $all_validations)) {
+                    $confirmation_field_name = $candidate;
                     break;
                 }
             }
@@ -748,16 +794,18 @@ class PHVD
             if (!class_exists('PHDB')) {
                 throw new PhvdInternalException("PHDB class not found for 'exist:db' rule.");
             }
+            self::assertDatabaseIdentifier((string) $params[0]);
+            self::assertDatabaseIdentifier((string) $params[1]);
             return PHDB::count($params[0], [$params[1] => $value]) > 0;
         }
-        $char_set_key = strtolower($first_param);
-        $regex = null;
-        if (isset(self::CHAR_SETS[$char_set_key])) {
-            $regex = '/[' . self::CHAR_SETS[$char_set_key][0] . ']/';
-        } else {
-            $regex = '/[' . preg_quote($first_param, '/') . ']/';
+        if (!is_scalar($value)) {
+            return false;
         }
-        return (bool) preg_match($regex, $value);
+        $char_set_key = strtolower((string) $first_param);
+        if (isset(self::CHAR_SETS[$char_set_key])) {
+            return (bool) preg_match('/[' . self::CHAR_SETS[$char_set_key][0] . ']/', (string) $value);
+        }
+        return strpbrk((string) $value, (string) $first_param) !== false;
     }
 
     // Size & Comparison
@@ -810,39 +858,42 @@ class PHVD
     // String & Format
     private static function validateAlpha($value): bool
     {
-        return preg_match('/^[a-zA-Z]+$/', $value);
+        return is_string($value) && preg_match('/^[a-zA-Z]+\z/', $value) === 1;
     }
     private static function validateAlphaNum($value): bool
     {
-        return preg_match('/^[a-zA-Z0-9]+$/', $value);
+        return (is_string($value) || is_int($value)) && preg_match('/^[a-zA-Z0-9]+\z/', (string) $value) === 1;
     }
     private static function validateAlphaDash($value): bool
     {
-        return preg_match('/^[a-zA-Z0-9_-]+$/', $value);
+        return (is_string($value) || is_int($value)) && preg_match('/^[a-zA-Z0-9_-]+\z/', (string) $value) === 1;
     }
     private static function validateAlphaSpace($value): bool
     {
-        return preg_match('/^[a-zA-Z\s]+$/', $value);
+        return is_string($value) && preg_match('/^[a-zA-Z\s]+\z/', $value) === 1;
     } // Full Name এর জন্য
     private static function validateDigits($value, $params): bool
     {
-        return preg_match('/^[0-9]{' . ($params[0] ?? 0) . '}$/', $value);
+        $len = max(0, (int) ($params[0] ?? 0));
+        return (is_string($value) || is_int($value)) && preg_match('/^[0-9]{' . $len . '}\z/', (string) $value) === 1;
     } // OTP, PIN
     private static function validateDigitsBetween($value, $params): bool
     {
-        return preg_match('/^[0-9]{' . ($params[0] ?? 0) . ',' . ($params[1] ?? 0) . '}$/', $value);
+        $min = max(0, (int) ($params[0] ?? 0));
+        $max = max($min, (int) ($params[1] ?? 0));
+        return (is_string($value) || is_int($value)) && preg_match('/^[0-9]{' . $min . ',' . $max . '}\z/', (string) $value) === 1;
     }
     private static function validateUsername($value): bool
     {
-        return preg_match('/^[a-zA-Z0-9_]{3,20}$/', $value);
+        return is_string($value) && preg_match('/^[a-zA-Z0-9_]{3,20}\z/', $value) === 1;
     } // Standard Username
     private static function validateBase64($value): bool
     {
-        return preg_match('/^[a-zA-Z0-9\/\r\n+]*={0,2}$/', $value) && base64_decode($value, true) !== false;
+        return is_string($value) && preg_match('/^[a-zA-Z0-9\/\r\n+]*={0,2}\z/', $value) === 1 && base64_decode($value, true) !== false;
     }
     private static function validateUlid($value): bool
     {
-        return preg_match('/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i', $value);
+        return is_string($value) && preg_match('/^[0-7][0-9A-HJKMNP-TV-Z]{25}\z/i', $value) === 1;
     }
     private static function validateRequiredWith($value, $params, $tasks): bool
     {
@@ -862,7 +913,10 @@ class PHVD
     }
     private static function validateActiveUrl($value): bool
     {
-        return checkdnsrr(parse_url($value, PHP_URL_HOST));
+        if (!is_string($value) || $value === '') return false;
+        $host = parse_url($value, PHP_URL_HOST);
+        if (!is_string($host) || $host === '') return false;
+        return checkdnsrr($host, 'A') || checkdnsrr($host, 'AAAA') || checkdnsrr($host, 'MX');
     }
     private static function validateIp($value): bool
     {
@@ -878,7 +932,12 @@ class PHVD
     }
     private static function validateDomain($v, $p): bool
     {
-        return in_array(strtolower(preg_replace('/^www\./', '', filter_var($v, FILTER_VALIDATE_EMAIL) ? substr(strrchr($v, '@'), 1) : parse_url(preg_match('#^https?://#', $v) ? $v : "http://{$v}", PHP_URL_HOST))), array_map('strtolower', $p));
+        if (!is_string($v) || $v === '') return false;
+        $host = filter_var($v, FILTER_VALIDATE_EMAIL)
+            ? substr((string) strrchr($v, '@'), 1)
+            : parse_url(preg_match('#^https?://#i', $v) ? $v : "http://{$v}", PHP_URL_HOST);
+        if (!is_string($host) || $host === '') return false;
+        return in_array(strtolower((string) preg_replace('/^www\./i', '', $host)), array_map('strtolower', $p), true);
     }
     private static function validatePasswordLevel($v, $p): bool
     {
@@ -904,7 +963,7 @@ class PHVD
     }
     private static function validateSlug($v): bool
     {
-        return preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $v);
+        return is_string($v) && preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*\z/', $v) === 1;
     }
     private static function validateColor($v, $p): bool
     {
@@ -938,24 +997,25 @@ class PHVD
     }
     private static function validateCreditCard($v): bool
     {
-        $v = preg_replace('/\D/', '', $v);
+        if (!is_scalar($v)) return false;
+        $v = preg_replace('/\D/', '', (string) $v);
         $sum = 0;
         $len = strlen($v);
         $parity = $len % 2;
         for ($i = $len - 1; $i >= 0; $i--) {
-            $digit = $v[$i];
-            if (!$parity == ($i % 2)) {
+            $digit = (int) $v[$i];
+            if ($parity === ($i % 2)) {
                 $digit *= 2;
                 if ($digit > 9)
                     $digit -= 9;
             }
             $sum += $digit;
         }
-        return ($sum % 10 == 0) && $len >= 13;
+        return ($sum % 10 === 0) && $len >= 13;
     }
     private static function validateEncrypted($v): bool
     {
-        return base64_encode(base64_decode($v, true)) === $v;
+        return is_string($v) && $v !== '' && base64_encode((string) base64_decode($v, true)) === $v;
     }
     private static function validateLatLong($v): bool
     {
@@ -963,7 +1023,8 @@ class PHVD
             $v = explode(',', $v);
         if (!is_array($v) || count($v) !== 2)
             return false;
-        return preg_match('/^[-]?(([0-8]?[0-9])\.(\d+))|(90(\.0+)?)$/', trim($v[0])) && preg_match('/^[-]?((((1[0-7][0-9])|([0-9]?[0-9]))\.(\d+))|180(\.0+)?)$/', trim($v[1]));
+        return preg_match('/^[-]?((([0-8]?[0-9])\.(\d+))|(90(\.0+)?))\z/', trim((string) $v[0])) === 1
+            && preg_match('/^[-]?((((1[0-7][0-9])|([0-9]?[0-9]))\.(\d+))|(180(\.0+)?))\z/', trim((string) $v[1])) === 1;
     }
     private static function validateExtension($v, $p): bool
     {
@@ -975,27 +1036,27 @@ class PHVD
     }
     private static function validateCurrency($v): bool
     {
-        return preg_match('/^[A-Z]{3}$/', strtoupper($v));
+        return is_string($v) && preg_match('/^[A-Z]{3}\z/', strtoupper($v)) === 1;
     }
     private static function validatePrice($v): bool
     {
-        return preg_match('/^\d+(\.\d{1,2})?$/', $v);
+        return (is_string($v) || is_numeric($v)) && preg_match('/^\d+(\.\d{1,2})?\z/', (string) $v) === 1;
     }
     private static function validateMacAddress($value): bool
     {
-        return filter_var($value, FILTER_VALIDATE_MAC);
+        return (bool) filter_var($value, FILTER_VALIDATE_MAC);
     }
     private static function validateUuid($value): bool
     {
-        return preg_match('/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i', $value);
+        return is_string($value) && preg_match('/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}\z/i', $value) === 1;
     }
     private static function validateRegex($value, $params): bool
     {
-        return preg_match($params[0], $value);
+        return is_scalar($value) && !empty($params[0]) && @preg_match($params[0], (string) $value) === 1;
     }
     private static function validateNotRegex($value, $params): bool
     {
-        return !preg_match($params[0], $value);
+        return is_scalar($value) && !empty($params[0]) && @preg_match($params[0], (string) $value) === 0;
     }
     private static function validateStartsWith($value, $params): bool
     {
@@ -1024,19 +1085,27 @@ class PHVD
     }
     private static function validateBefore($value, $params): bool
     {
-        return strtotime($value) < strtotime($params[0]);
+        $a = strtotime((string) $value);
+        $b = strtotime((string) ($params[0] ?? ''));
+        return $a !== false && $b !== false && $a < $b;
     }
     private static function validateAfter($value, $params): bool
     {
-        return strtotime($value) > strtotime($params[0]);
+        $a = strtotime((string) $value);
+        $b = strtotime((string) ($params[0] ?? ''));
+        return $a !== false && $b !== false && $a > $b;
     }
     private static function validateBeforeOrEqual($value, $params): bool
     {
-        return strtotime($value) <= strtotime($params[0]);
+        $a = strtotime((string) $value);
+        $b = strtotime((string) ($params[0] ?? ''));
+        return $a !== false && $b !== false && $a <= $b;
     }
     private static function validateAfterOrEqual($value, $params): bool
     {
-        return strtotime($value) >= strtotime($params[0]);
+        $a = strtotime((string) $value);
+        $b = strtotime((string) ($params[0] ?? ''));
+        return $a !== false && $b !== false && $a >= $b;
     }
     private static function validateTimezone($value): bool
     {
@@ -1046,7 +1115,12 @@ class PHVD
     // Field Comparison
     private static function findValue(string $field_name, array $all_validations)
     {
-        return $all_validations[$field_name][0] ?? null;
+        if (self::$activeSeparateMode) {
+            return self::data_get($all_validations, $field_name);
+        }
+        return (is_array($all_validations[$field_name] ?? null))
+            ? ($all_validations[$field_name][0] ?? null)
+            : ($all_validations[$field_name] ?? null);
     }
     private static function validateSame($value, $params, $all): bool
     {
@@ -1067,16 +1141,18 @@ class PHVD
         self::assertDatabaseIdentifier($table);
         self::assertDatabaseIdentifier($column);
         $except_id = $params[2] ?? null;
-        $query = "SELECT COUNT(*) as count FROM `{$table}` WHERE `{$column}` = ?";
-        $bindings = [$value];
-        if ($except_id) {
-            $except_column = $params[3] ?? 'id';
-            self::assertDatabaseIdentifier($except_column);
-            $query .= " AND `{$except_column}` != ?";
-            $bindings[] = $except_id;
+        if (!$except_id) {
+            return PHDB::count($table, [$column => $value]) === 0;
         }
-        $result = PHDB::query($query, $bindings);
-        return ($result[0]['count'] ?? 1) === 0;
+        $except_column = $params[3] ?? 'id';
+        self::assertDatabaseIdentifier($except_column);
+        $driver = strtolower((string) (PHDB::$driver ?? 'mysqli'));
+        $qId = static fn(string $id): string => $driver === 'mysqli'
+            ? ('`' . str_replace('`', '', $id) . '`')
+            : ('"' . str_replace('"', '', $id) . '"');
+        $query = "SELECT COUNT(*) as count FROM " . $qId($table) . " WHERE " . $qId($column) . " = ? AND " . $qId($except_column) . " != ?";
+        $result = PHDB::query($query, [$value, $except_id]);
+        return ((int) ($result[0]['count'] ?? 1)) === 0;
     }
     private static function validateExists($value, $params): bool
     {
@@ -1257,16 +1333,16 @@ class PHVD
             '/\bUPDATE\b\s+.*\bSET\b/i',
             '/(?<!\w)OR\s+(?:\d+=\d+|\'\d+\'=\'\d+\'|"\d+"="\d+")/i', // Basic tautologies
             '/--\s*$/', // SQL comment at end
-            '/\/\*.*\*\//U', // Block comment
+            '/\/\*[\s\S]{0,4096}?\*\//', // Block comment (bounded)
             '/;\s*$/', // Trailing semicolon
             '/\bEXEC\b\s*\(/i', // Execution
             '/\bSLEEP\b\s*\(/i', // Time-based blind SQLi
 
             // XSS & HTML Injection
-            '/<script\b[^>]*>.*?<\/script>/is',
+            '/<script\b/i',
             '/javascript\s*:/i',
             '/vbscript\s*:/i',
-            '/on\w+\s*=\s*(["\']).*?\1/i', // Inline JS events
+            '/(?:^|[\s\/])on[a-z]+\s*=/i', // Inline JS events
             '/<iframe\b/i',
             '/<object\b/i',
             '/<embed\b/i',
@@ -1315,7 +1391,7 @@ class PHVD
     }
     private static function validateAscii($value): bool
     {
-        return is_string($value) && preg_match('/^[\x00-\x7F]*$/', $value) === 1;
+        return is_string($value) && preg_match('/^[\x00-\x7F]*\z/', $value) === 1;
     }
     private static function validateUtf8($value): bool
     {
@@ -1323,11 +1399,11 @@ class PHVD
     }
     private static function validateHex($value): bool
     {
-        return is_string($value) && preg_match('/^(0x)?[0-9a-fA-F]+$/', $value) === 1;
+        return is_string($value) && preg_match('/^(0x)?[0-9a-fA-F]+\z/', $value) === 1;
     }
     private static function validateName($value): bool
     {
-        return is_string($value) && preg_match('/^[\p{L}]+(?:[\s\'.-]+[\p{L}]+)*$/u', $value) === 1;
+        return is_string($value) && preg_match('/^[\p{L}]+(?:[\s\'.-]+[\p{L}]+)*\z/u', $value) === 1;
     }
     private static function validateBengali($value): bool
     {
@@ -1354,11 +1430,11 @@ class PHVD
     }
     private static function validateEven($value): bool
     {
-        return is_numeric($value) && ((int) $value % 2) === 0;
+        return is_numeric($value) && floor((float) $value) == (float) $value && ((int) $value % 2) === 0;
     }
     private static function validateOdd($value): bool
     {
-        return is_numeric($value) && ((int) $value % 2) !== 0;
+        return is_numeric($value) && floor((float) $value) == (float) $value && ((int) $value % 2) !== 0;
     }
     private static function validateDecimal($value, $params): bool
     {
@@ -1366,7 +1442,7 @@ class PHVD
             return false;
         }
         $string = (string) $value;
-        if (!preg_match('/^-?\d+(?:\.(\d+))?$/', $string, $m)) {
+        if (!preg_match('/^-?\d+(?:\.(\d+))?\z/', $string, $m)) {
             return false;
         }
         $decimals = isset($m[1]) ? strlen($m[1]) : 0;
@@ -1380,11 +1456,11 @@ class PHVD
     }
     private static function validateTime($value): bool
     {
-        return is_string($value) && preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', $value) === 1;
+        return is_string($value) && preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?\z/', $value) === 1;
     }
     private static function validateTimestamp($value): bool
     {
-        return is_numeric($value) && preg_match('/^\d{1,11}$/', (string) $value) === 1;
+        return is_numeric($value) && preg_match('/^\d{1,11}\z/', (string) $value) === 1;
     }
     private static function validateDateEquals($value, $params): bool
     {
@@ -1457,11 +1533,11 @@ class PHVD
     }
     private static function validateDataUri($value): bool
     {
-        return is_string($value) && preg_match('~^data:[-a-zA-Z0-9!#$&^_.+/]+;base64,[A-Za-z0-9+/\r\n]*={0,2}$~', $value) === 1;
+        return is_string($value) && preg_match('~^data:[-a-zA-Z0-9!#$&^_.+/]+;base64,[A-Za-z0-9+/\r\n]*={0,2}\z~', $value) === 1;
     }
     private static function validateCsv($value): bool
     {
-        return is_string($value) && preg_match('/^[^,]+(?:,[^,]+)*$/', $value) === 1;
+        return is_string($value) && preg_match('/^[^,]+(?:,[^,]+)*\z/', $value) === 1;
     }
     private static function validateUrlHttps($value): bool
     {

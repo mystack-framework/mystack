@@ -1,15 +1,23 @@
 # PHCD API
 
 Source: `library/PHCD.php`  
-SHA-256: `9dc1470e140b62ba2d8dcbf31fc17f52ba79cb9ac3639f19f82e59d9f28d5689`
+SHA-256: `1d7cc7417b164728b6ba91d3fbcbee0584b6e398a95d2f8716eb199c51830243`
 
 Classes: `PHCD`
 
 ## Public methods
 
-### `static initialize($state = '/cdn', $css = __DIR__ . '/../src/css/', $js = __DIR__ . '/../src/js/', ?callable $authorize = null)`
+### `static setAuthorize(?callable $callback): void`
 
-Initializes the PHCD class with custom paths and state.
+See executable source and call sites for the behavioral contract.
+
+### `static renderWebUI(string $apiBase = ''): string`
+
+Renders the web UI for interacting with the CDN.
+
+### `static webUI(string $apiBase = '')`
+
+See executable source and call sites for the behavioral contract.
 
 ### `static handleRequest()`
 
