@@ -3207,6 +3207,8 @@ final class MyStackConsoleKernel {
 
     private static function aiImport(array $args, array $options): int {
         ensureFrameworkRuntime();
+        @ini_set('memory_limit', '1024M');
+        @set_time_limit(0);
         $target = trim((string) ($args[0] ?? ''));
         if ($target === '' || str_contains($target, "\0")) {
             error('Usage: php mystack ai:import <file_or_dir> [--ns=default] [--reset]');
@@ -3220,14 +3222,32 @@ final class MyStackConsoleKernel {
         $ns = trim((string) ($options['ns'] ?? 'default')) ?: 'default';
         $reset = !empty($options['reset']);
         $ai = PHAI::local($ns);
-        $files = is_dir($resolved)
+        $isDir = is_dir($resolved);
+        $files = $isDir
             ? array_values(array_filter(glob($resolved . '/*') ?: [], static fn($f) => is_file($f) && in_array(strtolower(pathinfo($f, PATHINFO_EXTENSION)), ['json', 'jsonl', 'csv', 'tsv', 'md', 'txt'], true)))
             : [$resolved];
         $results = [];
+        $total = count($files);
+        $quietJson = !empty($options['json']);
         foreach ($files as $idx => $f) {
-            $results[] = $ai->importFile($f, $reset && $idx === 0);
+            $tFile = microtime(true);
+            if (!$quietJson && $isDir) {
+                echo sprintf("  [%d/%d] Importing %s...", $idx + 1, $total, basename($f));
+                if (defined('STDOUT')) @fflush(STDOUT);
+            }
+            $results[] = $ai->importFile($f, $reset && $idx === 0, 'faq', !$isDir);
+            if (!$quietJson && $isDir) {
+                echo sprintf(" (%.2fs)\n", microtime(true) - $tFile);
+                if (defined('STDOUT')) @fflush(STDOUT);
+            }
+            if (function_exists('gc_collect_cycles')) gc_collect_cycles();
         }
-        self::emit(['ok' => true, 'namespace' => $ns, 'files_processed' => count($results), 'results' => $results], $options);
+        $fitStats = null;
+        if ($isDir && $total > 0) {
+            if (!$quietJson) echo "  [*] Fitting 9-Core model on '{$ns}'...\n";
+            $fitStats = $ai->fit();
+        }
+        self::emit(['ok' => true, 'namespace' => $ns, 'files_processed' => $total, 'fit' => $fitStats, 'results' => $results], $options);
         return 0;
     }
 
@@ -4039,6 +4059,7 @@ function runDoctor(array $dirPaths, bool $applyFixes = false): bool {
 }
 
 function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): bool {
+    @ini_set('memory_limit', '512M');
     MyStackTui::header($reportTitle . '  •  deterministic framework verification');
     MyStackTui::section('Verification checks');
 
@@ -4933,6 +4954,13 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
         $phaiLogic = $phaiAi->inferLogic('rain', 5);
         $phaiCodeGen = $phaiAi->reply('generate phro route: /orders', 's_cg');
         $phaiPlan = $phaiAi->reply('plan: deploy secure api', 's_pl');
+        $phaiAgiSolve = $phaiAi->agiSolve('What is the price of laptop pro', 's_agi');
+        $phaiRsiDiag = $phaiAi->diagnoseWeaknesses(10);
+        $phaiRsiRun = $phaiAi->runRsiCycle([], ['max_generations' => 2]);
+        $phaiAgiXfer = $phaiAi->transferKnowledge($phaiEmptyNs, ['limit' => 20]);
+        PHDE::debug(true);
+        $phaiAgiStatusUi = PHAI::studioHandler(['action' => 'phai_agi_status', 'namespace' => $phaiNs]);
+        PHDE::debug(false);
         $phaiAi->setWebAccess(true, ['auto_learn' => true]);
         $phaiWebCfg = $phaiAi->getWebAccess();
         $phaiSsrfBlock = $phaiAi->fetchWebPage('https://127.0.0.1/secret');
@@ -5030,10 +5058,17 @@ function runFrameworkAudit(string $reportTitle = 'MyStack Framework Audit'): boo
             && !empty($phaiLogic['ok']) && ($phaiLogic['hops'] ?? 0) === 3 && in_array('drive_slow', $phaiLogic['conclusions'] ?? [], true)
             && ($phaiCodeGen['intent'] ?? '') === 'coding_ast_synthesis' && str_contains((string) ($phaiCodeGen['reply'] ?? ''), 'PHRO::get')
             && ($phaiPlan['intent'] ?? '') === 'goal_planner' && str_contains((string) ($phaiPlan['reply'] ?? ''), 'Step 1')
-            && !empty($phaiCreativeStory['reflection']['contradiction_free']);
-        $phaiAi->studioReset('all');
+            && !empty($phaiCreativeStory['reflection']['contradiction_free'])
+            && !empty($phaiAgiSolve['ok']) && ($phaiAgiSolve['meta_score'] ?? 0) >= 0.70
+            && !empty($phaiRsiDiag['ok']) && isset($phaiRsiDiag['health_score'])
+            && !empty($phaiRsiRun['ok']) && isset($phaiRsiRun['baseline_score'], $phaiRsiRun['best_score'], $phaiRsiRun['committed'], $phaiRsiRun['rolled_back'])
+            && !empty($phaiAgiXfer['ok'])
+            && !empty($phaiAgiStatusUi['ok']) && ($phaiAgiStatusUi['skills_count'] ?? 0) >= 1;
     } catch (\Throwable $e) {
         $phaiSmokeOk = false;
+    } finally {
+        if (isset($phaiAi)) { try { $phaiAi->studioReset('all'); } catch (\Throwable $ignored) {} }
+        if (isset($phaiEmpty)) { try { $phaiEmpty->studioReset('all'); } catch (\Throwable $ignored) {} }
     }
     $check(
         'PHAI_Local neuro-symbolic calibration, Active Learning, PPMI-64d & Multi-Hop KG',

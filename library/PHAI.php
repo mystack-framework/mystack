@@ -2836,6 +2836,8 @@ class PHAI_Local
     private bool $fts5Available = false;
     private ?array $stateCache = null;
     private ?array $trieCache = null;
+    private ?array $entityCache = null;
+    private ?array $synMapCache = null;
     /** @var array<string,callable> */
     private array $intentHandlers = [];
     /** @var array<string,array{schema:array,handler:callable}> */
@@ -2975,7 +2977,7 @@ class PHAI_Local
         }
     }
 
-    private function ns(): string
+    public function ns(): string
     {
         return $this->namespace === ':memory:' ? 'default' : $this->namespace;
     }
@@ -2985,7 +2987,7 @@ class PHAI_Local
     /** @var array<string,bool> */
     private static array $pdoFtsPool = [];
 
-    private function db(): \PDO
+    public function db(): \PDO
     {
         if ($this->pdo instanceof \PDO) {
             return $this->pdo;
@@ -3008,6 +3010,7 @@ class PHAI_Local
         ]);
         $pdo->exec('PRAGMA busy_timeout=5000;');
         $pdo->exec('PRAGMA temp_store=MEMORY;');
+        $pdo->exec('PRAGMA cache_size=-32768;');
         if (!$isMem) {
             try {
                 $pdo->exec('PRAGMA journal_mode=WAL;');
@@ -3075,6 +3078,7 @@ class PHAI_Local
                 meta_json TEXT NOT NULL DEFAULT '{}'
             );
             CREATE INDEX IF NOT EXISTS idx_docs_ns ON docs(namespace);
+            CREATE INDEX IF NOT EXISTS idx_docs_ns_title ON docs(namespace, title);
 
             CREATE TABLE IF NOT EXISTS kg_triples (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -3208,13 +3212,19 @@ class PHAI_Local
         $ns = $this->ns();
         $pdo->beginTransaction();
         try {
-            foreach (['samples', 'responses', 'entities', 'patterns', 'synonyms', 'docs', 'kg_triples', 'pcfg_rules', 'markov_edges', 'markov_starts', 'markov_cont', 'episodic_turns', 'semantic_memory', 'dynamic_actions', 'model_state', 'lexicon_pairs'] as $tbl) {
+            foreach (['samples', 'responses', 'entities', 'patterns', 'synonyms', 'docs', 'kg_triples', 'pcfg_rules', 'markov_edges', 'markov_starts', 'markov_cont', 'episodic_turns', 'semantic_memory', 'dynamic_actions', 'model_state', 'review_queue', 'lexicon_pairs'] as $tbl) {
                 $pdo->prepare("DELETE FROM {$tbl} WHERE namespace = ?")->execute([$ns]);
             }
             if ($this->fts5Available) {
                 foreach (['samples_fts', 'kg_fts', 'docs_fts', 'episodic_fts'] as $ft) {
                     try {
-                        $pdo->prepare("DELETE FROM {$ft} WHERE namespace = ?")->execute([$ns]);
+                        $stOther = $pdo->prepare("SELECT 1 FROM {$ft} WHERE namespace != ? LIMIT 1");
+                        $stOther->execute([$ns]);
+                        if ($stOther->fetchColumn() === false) {
+                            $pdo->exec("DELETE FROM {$ft}");
+                        } else {
+                            $pdo->prepare("DELETE FROM {$ft} WHERE namespace = ?")->execute([$ns]);
+                        }
                     } catch (\Throwable $e) {
                     }
                 }
@@ -3226,6 +3236,8 @@ class PHAI_Local
         }
         $this->stateCache = null;
         $this->trieCache = null;
+        $this->entityCache = null;
+        $this->synMapCache = null;
         $this->intentHandlers = [];
         return $this;
     }
@@ -3521,6 +3533,7 @@ class PHAI_Local
 
     private function loadSynonymMap(): array
     {
+        if ($this->synMapCache !== null) return $this->synMapCache;
         $st = $this->db()->prepare("SELECT canonical, variants_json FROM synonyms WHERE namespace = ?");
         $st->execute([$this->ns()]);
         $map = [];
@@ -3533,7 +3546,7 @@ class PHAI_Local
                 if ($nv !== '') $map[$nv] = $canon;
             }
         }
-        return $map;
+        return $this->synMapCache = $map;
     }
 
     /** @return array<int,string> */
@@ -3827,6 +3840,8 @@ class PHAI_Local
             throw $e;
         }
         $this->trieCache = null;
+        $this->entityCache = null;
+        $this->synMapCache = null;
         return $this;
     }
 
@@ -4131,7 +4146,7 @@ class PHAI_Local
                 $txt = trim((string) $v['text']);
                 if ($lbl !== '' && $txt !== '') {
                     $norm = isset($v['norm']) ? (string) $v['norm'] : self::normalizeText($txt);
-                    $lang = isset($v['lang']) ? (string) $v['lang'] : self::detectLanguageInfo($txt)['primary'];
+                    $lang = isset($v['lang']) ? (string) $v['lang'] : (preg_match('/[\x80-\xFF]/', $txt) === 0 ? 'en' : self::detectLanguageInfo($txt)['primary']);
                     $rows[] = [$lbl, $txt, $norm, $lang];
                 }
             } elseif (is_string($k)) {
@@ -4140,7 +4155,7 @@ class PHAI_Local
                 foreach ($examples as $txtRaw) {
                     $txt = trim((string) $txtRaw);
                     if ($lbl !== '' && $txt !== '') {
-                        $rows[] = [$lbl, $txt, self::normalizeText($txt), self::detectLanguageInfo($txt)['primary']];
+                        $rows[] = [$lbl, $txt, self::normalizeText($txt), preg_match('/[\x80-\xFF]/', $txt) === 0 ? 'en' : self::detectLanguageInfo($txt)['primary']];
                     }
                 }
             }
@@ -5482,6 +5497,18 @@ class PHAI_Local
             $estPerGroup = max(1, (int) floor($docCount / $distinctGroups));
             $stride = max(1, (int) floor($estPerGroup / $bucketCap));
         }
+        $respLabelSet = [];
+        $stRl = $pdo->prepare("SELECT label FROM responses WHERE namespace = ?");
+        $stRl->execute([$ns]);
+        while ($rlRow = $stRl->fetch(\PDO::FETCH_NUM)) {
+            $respLabelSet[(string) $rlRow[0]] = true;
+        }
+        $priorityRows = [];
+        if ($isLarge) {
+            $stRecent = $pdo->prepare("SELECT label, text, norm_text, lang FROM samples WHERE namespace = ? ORDER BY id DESC LIMIT 450");
+            $stRecent->execute([$ns]);
+            $priorityRows = $stRecent->fetchAll();
+        }
         $st = $pdo->prepare("SELECT label, text, norm_text, lang FROM samples WHERE namespace = ? ORDER BY id ASC");
         $st->execute([$ns]);
 
@@ -5494,7 +5521,9 @@ class PHAI_Local
         $bucketSeen = [];
         $bucketKept = [];
 
-        while ($r = $st->fetch()) {
+        $pIdx = 0;
+        $pCount = count($priorityRows);
+        while ($r = ($pIdx < $pCount ? $priorityRows[$pIdx++] : $st->fetch())) {
             $lbl = (string) $r['label'];
             $txt = (string) $r['text'];
             $norm = (string) $r['norm_text'];
@@ -5510,8 +5539,8 @@ class PHAI_Local
             $keptN = $bucketKept[$bKey] ?? 0;
             $bucketSeen[$bKey] = $seenN + 1;
 
-            // Balanced stride sampling spans beginning, middle & end of large corpora cleanly
-            $take = !$isLarge || ($keptN < $bucketCap && ($seenN < 2 || ($seenN % $stride) === 0));
+            // Balanced stride sampling spans beginning, middle & end of large corpora cleanly (capped at 4500 fit exemplars)
+            $take = !$isLarge || (count($docFeats) < 2500 && $keptN < $bucketCap && ($seenN < 2 || ($seenN % $stride) === 0));
             if (!$take) {
                 if (count($lexicon) < 5500) {
                     foreach (self::tokenize($txt) as $tok) {
@@ -5561,7 +5590,21 @@ class PHAI_Local
             $df = array_slice($df, 0, $maxFeat, true);
         }
 
-        $classes = array_keys($classSet);
+        if (count($classSet) > 128) {
+            $fitLabelCounts = [];
+            foreach ($docFeats as $dfRow) {
+                $fl = $dfRow['label'];
+                $boost = isset($respLabelSet[$fl]) ? 1000 : 0;
+                $fitLabelCounts[$fl] = ($fitLabelCounts[$fl] ?? 0) + 1 + ($boost > 0 && !isset($fitLabelCounts[$fl]) ? $boost : 0);
+            }
+            arsort($fitLabelCounts);
+            $topFitLabels = array_slice($fitLabelCounts, 0, 128, true);
+            $docFeats = array_values(array_filter($docFeats, static fn(array $dfRow): bool => isset($topFitLabels[$dfRow['label']])));
+            $fitCount = count($docFeats);
+            $classes = array_keys($topFitLabels);
+        } else {
+            $classes = array_keys($classSet);
+        }
         $numClasses = count($classes);
         $classIdxMap = array_flip($classes);
 
@@ -5610,7 +5653,7 @@ class PHAI_Local
             $vectors[] = ['c' => $cIdx, 'v' => $vec, 'len' => $termLen];
             $elmVectors[] = ['c' => $cIdx, 'v' => self::elmHidden($vec)];
             $resVectors[] = ['c' => $cIdx, 'v' => self::liquidReservoir($dfRow['text'])];
-            $denseMeta[] = ['c' => $cIdx, 'v' => $this->extractDenseMeta($dfRow['text'], $this->extractEntities($dfRow['text']))];
+            $denseMeta[] = ['c' => $cIdx, 'v' => $this->extractDenseMeta($dfRow['text'], $isLarge ? [] : $this->extractEntities($dfRow['text']))];
         }
         $wordVecs = self::buildPpmiWordVectors($docFeats, $vocab);
         $semWordSums = array_fill(0, $numClasses, array_fill(0, 64, 0.0));
@@ -5676,8 +5719,12 @@ class PHAI_Local
         // Gaussian Naive Bayes (mean & var over compact 34-dim dense+cooccurrence vectors)
         $gnbStats = [];
         $dDim = count($denseMeta[0]['v']);
+        $denseByClass = [];
+        foreach ($denseMeta as $dmRow) {
+            $denseByClass[$dmRow['c']][] = $dmRow;
+        }
         for ($c = 0; $c < $numClasses; $c++) {
-            $cRows = array_values(array_filter($denseMeta, static fn($r) => $r['c'] === $c));
+            $cRows = $denseByClass[$c] ?? [];
             $cN = max(1, count($cRows));
             $means = array_fill(0, $dDim, 0.0);
             foreach ($cRows as $cr) for ($d = 0; $d < $dDim; $d++) $means[$d] += $cr['v'][$d] / $cN;
@@ -5692,7 +5739,7 @@ class PHAI_Local
         }
 
         // Train Linear SVM/MaxEnt + Ternary ELM Output + Liquid Reservoir Output + Micro Random Forest
-        $linEpochs = $fitCount > 900 ? 12 : self::EPOCHS;
+        $linEpochs = $fitCount > 900 ? 6 : self::EPOCHS;
         [$linW, $linB] = self::fitLinearHead($vectors, $numClasses, false, $linEpochs);
         // Hard-negative contrastive centroid margin refinement
         $hardNegPairs = 0;
@@ -5721,8 +5768,8 @@ class PHAI_Local
         }
         $bpeMerges = $this->trainBpeFromCorpus(60);
         $inducedTemplates = $this->induceTemplatesFromDocs();
-        [$elmW, $elmB] = self::fitLinearHead($elmVectors, $numClasses, true, $fitCount > 900 ? 10 : 16);
-        [$resW, $resB] = self::fitLinearHead($resVectors, $numClasses, true, $fitCount > 900 ? 8 : 14);
+        [$elmW, $elmB] = self::fitLinearHead($elmVectors, $numClasses, true, $fitCount > 900 ? 4 : 16);
+        [$resW, $resB] = self::fitLinearHead($resVectors, $numClasses, true, $fitCount > 900 ? 3 : 14);
         $forest = self::fitMicroForest($denseMeta, $numClasses);
         $mlp = self::fitMlpHead($denseMeta, $numClasses);
 
@@ -5735,6 +5782,7 @@ class PHAI_Local
                 $invDocs[$fidKey][] = [$dIdx, round($wt, 4)];
             }
         }
+        unset($vectors, $elmVectors, $resVectors, $denseMeta);
 
         $state = [
             'classes' => $classes,
@@ -6529,35 +6577,59 @@ class PHAI_Local
             $entities['hashtag'] = $hm[0];
         }
 
-        $st = $this->db()->prepare("SELECT name, values_json, mode FROM entities WHERE namespace = ?");
-        $st->execute([$this->ns()]);
-        $words = self::tokenize($normLower);
-        foreach ($st->fetchAll() as $row) {
-            $eName = (string) $row['name'];
-            $mode = (string) $row['mode'];
-            $vals = json_decode((string) $row['values_json'], true) ?: [];
-            $hits = [];
-            foreach ($vals as $canon => $aliases) {
-                $canonVal = is_int($canon) ? (string) $aliases : (string) $canon;
-                $aliasList = is_int($canon) ? [$canonVal] : (is_array($aliases) ? $aliases : [$aliases]);
-                if ($mode === 'regex') {
-                    foreach ($aliasList as $rx) {
-                        if (@preg_match((string) $rx, $text, $rm)) $hits[] = $rm[0];
+        if ($this->entityCache === null) {
+            $st = $this->db()->prepare("SELECT name, values_json, mode FROM entities WHERE namespace = ?");
+            $st->execute([$this->ns()]);
+            $cache = [];
+            foreach ($st->fetchAll() as $row) {
+                $eName = (string) $row['name'];
+                $mode = (string) $row['mode'];
+                $vals = json_decode((string) $row['values_json'], true) ?: [];
+                $items = [];
+                foreach ($vals as $canon => $aliases) {
+                    $canonVal = is_int($canon) ? (string) $aliases : (string) $canon;
+                    $aliasList = is_int($canon) ? [$canonVal] : (is_array($aliases) ? $aliases : [$aliases]);
+                    if ($mode === 'regex') {
+                        foreach ($aliasList as $rx) $items[] = ['rx' => (string) $rx, 'canon' => $canonVal];
+                    } else {
+                        foreach ($aliasList as $al) {
+                            $nal = preg_match('/[\x80-\xFF]/', (string) $al) === 0
+                                ? strtolower(trim((string) $al))
+                                : self::normalizeText((string) $al);
+                            if ($nal !== '') {
+                                $items[] = ['nal' => $nal, 'canon' => $canonVal, 'len' => self::strLen($nal), 'space' => str_contains($nal, ' ')];
+                            }
+                        }
                     }
-                    continue;
                 }
-                foreach ($aliasList as $al) {
-                    $nal = self::normalizeText((string) $al);
-                    if ($nal === '') continue;
-                    if (str_contains($normLower, $nal)) {
-                        $hits[] = $canonVal;
-                        break;
+                $cache[] = ['name' => $eName, 'mode' => $mode, 'items' => $items, 'count' => count($items)];
+            }
+            $this->entityCache = $cache;
+        }
+        $words = self::tokenize($normLower);
+        $wordSet = array_flip($words);
+        foreach ($this->entityCache as $ec) {
+            $eName = $ec['name'];
+            $mode = $ec['mode'];
+            $hits = [];
+            if ($mode === 'regex') {
+                foreach ($ec['items'] as $it) {
+                    if (@preg_match($it['rx'], $text, $rm)) $hits[] = $rm[0];
+                }
+            } else {
+                $allowFuzzy = ($mode === 'fuzzy' && $ec['count'] <= 300);
+                foreach ($ec['items'] as $it) {
+                    $nal = $it['nal'];
+                    if ((!$it['space'] && isset($wordSet[$nal])) || ($it['space'] && str_contains($normLower, $nal))) {
+                        $hits[] = $it['canon'];
+                        continue;
                     }
-                    if ($mode === 'fuzzy' && self::strLen($nal) >= 4 && !str_contains($nal, ' ')) {
+                    if ($allowFuzzy && $it['len'] >= 4 && !$it['space']) {
                         foreach ($words as $w) {
-                            if (self::strLen($w) >= 4 && self::damerauLevenshtein($w, $nal) <= (self::strLen($nal) >= 7 ? 2 : 1)) {
-                                $hits[] = $canonVal;
-                                break 2;
+                            $wl = self::strLen($w);
+                            if ($wl >= 4 && abs($wl - $it['len']) <= 2 && $w[0] === $nal[0] && self::damerauLevenshtein($w, $nal) <= ($it['len'] >= 7 ? 2 : 1)) {
+                                $hits[] = $it['canon'];
+                                break;
                             }
                         }
                     }
@@ -7972,7 +8044,7 @@ class PHAI_Local
      *
      * @return array<string,mixed>
      */
-    public function importFile(string $filePath, bool $resetBefore = false, string $defaultLabel = 'faq'): array
+    public function importFile(string $filePath, bool $resetBefore = false, string $defaultLabel = 'faq', bool $autoFit = true): array
     {
         if (!is_file($filePath)) {
             $alt = dirname(__DIR__) . DIRECTORY_SEPARATOR . ltrim($filePath, '/\\');
@@ -7992,8 +8064,8 @@ class PHAI_Local
             $raw = (string) file_get_contents($filePath);
             $parsed = PHAI_Studio::parseImportData($raw, $ext ?: 'auto', basename($filePath), $defaultLabel);
             if (empty($parsed['ok'])) return $parsed;
-            $committed = PHAI_Studio::commitBundle($this, $parsed['bundle']);
-            return ['ok' => true, 'file' => basename($filePath), 'bytes' => $size, 'summary' => $parsed['summary'], 'fit' => $committed['fit']];
+            $committed = PHAI_Studio::commitBundle($this, $parsed['bundle'], $autoFit);
+            return ['ok' => true, 'file' => basename($filePath), 'bytes' => $size, 'summary' => $parsed['summary'], 'fit' => $committed['fit'] ?? null];
         }
 
         // Large-file (>2MB) or direct JSON ingestion
@@ -8018,7 +8090,7 @@ class PHAI_Local
             }
             $parsed = PHAI_Studio::parseImportData(json_encode(array_diff_key($data, ['lexicon_pairs' => true])), 'json', basename($filePath), $defaultLabel);
             if (!empty($parsed['ok'])) {
-                $committed = PHAI_Studio::commitBundle($this, $parsed['bundle']);
+                $committed = PHAI_Studio::commitBundle($this, $parsed['bundle'], $autoFit);
                 foreach ($parsed['summary'] as $sk => $sv) {
                     if (isset($counts[$sk])) $counts[$sk] += (int) $sv;
                 }
@@ -8055,12 +8127,12 @@ class PHAI_Local
             }
             fclose($fh);
             if ($batch !== []) $this->train($batch, false);
-            $this->fit();
+            if ($autoFit) $this->fit();
             return ['ok' => true, 'file' => basename($filePath), 'bytes' => $size, 'summary' => ['samples' => $cnt]];
         }
-        $parsed = self::parseImportData($raw, $ext ?: 'auto', basename($filePath), $defaultLabel);
+        $parsed = PHAI_Studio::parseImportData($raw, $ext ?: 'auto', basename($filePath), $defaultLabel);
         if (empty($parsed['ok'])) return $parsed;
-        $committed = PHAI_Studio::commitBundle($this, $parsed['bundle']);
+        $committed = PHAI_Studio::commitBundle($this, $parsed['bundle'], $autoFit);
         return ['ok' => true, 'file' => basename($filePath), 'bytes' => $size, 'summary' => $parsed['summary']];
     }
 
@@ -9901,7 +9973,7 @@ class PHAI_Local
                 $pred = $this->predict($resolvedMsg, $threshold);
             }
             $intent = (string) $pred['label'];
-            $isReasoningCue = preg_match('/(?:infer:|logic:|prove:|plan:|goal:|create\s+plan\s+for|generate\s+(?:phro|phdb|phvd|php|sql)|\d+(?:[.,]\d+)?\s*(?:%|percent)\s*(?:of|এর)|^[\s\d+\-*\/%^().=!]+$|\b(?:calculate|compute|eval|solve|sin|cos|tan|asin|acos|atan|sqrt|cbrt|log|ln|log10|log2|exp|round|abs|ceil|floor|mean|avg|average|median|mode|stddev|variance|fibonacci|prime|factors|gcd|lcm|ncr|npr|compound\s+interest|compare|cheapest|most\s+expensive|lowest|highest|json|base64|sha256|md5|snippet|code|ast\s+php|analyze\s+php|inspect\s+php|debug\s+php|debug\s+sql|lint\s+php|phro|phdb|phui|phai|phau|phml|phem|phpa|phwk|brainstorm|ideas?\s+for|ideate|creative\s+write|write\s+(?:a\s+)?(?:story|ad\s+copy|marketing\s+copy|poem|draft)|evolve\s+formula|discover\s+formula|deep\s+analy(?:ze|sis)|analy(?:ze|sis)\s+deeply|swot|root\s+cause|pros\s+and\s+cons|should\s+i|which\s+is\s+better|good\s+or\s+bad|right\s+or\s+wrong|vs\.?|versus|summarize|summary|regex|today|tomorrow|yesterday|current\s+time|days\s+between|utc|gmt|asia\/|america\/|europe\/)\b|x\^2|<?php|(?:সবচেয়ে\s+(?:কম|বেশি)|তুলনা|হিসাব|সমাধান|মৌলিক|গসাগু|লসাগু|তারিখ|কয়টা\s+বাজে|কত\s+(?:গ্রাম|কেজি|মিনিট|ঘণ্টা)|(?:\d+(?:\.\d+)?\s*(?:kg|g|gm|mg|lb|km|m|cm|mm|mile|miles|l|ml|day|days|hour|hr|hours|min|minute|minutes|sec|mb|gb|tb|kb|c|f|k)\s+(?:to|in|into|সমান\s*কত)\s+)|\d+\s*(?:kg|কেজি|pcs|পিস)\s*(?:\*|at|@|দাম)\s*\d+))/iu', self::normalizeDigits($resolvedMsg)) === 1;
+            $isReasoningCue = preg_match('/(?:infer:|logic:|prove:|plan:|goal:|create\s+plan\s+for|generate\s+(?:phro|phdb|phvd|php|sql)|\d+(?:[.,]\d+)?\s*(?:%|percent)\s*(?:of|এর)|^[\s\d+\-*\/%^().=!]+$|\b(?:calculate|compute|eval|solve|sin|cos|tan|asin|acos|atan|sqrt|cbrt|log|ln|log10|log2|exp|round|abs|ceil|floor|mean|avg|average|median|mode|stddev|variance|fibonacci|prime|factors|gcd|lcm|ncr|npr|compound\s+interest|compare|cheapest|most\s+expensive|lowest|highest|json|base64|sha256|md5|snippet|code|ast\s+php|analyze\s+php|inspect\s+php|debug\s+php|debug\s+sql|lint\s+php|phro|phdb|phui|phai|phau|phml|phem|phpa|phwk|brainstorm|ideas?\s+for|ideate|creative\s+write|write\s+(?:a\s+)?(?:story|ad\s+copy|marketing\s+copy|poem|draft)|evolve\s+formula|discover\s+formula|deep\s+analy(?:ze|sis)|analy(?:ze|sis)\s+deeply|swot|root\s+cause|pros\s+and\s+cons|should\s+i|which\s+is\s+better|good\s+or\s+bad|right\s+or\s+wrong|vs\.?|versus|translate|অনুবাদ|summarize|summary|regex|today|tomorrow|yesterday|current\s+time|days\s+between|utc|gmt|asia\/|america\/|europe\/)\b|x\^2|<?php|(?:সবচেয়ে\s+(?:কম|বেশি)|তুলনা|হিসাব|সমাধান|মৌলিক|গসাগু|লসাগু|তারিখ|কয়টা\s+বাজে|কত\s+(?:গ্রাম|কেজি|মিনিট|ঘণ্টা)|(?:\d+(?:\.\d+)?\s*(?:kg|g|gm|mg|lb|km|m|cm|mm|mile|miles|l|ml|day|days|hour|hr|hours|min|minute|minutes|sec|mb|gb|tb|kb|c|f|k)\s+(?:to|in|into|সমান\s*কত)\s+)|\d+\s*(?:kg|কেজি|pcs|পিস)\s*(?:\*|at|@|দাম)\s*\d+))/iu', self::normalizeDigits($resolvedMsg)) === 1;
             if ($intent === 'unknown' || $isReasoningCue) {
                 $reasoned = $this->solveReasoning($resolvedMsg);
                 if ($reasoned !== null) {
@@ -9956,6 +10028,40 @@ class PHAI_Local
         $forcedSource = null;
         $tpls = [];
 
+        // Generic semantic-memory grounding for direct fact-recall questions (no hardcoded phrases)
+        if (($intent === 'unknown' || (float) ($pred['confidence'] ?? 0.0) < 0.85) && $slots !== [] && preg_match('/\?|^(?:what|who|where|do\s+you|you\s+know|tell\s+me|আমার|কি|কে|কোথায়)/iu', $resolvedMsg) === 1) {
+            $qToks = self::tokenize($resolvedMsg);
+            foreach ($slots as $sk => $sv) {
+                $skStr = (string) $sk;
+                if (str_starts_with($skStr, '_') || $skStr === 'active_subject' || $sv === '' || is_array($sv)) continue;
+                $keyWords = array_values(array_filter(explode('_', strtolower($skStr)), static fn($w) => $w !== 'user' && strlen($w) >= 3));
+                if ($keyWords !== [] && array_intersect($keyWords, $qToks) !== []) {
+                    $labelPretty = str_replace('_', ' ', preg_replace('/^user_/', '', $skStr));
+                    $memAns = $this->composeContextualReply("Your {$labelPretty} is {$sv}.", $slots, 'semantic_memory');
+                    $this->rememberEpisode($sessionId, 'assistant', $memAns);
+                    return [
+                        'reply' => $memAns,
+                        'intent' => 'semantic_memory_recall',
+                        'confidence' => 0.96,
+                        'slots' => $slots,
+                        'source' => 'semantic_memory',
+                        'selected_strategy' => 'semantic_memory_grounding',
+                        'candidates' => [['rank' => 1, 'strategy' => 'semantic_memory_grounding', 'source' => 'semantic_memory', 'score' => 0.96, 'winner' => true, 'text' => $memAns]],
+                    ];
+                }
+            }
+        }
+        if ($intent === 'correction_feedback') {
+            try {
+                $stPrev = $this->db()->prepare("SELECT content FROM episodic_turns WHERE namespace = ? AND session_id = ? AND role = 'user' AND content != ? ORDER BY id DESC LIMIT 1");
+                $stPrev->execute([$this->ns(), $sessionId, $rawMessage]);
+                $prevQ = (string) ($stPrev->fetchColumn() ?: '');
+                if ($prevQ !== '') {
+                    $this->db()->prepare("INSERT INTO review_queue(namespace, query, predicted_label, confidence, margin, status, hits, created_at, updated_at) VALUES (?, ?, 'correction_flagged', 0.0, 0.0, 'pending', 1, ?, ?) ON CONFLICT(namespace, query) DO UPDATE SET hits = hits + 1, status = 'pending', updated_at = excluded.updated_at")
+                        ->execute([$this->ns(), $prevQ, time(), time()]);
+                }
+            } catch (\Throwable $ignored) {}
+        }
         if ($intent !== 'unknown') {
             $stR = $this->db()->prepare("SELECT templates_json, slots_json, meta_json FROM responses WHERE namespace = ? AND label = ?");
             $stR->execute([$this->ns(), $intent]);
@@ -10575,6 +10681,29 @@ class PHAI_Local
         }
         $unitOrDate = $this->solveUnitAndDateReasoning($norm);
         if ($unitOrDate !== null) return $unitOrDate;
+        if (preg_match('/^(?:summarize|summary|সংক্ষেপ(?:ে|\s+করো)?)[:\s]+(.+)$/isu', $norm, $sm) === 1) {
+            $sum = $this->summarize(trim($sm[1]), 3);
+            return [
+                'intent' => 'text_summarization',
+                'source' => 'lexrank_summarizer',
+                'confidence' => 0.99,
+                'reply' => $sum !== '' ? $sum : trim($sm[1]),
+                'steps' => ['lexrank_summarize'],
+            ];
+        }
+        if (preg_match('/^regex\s+(\/[^\/]+\/[imsuxADSUXJ]*)\s+(?:on|in)\s+(.+)$/isu', $norm, $rxm) === 1) {
+            $matches = [];
+            $ok = @preg_match_all($rxm[1], $rxm[2], $matches);
+            $hits = ($ok !== false && !empty($matches[0])) ? array_values(array_unique($matches[0])) : [];
+            $rep = $hits !== [] ? ('Regex matches: ' . implode(', ', $hits)) : 'No regex matches found.';
+            return [
+                'intent' => 'regex_extract',
+                'source' => 'symbolic_reasoning',
+                'confidence' => 0.99,
+                'reply' => $rep,
+                'steps' => ['preg_match_all: ' . count($hits) . ' match(es)'],
+            ];
+        }
                 if (preg_match('/^(?:evolve\s+formula|discover\s+formula|symbolic\s+regression|ফর্মুলা\s+খুঁজো)[:\s]+(.+)$/iu', $norm, $efm) === 1) {
             if (preg_match_all('/(-?\d+(?:\.\d+)?)\s*(?:=>|->|:|,)\s*(-?\d+(?:\.\d+)?)/', $efm[1], $epm, PREG_SET_ORDER)) {
                 $pts = array_map(static fn($m) => [(float) $m[1], (float) $m[2]], $epm);
@@ -12327,6 +12456,346 @@ class PHAI_Local
         ];
     }
 
+    // ==================== AGI META-COGNITION CORE & SAFE BOUNDED RSI ====================
+
+    private function getStateJson(string $key, array $default = []): array
+    {
+        $st = $this->db()->prepare("SELECT v FROM model_state WHERE namespace = ? AND k = ?");
+        $st->execute([$this->ns(), $key]);
+        $raw = $st->fetchColumn();
+        if (!is_string($raw) || $raw === '') {
+            return $default;
+        }
+        $dec = json_decode($raw, true);
+        return is_array($dec) ? $dec : $default;
+    }
+
+    private function setStateJson(string $key, array $value): void
+    {
+        $this->db()->prepare("INSERT OR REPLACE INTO model_state(namespace, k, v) VALUES (?, ?, ?)")
+            ->execute([$this->ns(), $key, json_encode($value, JSON_UNESCAPED_UNICODE)]);
+    }
+
+    public function getRsiPolicy(): array
+    {
+        $def = [
+            'safety_threshold' => self::SAFETY_THRESHOLD,
+            'temperature' => 0.0,
+            'max_generations' => 4,
+            'time_budget_sec' => 10,
+            'allow_auto_transfer' => true,
+            'updated_at' => 0,
+        ];
+        return array_merge($def, $this->getStateJson('rsi_policy', []));
+    }
+
+    public function setRsiPolicy(array $policy): array
+    {
+        $cur = $this->getRsiPolicy();
+        $next = [
+            'safety_threshold' => max(0.30, min(0.95, (float) ($policy['safety_threshold'] ?? $cur['safety_threshold']))),
+            'temperature' => max(0.0, min(1.0, (float) ($policy['temperature'] ?? $cur['temperature']))),
+            'max_generations' => max(1, min(6, (int) ($policy['max_generations'] ?? $cur['max_generations']))),
+            'time_budget_sec' => max(2, min(15, (int) ($policy['time_budget_sec'] ?? $cur['time_budget_sec']))),
+            'allow_auto_transfer' => (bool) ($policy['allow_auto_transfer'] ?? $cur['allow_auto_transfer']),
+            'updated_at' => time(),
+        ];
+        $this->setStateJson('rsi_policy', $next);
+        return $next;
+    }
+
+    public function listAgiSkills(): array
+    {
+        return $this->getStateJson('agi_skills', []);
+    }
+
+    public function agiSolve(string $goalOrQuery, string $sessionId = 'default', array $options = []): array
+    {
+        $q = trim($goalOrQuery);
+        if ($q === '') {
+            return ['ok' => false, 'reply' => '', 'strategy' => 'empty', 'meta_score' => 0.0, 'hypotheses' => [], 'skill_reused' => false, 're_planned' => false];
+        }
+        $policy = $this->getRsiPolicy();
+        $thr = (float) ($options['threshold'] ?? $policy['safety_threshold']);
+        $qToks = self::tokenize($q);
+        $skills = $this->listAgiSkills();
+        $reusedSkill = null;
+        foreach ($skills as $sk) {
+            $skToks = (array) ($sk['tokens'] ?? []);
+            if ($skToks !== [] && $qToks !== []) {
+                $ov = count(array_intersect($qToks, $skToks)) / max(1, count(array_unique(array_merge($qToks, $skToks))));
+                if ($ov >= 0.65) {
+                    $reusedSkill = $sk;
+                    break;
+                }
+            }
+        }
+
+        $hypotheses = [];
+        // Hypothesis 1: Direct neuro-symbolic reply
+        $rDirect = $this->reply($q, $sessionId, [], $thr);
+        $refl1 = $rDirect['reflection'] ?? ['contradiction_free' => true, 'ethics_ok' => true];
+        $score1 = (float) ($rDirect['confidence'] ?? 0.0);
+        if (!empty($rDirect['clarify'])) $score1 *= 0.45;
+        if (empty($refl1['contradiction_free']) || empty($refl1['ethics_ok'])) $score1 *= 0.5;
+        $hypotheses[] = [
+            'strategy' => (string) ($rDirect['source'] ?? 'direct_reply'),
+            'meta_score' => round($score1, 4),
+            'clarify' => !empty($rDirect['clarify']),
+            'reply' => (string) ($rDirect['reply'] ?? ''),
+            'reflection' => $refl1,
+        ];
+
+        $best = $hypotheses[0];
+        $rePlanned = false;
+
+        // Hypothesis 2: Tool-chain or Goal Decomposition if low confidence / clarify / planning cue
+        if ($best['clarify'] || $best['meta_score'] < 0.65 || preg_match('/\b(plan|goal|roadmap|step|build|create|how\s+to)\b/i', $q) === 1) {
+            $rePlanned = true;
+            $chain = $this->solveToolChain($q, $sessionId);
+            if ($chain !== null && trim((string) ($chain['reply'] ?? '')) !== '') {
+                $sc = (float) ($chain['confidence'] ?? 0.85);
+                $hypotheses[] = ['strategy' => 'autonomous_tool_chain', 'meta_score' => round($sc, 4), 'clarify' => false, 'reply' => (string) $chain['reply'], 'reflection' => ['contradiction_free' => true, 'ethics_ok' => true]];
+            }
+            $plan = $this->planGoal($q, $sessionId);
+            if (!empty($plan['ok']) && trim((string) ($plan['text'] ?? '')) !== '') {
+                $sc = $best['clarify'] ? 0.78 : 0.72;
+                $hypotheses[] = ['strategy' => 'goal_decomposition', 'meta_score' => round($sc, 4), 'clarify' => false, 'reply' => (string) $plan['text'], 'reflection' => ['contradiction_free' => true, 'ethics_ok' => true]];
+            }
+            usort($hypotheses, static fn(array $a, array $b): int => $b['meta_score'] <=> $a['meta_score']);
+            $best = $hypotheses[0];
+        }
+
+        // Save/reinforce composite skill if verified
+        if (!$best['clarify'] && $best['meta_score'] >= 0.72 && !empty($best['reflection']['contradiction_free']) && $qToks !== []) {
+            $sig = substr(sha1(implode(' ', array_slice($qToks, 0, 8))), 0, 12);
+            $foundIdx = null;
+            foreach ($skills as $i => $sk) {
+                if (($sk['id'] ?? '') === $sig) { $foundIdx = $i; break; }
+            }
+            if ($foundIdx !== null) {
+                $skills[$foundIdx]['hits'] = (int) ($skills[$foundIdx]['hits'] ?? 1) + 1;
+                $skills[$foundIdx]['strategy'] = $best['strategy'];
+                $skills[$foundIdx]['updated_at'] = time();
+            } else {
+                array_unshift($skills, [
+                    'id' => $sig,
+                    'pattern' => mb_substr($q, 0, 120, 'UTF-8'),
+                    'tokens' => array_slice(array_values(array_unique($qToks)), 0, 10),
+                    'strategy' => $best['strategy'],
+                    'hits' => 1,
+                    'updated_at' => time(),
+                ]);
+                $skills = array_slice($skills, 0, 100);
+            }
+            $this->setStateJson('agi_skills', $skills);
+        }
+
+        return [
+            'ok' => true,
+            'reply' => $best['reply'],
+            'strategy' => $best['strategy'],
+            'meta_score' => $best['meta_score'],
+            'hypotheses' => $hypotheses,
+            'skill_reused' => $reusedSkill !== null,
+            're_planned' => $rePlanned,
+            'reflection' => $best['reflection'],
+        ];
+    }
+
+    public function transferKnowledge(string $targetNamespace, array $options = []): array
+    {
+        $target = (string) preg_replace('/[^a-zA-Z0-9_-]/', '_', trim($targetNamespace));
+        if ($target === '' || $target === $this->ns()) {
+            return ['ok' => false, 'error' => 'Target namespace must be distinct and non-empty.'];
+        }
+        $limit = max(1, min(500, (int) ($options['limit'] ?? 100)));
+        $pdo = $this->db();
+        $srcNs = $this->ns();
+        $now = time();
+
+        $synCount = 0;
+        $stS = $pdo->prepare("SELECT canonical, variants_json FROM synonyms WHERE namespace = ? LIMIT ?");
+        $stS->execute([$srcNs, $limit]);
+        $insS = $pdo->prepare("INSERT OR IGNORE INTO synonyms(namespace, canonical, variants_json) VALUES (?, ?, ?)");
+        foreach ($stS->fetchAll() as $r) {
+            $insS->execute([$target, (string) $r['canonical'], (string) $r['variants_json']]);
+            if ($insS->rowCount() > 0) $synCount++;
+        }
+
+        $kgCount = 0;
+        $stK = $pdo->prepare("SELECT subj, pred, obj, meta_json FROM kg_triples WHERE namespace = ? LIMIT ?");
+        $stK->execute([$srcNs, $limit]);
+        $insK = $pdo->prepare("INSERT OR IGNORE INTO kg_triples(namespace, subj, pred, obj, meta_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)");
+        foreach ($stK->fetchAll() as $r) {
+            $insK->execute([$target, (string) $r['subj'], (string) $r['pred'], (string) $r['obj'], (string) $r['meta_json'], $now]);
+            if ($insK->rowCount() > 0) $kgCount++;
+        }
+
+        $skills = $this->listAgiSkills();
+        $targetAi = PHAI::local($target);
+        $targetSkills = $targetAi->listAgiSkills();
+        $existingIds = array_flip(array_map(static fn($s) => (string) ($s['id'] ?? ''), $targetSkills));
+        $skCount = 0;
+        foreach (array_slice($skills, 0, 50) as $sk) {
+            $sid = (string) ($sk['id'] ?? '');
+            if ($sid !== '' && !isset($existingIds[$sid])) {
+                $targetSkills[] = $sk;
+                $skCount++;
+            }
+        }
+        if ($skCount > 0) {
+            $targetAi->setStateJson('agi_skills', array_slice($targetSkills, 0, 100));
+        }
+
+        return [
+            'ok' => true,
+            'from' => $srcNs,
+            'to' => $target,
+            'synonyms_transferred' => $synCount,
+            'facts_transferred' => $kgCount,
+            'skills_transferred' => $skCount,
+        ];
+    }
+
+    public function diagnoseWeaknesses(int $limit = 25): array
+    {
+        $pdo = $this->db();
+        $ns = $this->ns();
+        $limit = max(1, min(100, $limit));
+
+        $stRq = $pdo->prepare("SELECT query, predicted_label, confidence, hits FROM review_queue WHERE namespace = ? AND status = 'pending' ORDER BY hits DESC, updated_at DESC LIMIT ?");
+        $stRq->execute([$ns, $limit]);
+        $pending = $stRq->fetchAll();
+
+        $stUnder = $pdo->prepare("SELECT label, COUNT(*) AS cnt FROM samples WHERE namespace = ? GROUP BY label HAVING cnt < 3 ORDER BY cnt ASC LIMIT 20");
+        $stUnder->execute([$ns]);
+        $undertrained = $stUnder->fetchAll();
+
+        $stTotal = $pdo->prepare("SELECT COUNT(*) FROM samples WHERE namespace = ?");
+        $stTotal->execute([$ns]);
+        $totalSamples = (int) $stTotal->fetchColumn();
+
+        $health = 100.0;
+        $health -= min(40.0, count($pending) * 2.5);
+        $health -= min(30.0, count($undertrained) * 3.0);
+        if ($totalSamples === 0) $health = 0.0;
+
+        return [
+            'ok' => true,
+            'namespace' => $ns,
+            'total_samples' => $totalSamples,
+            'pending_reviews_count' => count($pending),
+            'pending_reviews' => $pending,
+            'undertrained_intents' => $undertrained,
+            'health_score' => round(max(0.0, $health), 1),
+        ];
+    }
+
+    public function runRsiCycle(array $validationSamples = [], array $options = []): array
+    {
+        $t0 = microtime(true);
+        $policy = $this->getRsiPolicy();
+        $maxGen = max(1, min(6, (int) ($options['max_generations'] ?? $policy['max_generations'])));
+        $budgetSec = max(2, min(15, (int) ($options['time_budget_sec'] ?? $policy['time_budget_sec'])));
+
+        if ($validationSamples === []) {
+            $st = $this->db()->prepare("SELECT label, text FROM samples WHERE namespace = ? LIMIT 120");
+            $st->execute([$this->ns()]);
+            foreach ($st->fetchAll() as $r) {
+                $validationSamples[] = ['label' => (string) $r['label'], 'text' => (string) $r['text']];
+            }
+        }
+        if ($validationSamples === []) {
+            return ['ok' => false, 'committed' => false, 'rolled_back' => false, 'error' => 'No validation samples available in namespace.'];
+        }
+
+        // 1) Snapshot before mutation
+        $prevPolicy = $policy;
+        $baseEval = $this->evaluate($validationSamples, (float) $prevPolicy['safety_threshold']);
+        $baseScore = round(((float) ($baseEval['macro_f1'] ?? 0.0) * 0.6) + ((float) ($baseEval['accuracy'] ?? 0.0) * 0.4), 6);
+
+        // 2) Bounded search within time budget
+        $ev = $this->evolveParams(
+            [
+                'threshold' => ['min' => 0.30, 'max' => 0.90, 'type' => 'float'],
+                'temperature' => ['min' => 0.0, 'max' => 0.45, 'type' => 'float'],
+            ],
+            function (array $p) use ($validationSamples, $t0, $budgetSec): float {
+                if ((microtime(true) - $t0) > $budgetSec) {
+                    return 0.0;
+                }
+                $res = $this->evaluate($validationSamples, (float) $p['threshold']);
+                return ((float) ($res['macro_f1'] ?? 0.0) * 0.6) + ((float) ($res['accuracy'] ?? 0.0) * 0.4);
+            },
+            ['population' => (int) ($options['population'] ?? 8), 'generations' => $maxGen, 'seed' => $options['seed'] ?? 42]
+        );
+
+        $bestScore = round((float) ($ev['best_fitness'] ?? 0.0), 6);
+        $delta = round($bestScore - $baseScore, 6);
+        $requireStrict = !empty($options['require_strict_gain']);
+        $accepted = $requireStrict ? ($bestScore > $baseScore) : ($bestScore >= $baseScore);
+
+        $committed = false;
+        $rolledBack = false;
+        $activePolicy = $prevPolicy;
+
+        if ($accepted) {
+            $activePolicy = $this->setRsiPolicy([
+                'safety_threshold' => (float) ($ev['best_params']['threshold'] ?? $prevPolicy['safety_threshold']),
+                'temperature' => (float) ($ev['best_params']['temperature'] ?? $prevPolicy['temperature']),
+                'max_generations' => $maxGen,
+                'time_budget_sec' => $budgetSec,
+            ]);
+            $committed = true;
+        } else {
+            // Atomic rollback to previous verified policy
+            $this->setStateJson('rsi_policy', $prevPolicy);
+            $rolledBack = true;
+        }
+
+        $diag = $this->diagnoseWeaknesses(10);
+        $history = $this->getStateJson('rsi_history', []);
+        array_unshift($history, [
+            'at' => time(),
+            'baseline_score' => $baseScore,
+            'best_score' => $bestScore,
+            'delta' => $delta,
+            'committed' => $committed,
+            'rolled_back' => $rolledBack,
+            'threshold' => $activePolicy['safety_threshold'],
+            'generations' => (int) ($ev['generations_run'] ?? 0),
+        ]);
+        $this->setStateJson('rsi_history', array_slice($history, 0, 30));
+
+        return [
+            'ok' => true,
+            'baseline_score' => $baseScore,
+            'best_score' => $bestScore,
+            'delta' => $delta,
+            'improved' => $delta > 0.0,
+            'committed' => $committed,
+            'rolled_back' => $rolledBack,
+            'best_policy' => $activePolicy,
+            'generations_run' => (int) ($ev['generations_run'] ?? 0),
+            'elapsed_ms' => round((microtime(true) - $t0) * 1000, 1),
+            'diagnosis' => $diag,
+        ];
+    }
+
+    public function getAgiRsiStatus(): array
+    {
+        return [
+            'ok' => true,
+            'namespace' => $this->ns(),
+            'policy' => $this->getRsiPolicy(),
+            'skills_count' => count($this->listAgiSkills()),
+            'skills' => array_slice($this->listAgiSkills(), 0, 10),
+            'rsi_history' => array_slice($this->getStateJson('rsi_history', []), 0, 10),
+            'diagnosis' => $this->diagnoseWeaknesses(10),
+        ];
+    }
+
 
     public function generateWithTrace(string $seed = '', array $options = []): array
     {
@@ -12832,6 +13301,80 @@ class PHAI_Local
         $this->addFacts($triples);
         return count($triples);
     }
+    public function addKnowledgeBatch(array $docs, bool $autoMine = false): int
+    {
+        if ($docs === []) return 0;
+        $pdo = $this->db();
+        $ns = $this->ns();
+        $existing = [];
+        $stEx = $pdo->prepare("SELECT id, title, content FROM docs WHERE namespace = ?");
+        $stEx->execute([$ns]);
+        while ($row = $stEx->fetch(\PDO::FETCH_NUM)) {
+            $existing[(string) $row[1]] = [(int) $row[0], (string) $row[2]];
+        }
+
+        $stUpd = $pdo->prepare("UPDATE docs SET content = ?, tokens_json = ?, meta_json = ? WHERE id = ?");
+        $stIns = $pdo->prepare("INSERT INTO docs(namespace, title, content, tokens_json, meta_json) VALUES (?, ?, ?, ?, ?)");
+        $stFtsDel = $this->fts5Available ? $pdo->prepare("DELETE FROM docs_fts WHERE doc_id = ?") : null;
+        $stFtsIns = $this->fts5Available ? $pdo->prepare("INSERT INTO docs_fts(doc_id, namespace, title, content) VALUES (?, ?, ?, ?)") : null;
+
+        $ownTx = !$pdo->inTransaction();
+        if ($ownTx) $pdo->beginTransaction();
+        $count = 0;
+        try {
+            foreach ($docs as $d) {
+                $title = (string) ($d['title'] ?? '');
+                $content = (string) ($d['content'] ?? '');
+                if ($title === '' && $content === '') continue;
+                if (isset($existing[$title]) && $existing[$title][1] === $content) {
+                    continue;
+                }
+                $toks = array_values(array_unique(array_map([self::class, 'stemToken'], self::tokenize($title . ' ' . $content))));
+                $vec64 = array_fill(0, 64, 0.0);
+                foreach ($toks as $tk) {
+                    $vec64[abs(crc32($tk)) % 64] += 1.0;
+                }
+                $vSq = 0.0;
+                foreach ($vec64 as $vv) $vSq += $vv * $vv;
+                $lshBits = '';
+                if ($vSq > 0.0) {
+                    $vInv = 1.0 / sqrt($vSq);
+                    for ($i = 0; $i < 64; $i++) {
+                        $vec64[$i] = round($vec64[$i] * $vInv, 4);
+                        if ($i < 16) $lshBits .= ($vec64[$i] > 0.06 ? '1' : '0');
+                    }
+                }
+                $meta = ['_vec64' => $vec64, '_lsh' => $lshBits];
+                $toksJson = json_encode($toks, JSON_UNESCAPED_UNICODE);
+                $metaJson = json_encode($meta, JSON_UNESCAPED_UNICODE);
+
+                if (isset($existing[$title])) {
+                    $id = $existing[$title][0];
+                    $stUpd->execute([$content, $toksJson, $metaJson, $id]);
+                    if ($stFtsDel && $stFtsIns) {
+                        try { $stFtsDel->execute([$id]); $stFtsIns->execute([$id, $ns, $title, $content]); } catch (\Throwable $e) {}
+                    }
+                    $existing[$title][1] = $content;
+                } else {
+                    $stIns->execute([$ns, $title, $content, $toksJson, $metaJson]);
+                    $id = (int) $pdo->lastInsertId();
+                    if ($stFtsIns) {
+                        try { $stFtsIns->execute([$id, $ns, $title, $content]); } catch (\Throwable $e) {}
+                    }
+                    $existing[$title] = [$id, $content];
+                }
+                if ($autoMine) {
+                    $this->extractAndStoreAutoFacts($title, $content);
+                }
+                $count++;
+            }
+            if ($ownTx && $pdo->inTransaction()) $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($ownTx && $pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        return $count;
+    }
     public function addKnowledge(string $title, string $content, array $meta = [], bool $autoMine = true): int
     {
         $pdo = $this->db();
@@ -13300,6 +13843,40 @@ class PHAI_Local
         $forcedReply = null;
         $forcedSource = null;
 
+        // Generic semantic-memory grounding for direct fact-recall questions (no hardcoded phrases)
+        if (($intent === 'unknown' || (float) ($pred['confidence'] ?? 0.0) < 0.85) && $slots !== [] && preg_match('/\?|^(?:what|who|where|do\s+you|you\s+know|tell\s+me|আমার|কি|কে|কোথায়)/iu', $resolvedMsg) === 1) {
+            $qToks = self::tokenize($resolvedMsg);
+            foreach ($slots as $sk => $sv) {
+                $skStr = (string) $sk;
+                if (str_starts_with($skStr, '_') || $skStr === 'active_subject' || $sv === '' || is_array($sv)) continue;
+                $keyWords = array_values(array_filter(explode('_', strtolower($skStr)), static fn($w) => $w !== 'user' && strlen($w) >= 3));
+                if ($keyWords !== [] && array_intersect($keyWords, $qToks) !== []) {
+                    $labelPretty = str_replace('_', ' ', preg_replace('/^user_/', '', $skStr));
+                    $memAns = $this->composeContextualReply("Your {$labelPretty} is {$sv}.", $slots, 'semantic_memory');
+                    $this->rememberEpisode($sessionId, 'assistant', $memAns);
+                    return [
+                        'reply' => $memAns,
+                        'intent' => 'semantic_memory_recall',
+                        'confidence' => 0.96,
+                        'slots' => $slots,
+                        'source' => 'semantic_memory',
+                        'selected_strategy' => 'semantic_memory_grounding',
+                        'candidates' => [['rank' => 1, 'strategy' => 'semantic_memory_grounding', 'source' => 'semantic_memory', 'score' => 0.96, 'winner' => true, 'text' => $memAns]],
+                    ];
+                }
+            }
+        }
+        if ($intent === 'correction_feedback') {
+            try {
+                $stPrev = $this->db()->prepare("SELECT content FROM episodic_turns WHERE namespace = ? AND session_id = ? AND role = 'user' AND content != ? ORDER BY id DESC LIMIT 1");
+                $stPrev->execute([$this->ns(), $sessionId, $rawMessage]);
+                $prevQ = (string) ($stPrev->fetchColumn() ?: '');
+                if ($prevQ !== '') {
+                    $this->db()->prepare("INSERT INTO review_queue(namespace, query, predicted_label, confidence, margin, status, hits, created_at, updated_at) VALUES (?, ?, 'correction_flagged', 0.0, 0.0, 'pending', 1, ?, ?) ON CONFLICT(namespace, query) DO UPDATE SET hits = hits + 1, status = 'pending', updated_at = excluded.updated_at")
+                        ->execute([$this->ns(), $prevQ, time(), time()]);
+                }
+            } catch (\Throwable $ignored) {}
+        }
         if ($intent !== 'unknown') {
             $stR = $this->db()->prepare("SELECT templates_json, slots_json, meta_json FROM responses WHERE namespace = ? AND label = ?");
             $stR->execute([$this->ns(), $intent]);
@@ -13692,6 +14269,8 @@ class PHAI_Local
                 $st->execute([$ns, $cat, $pat]);
                 $deleted = $st->rowCount();
                 $this->trieCache = null;
+        $this->entityCache = null;
+        $this->synMapCache = null;
                 break;
 
             case 'entities':
@@ -13699,6 +14278,8 @@ class PHAI_Local
                 $st->execute([$ns, $key]);
                 $deleted = $st->rowCount();
                 $this->trieCache = null;
+        $this->entityCache = null;
+        $this->synMapCache = null;
                 break;
 
             case 'synonyms':
@@ -13777,6 +14358,8 @@ class PHAI_Local
         if ($needsFit) {
             $this->stateCache = null;
             $this->trieCache = null;
+        $this->entityCache = null;
+        $this->synMapCache = null;
             $this->fit();
         }
         return ['ok' => true, 'deleted' => $deleted, 'refitted' => $needsFit];
@@ -13851,7 +14434,7 @@ class PHAI_Local
  */
 final class PHAI_Studio
 {
-    private const MAX_IMPORT_BYTES = 2097152; // 2 MB cap per upload/import
+    private const MAX_IMPORT_BYTES = 33554432; // 32 MB cap per PHAI upload/import
 
     private static function cleanNs(string $ns): string
     {
@@ -13938,7 +14521,7 @@ final class PHAI_Studio
             return ['ok' => false, 'format' => $format, 'summary' => [], 'bundle' => [], 'preview' => [], 'error' => 'Import content is empty.'];
         }
         if ($bytes > self::MAX_IMPORT_BYTES) {
-            return ['ok' => false, 'format' => $format, 'summary' => [], 'bundle' => [], 'preview' => [], 'error' => 'File exceeds 2 MB safety limit.'];
+            return ['ok' => false, 'format' => $format, 'summary' => [], 'bundle' => [], 'preview' => [], 'error' => 'File exceeds 32 MB safety limit.'];
         }
         // Strip UTF-8 BOM
         if (str_starts_with($raw, "\xEF\xBB\xBF")) {
@@ -13977,6 +14560,9 @@ final class PHAI_Studio
             'docs' => [],
             'texts' => [],
             'lexicon_pairs' => [],
+            'semantic_memory' => [],
+            'episodic_turns' => [],
+            'feedback' => [],
         ];
         $preview = [];
 
@@ -14008,7 +14594,7 @@ final class PHAI_Studio
                 return ['ok' => false, 'format' => 'json', 'summary' => [], 'bundle' => [], 'preview' => [], 'error' => 'Invalid JSON payload: ' . json_last_error_msg()];
             }
             // Format A: Full Studio Export / structured bundle
-            $isStructured = isset($data['samples']) || isset($data['intents']) || isset($data['kg_triples']) || isset($data['docs']) || isset($data['synonyms']) || isset($data['entities']) || isset($data['patterns']);
+            $isStructured = isset($data['samples']) || isset($data['intents']) || isset($data['kg_triples']) || isset($data['docs']) || isset($data['synonyms']) || isset($data['entities']) || isset($data['patterns']) || isset($data['pcfg_rules']) || isset($data['lexicon_pairs']) || isset($data['texts']) || isset($data['semantic_memory']) || isset($data['episodic_turns']) || isset($data['feedback']);
             if ($isStructured) {
                 if (is_array($data['intents'] ?? null)) {
                     foreach ($data['intents'] as $k => $v) {
@@ -14106,6 +14692,26 @@ final class PHAI_Studio
                         if (count($preview) < 12) $preview[] = ['type' => 'lexicon', 'label' => ($lp['src_lang'] ?? 'en') . '->' . ($lp['tgt_lang'] ?? 'bn'), 'text' => (string) $lp['src'], 'reply' => (string) $lp['tgt']];
                     }
                 }
+                foreach ((array) ($data['texts'] ?? []) as $tx) {
+                    if (is_string($tx) && trim($tx) !== '') {
+                        $bundle['texts'][] = $tx;
+                    }
+                }
+                foreach ((array) ($data['semantic_memory'] ?? []) as $sm) {
+                    if (is_array($sm) && isset($sm['key'])) {
+                        $bundle['semantic_memory'][] = $sm;
+                    }
+                }
+                foreach ((array) ($data['episodic_turns'] ?? []) as $et) {
+                    if (is_array($et) && isset($et['content'])) {
+                        $bundle['episodic_turns'][] = $et;
+                    }
+                }
+                foreach ((array) ($data['feedback'] ?? []) as $fb) {
+                    if (is_array($fb)) {
+                        $bundle['feedback'][] = $fb;
+                    }
+                }
             } elseif (array_is_list($data)) {
                 // Format B: Flat list of records
                 foreach ($data as $row) {
@@ -14154,6 +14760,9 @@ final class PHAI_Studio
                         }
                     } else {
                         foreach (is_array($vals) ? $vals : [$vals] as $ex) {
+                            if (is_array($ex)) {
+                                $ex = (string) ($ex['text'] ?? $ex['content'] ?? $ex['value'] ?? $ex['query'] ?? json_encode($ex, JSON_UNESCAPED_UNICODE));
+                            }
                             $addIntentRow((string) $lbl, (string) $ex);
                         }
                     }
@@ -14281,7 +14890,7 @@ final class PHAI_Studio
         return ['ok' => true, 'format' => $fmt, 'summary' => $summary, 'bundle' => $bundle, 'preview' => $preview];
     }
 
-    public static function commitBundle(PHAI_Local $ai, array $bundle): array
+    public static function commitBundle(PHAI_Local $ai, array $bundle, bool $autoFit = true): array
     {
         if (!empty($bundle['synonyms'])) {
             $ai->addSynonyms($bundle['synonyms']);
@@ -14296,31 +14905,65 @@ final class PHAI_Studio
         if (!empty($bundle['patterns'])) {
             $ai->addPatterns($bundle['patterns']);
         }
+        $allIntents = is_array($bundle['intents'] ?? null) ? $bundle['intents'] : [];
+        $respRows = [];
         foreach ($bundle['responses'] as $lbl => $rc) {
+            $lblStr = (string) $lbl;
             $tpls = array_values(array_unique(array_filter(array_map('strval', $rc['templates'] ?? []))));
             $slots = is_array($rc['slots'] ?? null) ? $rc['slots'] : [];
             $tool = trim((string) ($rc['tool'] ?? ''));
-            $exs = (array) ($bundle['intents'][(string) $lbl] ?? []);
-            unset($bundle['intents'][(string) $lbl]);
+            $exs = (array) ($allIntents[$lblStr] ?? []);
             if ($tpls !== [] || $slots !== [] || $exs !== []) {
-                $ai->trainIntent((string) $lbl, $exs, $tpls ?: ["Matched intent: {$lbl}"], [
-                    'slots' => $slots,
-                    'tool' => $tool,
-                    'auto_fit' => false,
-                ]);
+                $respRows[] = [
+                    $lblStr,
+                    $tpls ?: ["Matched intent: {$lblStr}"],
+                    $slots,
+                    ['tool' => $tool, 'fallback_kb' => false],
+                ];
             }
         }
-        if (!empty($bundle['intents'])) {
-            $ai->train($bundle['intents'], false);
+        if ($allIntents !== []) {
+            $ai->train($allIntents, false);
+        }
+        if ($respRows !== []) {
+            $pdoResp = $ai->db();
+            $ownTxResp = !$pdoResp->inTransaction();
+            if ($ownTxResp) $pdoResp->beginTransaction();
+            try {
+                $nsResp = $ai->ns();
+                $stResp = $pdoResp->prepare("INSERT OR REPLACE INTO responses(namespace, label, templates_json, slots_json, meta_json) VALUES (?, ?, ?, ?, ?)");
+                foreach ($respRows as [$lblStr, $tplList, $slotMap, $metaMap]) {
+                    $stResp->execute([
+                        $nsResp,
+                        $lblStr,
+                        json_encode($tplList, JSON_UNESCAPED_UNICODE),
+                        json_encode($slotMap, JSON_UNESCAPED_UNICODE),
+                        json_encode($metaMap, JSON_UNESCAPED_UNICODE),
+                    ]);
+                }
+                if ($ownTxResp && $pdoResp->inTransaction()) $pdoResp->commit();
+            } catch (\Throwable $e) {
+                if ($ownTxResp && $pdoResp->inTransaction()) $pdoResp->rollBack();
+                throw $e;
+            }
         }
         if (!empty($bundle['kg_triples'])) {
             $ai->addFacts($bundle['kg_triples']);
         }
-        foreach ($bundle['pcfg_rules'] as $r) {
-            $ai->addGrammarRule((string) $r['lhs'], (array) $r['rhs'], (float) ($r['weight'] ?? 1.0));
-        }
-        foreach ($bundle['docs'] as $d) {
-            $ai->addKnowledge((string) $d['title'], (string) $d['content']);
+        $pdoBulk = $ai->db();
+        $ownTxBulk = !$pdoBulk->inTransaction();
+        if ($ownTxBulk) $pdoBulk->beginTransaction();
+        try {
+            foreach ($bundle['pcfg_rules'] as $r) {
+                $ai->addGrammarRule((string) $r['lhs'], (array) $r['rhs'], (float) ($r['weight'] ?? 1.0));
+            }
+            if (!empty($bundle['docs'])) {
+                $ai->addKnowledgeBatch($bundle['docs'], count($bundle['docs']) <= 100);
+            }
+            if ($ownTxBulk && $pdoBulk->inTransaction()) $pdoBulk->commit();
+        } catch (\Throwable $e) {
+            if ($ownTxBulk && $pdoBulk->inTransaction()) $pdoBulk->rollBack();
+            throw $e;
         }
         if (!empty($bundle['texts'])) {
             $ai->trainText(implode("\n\n", $bundle['texts']));
@@ -14336,7 +14979,62 @@ final class PHAI_Studio
                 $ai->trainTranslation($rows, $sl, $tl);
             }
         }
-        $fitRes = $ai->fit();
+        if (!empty($bundle['semantic_memory'])) {
+            $pdoSm = $ai->db();
+            $nsSm = $ai->ns();
+            $nowSm = time();
+            $ownTxSm = !$pdoSm->inTransaction();
+            if ($ownTxSm) $pdoSm->beginTransaction();
+            try {
+                $stSm = $pdoSm->prepare("INSERT OR REPLACE INTO semantic_memory(namespace, session_id, k, v_json, updated_at) VALUES (?, ?, ?, ?, ?)");
+                foreach ($bundle['semantic_memory'] as $sm) {
+                    $sessSm = (string) ($sm['session_id'] ?? 'default');
+                    $kSm = (string) ($sm['key'] ?? '');
+                    if ($kSm === '') continue;
+                    $vSm = json_encode($sm['value'] ?? null, JSON_UNESCAPED_UNICODE);
+                    $stSm->execute([$nsSm, $sessSm, $kSm, $vSm, $nowSm]);
+                }
+                if ($ownTxSm && $pdoSm->inTransaction()) $pdoSm->commit();
+            } catch (\Throwable $e) {
+                if ($ownTxSm && $pdoSm->inTransaction()) $pdoSm->rollBack();
+                throw $e;
+            }
+        }
+        if (!empty($bundle['episodic_turns'])) {
+            $pdoEp = $ai->db();
+            $nsEp = $ai->ns();
+            $nowEp = time();
+            $ownTxEp = !$pdoEp->inTransaction();
+            if ($ownTxEp) $pdoEp->beginTransaction();
+            try {
+                $stEp = $pdoEp->prepare("INSERT INTO episodic_turns(namespace, session_id, role, content, norm_content, entities_json, sparse_hash, created_at) VALUES (?, ?, ?, ?, ?, '{}', '', ?)");
+                foreach ($bundle['episodic_turns'] as $et) {
+                    $sessEp = (string) ($et['session_id'] ?? 'default');
+                    $roleEp = (string) ($et['role'] ?? 'user');
+                    $cntEp = (string) ($et['content'] ?? '');
+                    if ($cntEp === '') continue;
+                    $stEp->execute([$nsEp, $sessEp, $roleEp, $cntEp, PHAI_Local::normalizeText($cntEp), $nowEp]);
+                }
+                if ($ownTxEp && $pdoEp->inTransaction()) $pdoEp->commit();
+            } catch (\Throwable $e) {
+                if ($ownTxEp && $pdoEp->inTransaction()) $pdoEp->rollBack();
+                throw $e;
+            }
+        }
+        if (!empty($bundle['feedback'])) {
+            $fbIntents = [];
+            foreach ($bundle['feedback'] as $fb) {
+                $lblFb = trim((string) ($fb['label'] ?? $fb['correct_label'] ?? ''));
+                $txtFb = trim((string) ($fb['text'] ?? $fb['query'] ?? ''));
+                if ($lblFb !== '' && $txtFb !== '') {
+                    $fbIntents[$lblFb][] = $txtFb;
+                }
+            }
+            if ($fbIntents !== []) {
+                $ai->train($fbIntents, false);
+            }
+        }
+        $fitRes = $autoFit ? $ai->fit() : [];
         return ['fit' => $fitRes, 'stats' => $ai->stats()];
     }
 
@@ -14643,6 +15341,13 @@ final class PHAI_Studio
                             $removed++;
                         }
                     }
+                    if ($removed > 0) {
+                        try {
+                            $ai->db()->exec('PRAGMA wal_checkpoint(TRUNCATE);');
+                            $ai->db()->exec('VACUUM;');
+                        } catch (\Throwable $ignored) {
+                        }
+                    }
                     return array_merge(
                         ['ok' => true, 'removed' => $removed],
                         self::overviewPayload('default'),
@@ -14659,8 +15364,10 @@ final class PHAI_Studio
                 case 'phai_data_export':
                     return ['ok' => true, 'export' => $ai->studioExport()];
 
+                case 'phai_manual_train':
                 case 'phai_train_manual':
                     $mode = strtolower(trim((string) ($input['mode'] ?? 'intent')));
+                    if ($mode === 'qa') $mode = 'intent';
                     $autoFit = !isset($input['auto_fit']) || !empty($input['auto_fit']) && $input['auto_fit'] !== '0' && $input['auto_fit'] !== 'false';
                     $msg = '';
 
@@ -14789,13 +15496,15 @@ final class PHAI_Studio
 
                     return array_merge(self::overviewPayload($ns), ['message' => $msg]);
 
+                case 'phai_import_preview':
+                case 'phai_import_apply':
                 case 'phai_train_import':
-                    $raw = (string) ($input['content'] ?? '');
+                    $raw = !empty($input['raw_b64']) ? ((string) (base64_decode((string) $input['raw_b64'], true) ?: '')) : (string) ($input['content'] ?? ($input['raw'] ?? ''));
                     $filename = (string) ($input['filename'] ?? '');
                     if (!empty($_FILES['file']['tmp_name']) && is_uploaded_file((string) $_FILES['file']['tmp_name'])) {
                         $size = (int) ($_FILES['file']['size'] ?? 0);
                         if ($size > self::MAX_IMPORT_BYTES) {
-                            return ['ok' => false, 'error' => 'Uploaded file exceeds 2 MB limit.'];
+                            return ['ok' => false, 'error' => 'Uploaded file exceeds 32 MB limit.'];
                         }
                         $raw = (string) file_get_contents((string) $_FILES['file']['tmp_name']);
                         $filename = (string) ($_FILES['file']['name'] ?? $filename);
@@ -14806,7 +15515,7 @@ final class PHAI_Studio
                     if (empty($parsed['ok'])) {
                         return $parsed;
                     }
-                    $previewOnly = !empty($input['preview_only']) && $input['preview_only'] !== '0' && $input['preview_only'] !== 'false';
+                    $previewOnly = ($action === 'phai_import_preview') || (!empty($input['preview_only']) && $input['preview_only'] !== '0' && $input['preview_only'] !== 'false');
                     if ($previewOnly) {
                         return [
                             'ok' => true,
@@ -14816,12 +15525,14 @@ final class PHAI_Studio
                             'preview' => $parsed['preview'],
                         ];
                     }
-                    $resetBefore = !empty($input['reset_before']) && $input['reset_before'] !== '0' && $input['reset_before'] !== 'false';
+                    $resetFlag = $input['reset_before'] ?? ($input['reset'] ?? '');
+                    $resetBefore = !empty($resetFlag) && $resetFlag !== '0' && $resetFlag !== 'false';
                     if ($resetBefore) {
                         $ai->studioReset('all');
                     }
-                    $committed = self::commitBundle($ai, $parsed['bundle']);
-                    return array_merge(self::overviewPayload($ns), [
+                    $deferFit = !empty($input['defer_fit']) && $input['defer_fit'] !== '0' && $input['defer_fit'] !== 'false';
+                    $committed = self::commitBundle($ai, $parsed['bundle'], !$deferFit);
+                    return array_merge($deferFit ? ['ok' => true, 'namespace' => $ns] : self::overviewPayload($ns), [
                         'imported' => true,
                         'format' => $parsed['format'],
                         'summary' => $parsed['summary'],
@@ -14846,13 +15557,15 @@ final class PHAI_Studio
                     }
                     return ['ok' => true, 'presets' => $out];
 
+                case 'phai_preset_load':
                 case 'phai_load_preset':
                     $pid = trim((string) ($input['preset'] ?? 'ecommerce_multi'));
                     $cat = self::presetCatalog();
                     if (!isset($cat[$pid])) {
                         return ['ok' => false, 'error' => "Unknown preset '{$pid}'."];
                     }
-                    $resetBefore = !isset($input['reset_before']) || ($input['reset_before'] !== '0' && $input['reset_before'] !== 'false');
+                    $rpFlag = $input['reset_before'] ?? ($input['reset'] ?? '1');
+                    $resetBefore = !empty($rpFlag) && $rpFlag !== '0' && $rpFlag !== 'false';
                     if ($resetBefore) {
                         $ai->studioReset('all');
                     }
@@ -14881,7 +15594,20 @@ final class PHAI_Studio
                     $q = (string) ($input['text'] ?? '');
                     $sess = trim((string) ($input['session_id'] ?? 'studio_eval')) ?: 'studio_eval';
                     $th = max(0.0, min(0.99, (float) ($input['threshold'] ?? PHAI_Local::SAFETY_THRESHOLD)));
-                    return ['ok' => true, 'inspection' => $ai->inspectPipeline($q, $sess, $th, !empty($input['record_memory'])), 'thinking' => $ai->think($q, $sess)];
+                    $ins = $ai->inspectPipeline($q, $sess, $th, !empty($input['record_memory']));
+                    $liveRep = $ai->reply($q, $sess, [], $th);
+                    if (!empty($liveRep['reply'])) {
+                        $ins['output'] = array_merge((array) ($ins['output'] ?? []), [
+                            'reply' => $liveRep['reply'],
+                            'intent' => $liveRep['intent'] ?? ($ins['output']['intent'] ?? 'unknown'),
+                            'confidence' => $liveRep['confidence'] ?? ($ins['output']['confidence'] ?? 0),
+                            'source' => $liveRep['source'] ?? ($ins['output']['source'] ?? ''),
+                            'selected_strategy' => $liveRep['selected_strategy'] ?? ($liveRep['source'] ?? ($ins['output']['selected_strategy'] ?? '')),
+                            'candidates' => !empty($liveRep['candidates']) ? $liveRep['candidates'] : ($ins['output']['candidates'] ?? []),
+                            'clarify' => !empty($liveRep['clarify']),
+                        ]);
+                    }
+                    return ['ok' => true, 'inspection' => $ins, 'thinking' => $ai->think($q, $sess), 'live_reply' => $liveRep];
 
                 case 'phai_test_visualize':
                     $text = trim((string) ($input['text'] ?? ''));
@@ -14924,8 +15650,16 @@ final class PHAI_Studio
 
                 case 'phai_chat_state':
                     $sessionId = trim((string) ($input['session_id'] ?? 'studio_chat')) ?: 'studio_chat';
-                    if (!empty($input['clear_working']) && class_exists('PHLS', false)) {
-                        PHLS::remove('phai:loc:sess:' . $ns . ':' . md5($sessionId));
+                    if (!empty($input['clear_working'])) {
+                        if (class_exists('PHLS', false)) {
+                            PHLS::remove('phai:loc:sess:' . $ns . ':' . md5($sessionId));
+                        }
+                        $pdoClr = $ai->db();
+                        $pdoClr->prepare("DELETE FROM episodic_turns WHERE namespace = ? AND session_id = ?")->execute([$ns, $sessionId]);
+                        $pdoClr->prepare("DELETE FROM semantic_memory WHERE namespace = ? AND session_id = ?")->execute([$ns, $sessionId]);
+                        try {
+                            $pdoClr->prepare("DELETE FROM episodic_fts WHERE namespace = ? AND session_id = ?")->execute([$ns, $sessionId]);
+                        } catch (\Throwable $ignored) {}
                     }
                     $epRows = $ai->studioList('episodic', $sessionId, 30, 0)['rows'];
                     return [
@@ -14934,6 +15668,7 @@ final class PHAI_Studio
                         'semantic_facts' => $ai->getFactMemory($sessionId),
                         'episodic_turns' => $epRows,
                         'stats' => $ai->stats(),
+                        'message' => !empty($input['clear_working']) ? "Cleared session '{$sessionId}'." : '',
                     ];
 
                 case 'phai_schedule_consolidation':
@@ -14954,6 +15689,44 @@ final class PHAI_Studio
                         'consolidation' => $rep,
                         'message' => "Memory consolidated: {$rep['compacted_turns']} turns compacted, {$rep['mined_facts']} facts mined, {$rep['discovered_clusters']} clusters found.",
                     ]);
+
+                case 'phai_agi_status':
+                    return $ai->getAgiRsiStatus();
+
+                case 'phai_rsi_run':
+                    $gens = max(1, min(6, (int) ($input['generations'] ?? 4)));
+                    $rsi = $ai->runRsiCycle([], ['max_generations' => $gens]);
+                    $msg = !empty($rsi['ok'])
+                        ? ("RSI Cycle: baseline={$rsi['baseline_score']}, best={$rsi['best_score']}, delta={$rsi['delta']} (" . (!empty($rsi['committed']) ? 'Committed' : 'Rolled back') . ").")
+                        : (string) ($rsi['error'] ?? 'RSI failed.');
+                    return array_merge(self::overviewPayload($ns), $rsi, ['message' => $msg]);
+
+                case 'phai_agi_solve':
+                    $aq = trim((string) ($input['query'] ?? ''));
+                    if ($aq === '') return ['ok' => false, 'error' => 'Query or goal is required.'];
+                    return $ai->agiSolve($aq, (string) ($input['session_id'] ?? 'studio'));
+
+                case 'phai_agi_transfer':
+                    $tgt = trim((string) ($input['target'] ?? ''));
+                    $tr = $ai->transferKnowledge($tgt);
+                    $msg = !empty($tr['ok'])
+                        ? ("Transferred {$tr['synonyms_transferred']} synonyms, {$tr['facts_transferred']} facts, {$tr['skills_transferred']} skills to '{$tr['to']}'.")
+                        : (string) ($tr['error'] ?? 'Transfer failed.');
+                    return array_merge($tr, ['message' => $msg]);
+
+                case 'phai_discover_topics':
+                    $texts = self::linesList((string) ($input['texts'] ?? ''));
+                    $clusters = $ai->discoverTopics($texts, 0);
+                    return ['ok' => true, 'clusters' => $clusters];
+
+                case 'phai_approve_cluster':
+                    $lbl = trim((string) ($input['label'] ?? ''));
+                    $exs = self::linesList((string) ($input['examples'] ?? ''));
+                    if ($lbl === '' || $exs === []) {
+                        return ['ok' => false, 'error' => 'Label and examples are required.'];
+                    }
+                    $ai->trainIntent($lbl, $exs, ["Matched: {$lbl}"]);
+                    return array_merge(self::overviewPayload($ns), ['message' => "Trained '{$lbl}' (" . count($exs) . " examples)."]);
 
                 case 'phai_bandit_feedback':
                     $exp = trim((string) ($input['expert'] ?? 'intent'));
@@ -14992,6 +15765,7 @@ final class PHAI_Studio
                     $chunks = $ai->ingestLongDocument($title, $content, $sessionId);
                     return ['ok' => true, 'chunks' => $chunks, 'stats' => $ai->stats(), 'message' => "Ingested {$chunks} chunks into FTS5 + 128k Episodic Memory."];
 
+                case 'phai_cv_run':
                 case 'phai_eval_cv':
                     $folds = max(2, min(10, (int) ($input['folds'] ?? 5)));
                     $threshold = max(0.05, min(0.9999, (float) ($input['threshold'] ?? PHAI_Local::SAFETY_THRESHOLD)));
@@ -15085,6 +15859,7 @@ final class PHAI_Studio
                         'stats' => $ai->stats(),
                     ];
 
+                case 'phai_actions_list':
                 case 'phai_actions_overview':
                     $phdbInfo = ['connected' => false, 'driver' => '', 'tables' => [], 'columns' => []];
                     if (class_exists('PHDB', false)) {
@@ -15917,7 +16692,7 @@ HTML;
                 <input type="text" id="phai-imp-def" value="faq">
               </label>
             </div>
-            <div class="phai-muted" style="font-size:11px;margin-bottom:4px">Large datasets (&gt;2 MB): <code>php mystack ai:import train-data --ns=default</code></div>
+            <div class="phai-muted" style="font-size:11px;margin-bottom:4px">Very large datasets (&gt;32 MB): <code>php mystack ai:import train-data --ns=default</code></div>
             <label class="phai-lbl">Pick File (.csv, .txt, .json, .jsonl, .md)
               <input type="file" id="phai-imp-file" accept=".json,.jsonl,.csv,.tsv,.txt,.md" onchange="PHAIStudio.onFilePicked(this)">
             </label>
@@ -16004,6 +16779,27 @@ HTML;
         <div id="phai-algo-pills" class="phai-chip-row" style="margin-bottom:8px"></div>
         <textarea id="phai-disc-texts" class="phai-textarea" rows="2" placeholder="Optional: paste unlabeled user queries (one per line), or leave empty to auto-cluster Review Queue &amp; Episodic logs..."></textarea>
         <div id="phai-disc-results" style="margin-top:8px"></div>
+      </div>
+
+      <div class="phai-card" id="phai-agi-card" style="margin-top:12px">
+        <div class="phai-card-hd">
+          <div>
+            <h4>AGI Meta-Cognition Core &amp; Safe Bounded RSI</h4>
+            <span class="phai-muted">Hypothesis-Simulate-Verify solver, Composite Skill Memory, Cross-NS Transfer &amp; Golden-Gate Rollback RSI.</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="phai-btn" onclick="PHAIStudio.loadAgiStatus()">&#8635; AGI Status</button>
+            <button type="button" class="phai-btn phai-btn-primary" onclick="PHAIStudio.runRsiCycle()">&#9889; Run Safe RSI Cycle</button>
+          </div>
+        </div>
+        <div id="phai-agi-status-box" class="phai-muted" style="margin-bottom:8px">Click "AGI Status" or "Run Safe RSI Cycle" to inspect health score, composite skills &amp; RSI history.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <input type="text" id="phai-agi-q" class="phai-input" style="flex:1;min-width:220px" placeholder="AGI Meta-Solve query or multi-step goal...">
+          <button type="button" class="phai-btn" onclick="PHAIStudio.runAgiSolve()">Meta-Solve</button>
+          <input type="text" id="phai-agi-target" class="phai-input" style="width:160px" placeholder="Target NS (transfer)">
+          <button type="button" class="phai-btn" onclick="PHAIStudio.runAgiTransfer()">Transfer Knowledge</button>
+        </div>
+        <div id="phai-agi-solve-out" class="phai-muted"></div>
       </div>
     </div>
 
@@ -16112,58 +16908,56 @@ HTML;
     </div>
     <!-- TAB 5: CHAT & 128K MEMORY -->
     <div id="phai-tab-chat" class="phai-atab phai-scroll">
+      <div class="phai-card" style="display:flex;flex-direction:column;min-height:420px;margin-bottom:12px">
+        <div class="phai-card-hd">
+          <h4>Chat Simulator (Thinking Trace + UCB1 Feedback)</h4>
+          <button type="button" class="phai-btn" onclick="PHAIStudio.clearChatSession()">Clear Session</button>
+        </div>
+        <div class="phai-row-2" style="margin-bottom:8px">
+          <label class="phai-lbl">Session ID <input type="text" id="phai-chat-sess" value="studio_chat"></label>
+          <label class="phai-lbl">Threshold <input type="text" id="phai-chat-thresh" value="0.45"></label>
+        </div>
+        <div id="phai-chat-log" class="phai-chat-log" style="flex:1;min-height:260px"></div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <input type="text" id="phai-chat-inp" placeholder="Type message..." style="flex:1" onkeydown="if(event.key==='Enter')PHAIStudio.sendChat()">
+          <button type="button" class="phai-btn phai-btn-primary" onclick="PHAIStudio.sendChat()">Send</button>
+        </div>
+      </div>
+
       <div class="phai-grid-2">
-        <div class="phai-card" style="display:flex;flex-direction:column;min-height:520px">
+        <div class="phai-card">
           <div class="phai-card-hd">
-            <h4>Chat Simulator (Thinking Trace + UCB1 Feedback)</h4>
-            <button type="button" class="phai-btn" onclick="PHAIStudio.clearChatSession()">Clear Session</button>
+            <div>
+              <h4>Persona, Instructions &amp; Auto-Fallback</h4>
+              <span class="phai-muted">Runtime tone, system rules, and automatic namespace fallback.</span>
+            </div>
+            <span class="phai-pill ok">Intelligent Auto-Fallback ON</span>
           </div>
-          <div class="phai-row-2" style="margin-bottom:8px">
-            <label class="phai-lbl">Session ID <input type="text" id="phai-chat-sess" value="studio_chat"></label>
-            <label class="phai-lbl">Threshold <input type="text" id="phai-chat-thresh" value="0.45"></label>
-          </div>
-          <div id="phai-chat-log" class="phai-chat-log" style="flex:1"></div>
-          <div style="display:flex;gap:8px;margin-top:8px">
-            <input type="text" id="phai-chat-inp" placeholder="Type message..." style="flex:1" onkeydown="if(event.key==='Enter')PHAIStudio.sendChat()">
-            <button type="button" class="phai-btn phai-btn-primary" onclick="PHAIStudio.sendChat()">Send</button>
+          <div class="phai-form-stack">
+            <label class="phai-lbl">Persona
+              <select id="phai-beh-persona">
+                <option value="default">Default</option>
+                <option value="friendly">Friendly</option>
+                <option value="professional">Professional</option>
+                <option value="concise">Concise</option>
+                <option value="sales">Sales</option>
+              </select>
+            </label>
+            <label class="phai-lbl">System Instructions
+              <textarea id="phai-beh-inst" class="phai-textarea" rows="2" placeholder="System instructions..."></textarea>
+            </label>
+            <button type="button" class="phai-btn phai-btn-primary" onclick="PHAIStudio.saveBehavior()">Save Behavior</button>
           </div>
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:12px">
-          <div class="phai-card">
-            <div class="phai-card-hd">
-              <div>
-                <h4>Persona, Instructions &amp; Auto-Fallback</h4>
-                <span class="phai-muted">Runtime tone, system rules, and automatic namespace fallback.</span>
-              </div>
-              <span class="phai-pill ok">Intelligent Auto-Fallback ON</span>
-            </div>
-            <div class="phai-form-stack">
-              <label class="phai-lbl">Persona
-                <select id="phai-beh-persona">
-                  <option value="default">Default</option>
-                  <option value="friendly">Friendly</option>
-                  <option value="professional">Professional</option>
-                  <option value="concise">Concise</option>
-                  <option value="sales">Sales</option>
-                </select>
-              </label>
-              <label class="phai-lbl">System Instructions
-                <textarea id="phai-beh-inst" class="phai-textarea" rows="2" placeholder="System instructions..."></textarea>
-              </label>
-              <button type="button" class="phai-btn phai-btn-primary" onclick="PHAIStudio.saveBehavior()">Save Behavior</button>
-            </div>
+        <div class="phai-card">
+          <div class="phai-card-hd"><h4>1M+ Episodic &amp; Semantic Memory</h4></div>
+          <div class="phai-form-stack">
+            <input type="text" id="phai-doc-title" placeholder="Long document title...">
+            <textarea id="phai-doc-body" class="phai-textarea" rows="2" placeholder="Paste long document to chunk &amp; index..."></textarea>
+            <button type="button" class="phai-btn" onclick="PHAIStudio.ingestLongDoc()">Ingest Long Document</button>
           </div>
-
-          <div class="phai-card">
-            <div class="phai-card-hd"><h4>1M+ Episodic &amp; Semantic Memory</h4></div>
-            <div class="phai-form-stack">
-              <input type="text" id="phai-doc-title" placeholder="Long document title...">
-              <textarea id="phai-doc-body" class="phai-textarea" rows="2" placeholder="Paste long document to chunk &amp; index..."></textarea>
-              <button type="button" class="phai-btn" onclick="PHAIStudio.ingestLongDoc()">Ingest Long Document</button>
-            </div>
-            <div id="phai-chat-mem-view" style="margin-top:8px"></div>
-          </div>
+          <div id="phai-chat-mem-view" style="margin-top:8px"></div>
         </div>
       </div>
     </div>
@@ -16205,7 +16999,8 @@ HTML;
 #phai-studio .phai-mtab.active{background:var(--accent,#38bdf8);color:#0f172a;border-color:var(--accent,#38bdf8);font-weight:700}
 #phai-studio .phai-mob-toggle{display:none}
 #phai-studio .phai-atab{display:none;padding:12px;flex:1;min-height:0;overflow-y:auto}#phai-studio .phai-atab.active{display:block}
-#phai-studio .phai-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}
+#phai-studio .phai-grid-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:stretch}
+#phai-studio .phai-grid-2>*{min-width:0}
 #phai-studio .phai-row-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #phai-studio .phai-card{background:var(--panel,rgba(15,23,42,.45));border:1px solid var(--border,#334155);border-radius:9px;padding:12px}
 #phai-studio .phai-card h4{margin:0 0 2px;font-size:14px}
@@ -16263,6 +17058,9 @@ var PHAIStudio = (function(){
     var fd = new URLSearchParams();
     fd.set('action', action);
     fd.set('namespace', S.ns);
+    var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    var csrfTok = (csrfMeta && csrfMeta.content) ? csrfMeta.content : '';
+    if (csrfTok) fd.set('csrf_token', csrfTok);
     if (params && typeof params === 'object') {
       Object.keys(params).forEach(function(k){
         var v = params[k];
@@ -16271,11 +17069,19 @@ var PHAIStudio = (function(){
         }
       });
     }
+    var hdrs = { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' };
+    if (csrfTok) hdrs['X-CSRF-Token'] = csrfTok;
     return fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      credentials: 'same-origin',
+      headers: hdrs,
       body: fd.toString()
-    }).then(function(res){ return res.json(); });
+    }).then(function(res){
+      return res.text().then(function(txt){
+        try { return JSON.parse(txt); }
+        catch (e) { return { ok: false, http_status: res.status, error: 'HTTP ' + res.status + ': ' + txt.replace(/<[^>]+>/g, ' ').trim().slice(0, 140) }; }
+      });
+    });
   }
   function renderOverview(d){
     if (!d || !d.ok) return;
@@ -16397,14 +17203,15 @@ var PHAIStudio = (function(){
         var o = document.getElementById('phai-viz-out');
         if (!o) return;
         var ins = (d && d.inspection) || {};
-        var rep = ins.reply || {};
+        var steps = ins.steps || {};
+        var rep = ins.output || ins.reply || (d && d.live_reply) || {};
         var think = (d && d.thinking) || {};
         var tSteps = asArr(think.steps || rep.thinking_steps);
-        var l1 = ins.layer1 || {};
-        var l2 = ins.layer2 || {};
-        var l3 = ins.layer3 || {};
-        var l4 = ins.layer4 || {};
-        var cands = asArr(rep.candidates);
+        var l1 = ins.layer1 || steps.step1_lexical || {};
+        var l2 = ins.layer2 || steps.step2_pattern || {};
+        var l3 = ins.layer3 || steps.step3_neural_moe || {};
+        var l4 = ins.layer4 || steps.step4_safety_lock || {};
+        var cands = asArr(rep.candidates || (steps.step5_generator && steps.step5_generator.candidates));
 
         var html = '<div class="phai-card" style="margin-bottom:10px;border-color:var(--accent,#38bdf8)">'
           + '<div class="phai-card-hd"><b>Final Reply (Winner: ' + esc(rep.selected_strategy || rep.source || 'reply') + ')</b><span class="phai-pill ok">Intent: ' + esc(rep.intent || ins.intent || 'unknown') + ' · Conf ' + esc(rep.confidence || 0) + '</span></div>'
@@ -16425,7 +17232,7 @@ var PHAIStudio = (function(){
           + '</div>'
           + '<div class="phai-card"><h4>Layer 2: Trie, Entities &amp; KG</h4>'
           + '<div class="phai-muted" style="margin-top:4px"><b>Entities:</b> ' + esc(JSON.stringify(l2.entities || {})) + '</div>'
-          + '<div class="phai-muted"><b>Aho-Corasick:</b> ' + esc(JSON.stringify(l2.patterns || [])) + ' · <b>KG Hits:</b> ' + esc(asArr(l2.facts).length) + '</div>'
+          + '<div class="phai-muted"><b>Aho-Corasick:</b> ' + esc(JSON.stringify(l2.patterns || [])) + ' · <b>KG Hits:</b> ' + esc(asArr(l2.facts || l2.kg_facts).length) + '</div>'
           + '</div></div>';
 
         var expVotes = l3.expert_votes || {};
@@ -16435,7 +17242,7 @@ var PHAIStudio = (function(){
           + (expKeys.length ? expKeys.map(function(k){ return '<div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:3px"><span>' + esc(k) + '</span><b>' + esc(expVotes[k]) + '</b></div>'; }).join('') : '<div class="phai-muted">Handled via deterministic/symbolic fast path.</div>')
           + '</div>'
           + '<div class="phai-card"><h4>Layer 4: Safety Lock &amp; Calibration</h4>'
-          + '<div class="phai-muted" style="margin-top:4px"><b>Margin:</b> ' + esc(l4.margin !== undefined ? l4.margin : (ins.margin || 0)) + ' · <b>Threshold:</b> ' + esc(l4.threshold || val('phai-viz-thresh')) + '</div>'
+          + '<div class="phai-muted" style="margin-top:4px"><b>Margin:</b> ' + esc(l4.margin !== undefined ? l4.margin : (l4.effective_confidence !== undefined ? l4.effective_confidence : (ins.margin || 0))) + ' · <b>Threshold:</b> ' + esc(l4.threshold || val('phai-viz-thresh')) + '</div>'
           + '<div class="phai-muted"><b>Decision:</b> ' + (rep.clarify ? 'CLARIFY (Safety Lock)' : 'CONFIDENT MATCH') + '</div>'
           + '</div></div>';
 
@@ -16540,21 +17347,201 @@ var PHAIStudio = (function(){
     },
     onFilePicked: function(inp){
       if (!inp.files || !inp.files[0]) return;
+      var f = inp.files[0];
+      S.pickedFilename = f.name || '';
+      var pv = document.getElementById('phai-imp-preview');
+      if (pv) pv.innerHTML = '<div class="phai-muted" style="padding:6px">Reading file <b>' + esc(f.name) + '</b> (' + Math.round(f.size / 1024) + ' KB)...</div>';
       var r = new FileReader();
-      r.onload = function(e){ var ta = document.getElementById('phai-imp-text'); if (ta) ta.value = e.target.result || ''; };
-      r.readAsText(inp.files[0]);
+      r.onload = function(e){
+        var txt = String(e.target.result || '');
+        S.pickedFileText = txt;
+        var ta = document.getElementById('phai-imp-text');
+        if (ta) {
+          ta.value = txt.length > 500000 ? txt.slice(0, 500000) : txt;
+        }
+        if (pv) pv.innerHTML = '<div class="phai-muted" style="padding:6px;color:#10b981">&#10004; Ready: <b>' + esc(f.name) + '</b> (' + Math.round(f.size / 1024) + ' KB). Click <b>Preview Rows</b> or <b>Upload &amp; Train</b>.</div>';
+      };
+      r.readAsText(f);
     },
     importData: function(previewOnly){
-      post(previewOnly ? 'phai_import_preview' : 'phai_import_apply', {
-        raw: val('phai-imp-text'),
-        format: val('phai-imp-fmt'),
-        default_label: val('phai-imp-def') || 'faq',
-        reset: document.getElementById('phai-imp-reset') && document.getElementById('phai-imp-reset').checked ? '1' : ''
-      }).then(function(d){
-        var pv = document.getElementById('phai-imp-preview');
-        if (pv) pv.innerHTML = '<pre class="phai-pre">' + esc(JSON.stringify(d.summary || d.preview || d, null, 2)) + '</pre>';
-        if (!previewOnly && d && d.ok) { renderOverview(d); PHAIStudio.loadList(); setBanner(d.message || 'Imported.'); }
-      });
+      var taText = val('phai-imp-text');
+      var rawText = (S.pickedFileText && (!taText || taText.length === 500000)) ? S.pickedFileText : taText;
+      var pv = document.getElementById('phai-imp-preview');
+      if (!rawText || !rawText.trim()) {
+        setBanner('Paste training data or pick a file first.', true);
+        if (pv) pv.innerHTML = '<div class="phai-muted" style="color:#ef4444;padding:6px">No training data provided.</div>';
+        return;
+      }
+      var fmt = val('phai-imp-fmt') || 'auto';
+      var defLbl = val('phai-imp-def') || 'faq';
+      var fname = S.pickedFilename || '';
+      var resetChecked = !!(document.getElementById('phai-imp-reset') && document.getElementById('phai-imp-reset').checked);
+
+      if (previewOnly) {
+        if (pv) pv.innerHTML = '<div class="phai-muted" style="padding:6px">Parsing preview...</div>';
+        var prevSlice = rawText.length > 150000 ? rawText.slice(0, 150000) : rawText;
+        var prevB64 = btoa(unescape(encodeURIComponent(prevSlice)));
+        post('phai_import_preview', {
+          raw_b64: prevB64,
+          format: fmt,
+          filename: fname,
+          default_label: defLbl
+        }).then(function(d){
+          if (!d || !d.ok) {
+            var err = (d && d.error) || 'Preview failed.';
+            if (pv) pv.innerHTML = '<pre class="phai-pre" style="color:#ef4444">' + esc(err) + '</pre>';
+            setBanner(err, true);
+            return;
+          }
+          if (pv) pv.innerHTML = '<pre class="phai-pre">' + esc(JSON.stringify(d.summary || d.preview || d, null, 2)) + '</pre>';
+        }).catch(function(e){
+          if (pv) pv.innerHTML = '<div style="color:#ef4444;padding:6px">Preview error: ' + esc(String(e)) + '</div>';
+        });
+        return;
+      }
+
+      // Build sequential chunks (~48 KB / 250 rows) across JSON, MD, CSV, TSV, TXT & JSONL
+      var ext = (fname.split('.').pop() || '').toLowerCase();
+      var isJsonFmt = (fmt === 'json' || ext === 'json' || (fmt === 'auto' && /^\s*[\{\[]/.test(rawText)));
+      var isMdFmt = (fmt === 'md' || ext === 'md');
+      var isLineFmt = (fmt === 'jsonl' || fmt === 'csv' || fmt === 'tsv' || fmt === 'txt' || ext === 'jsonl' || ext === 'csv' || ext === 'tsv' || ext === 'txt');
+      var chunks = [];
+      if (rawText.length > 150000 && isJsonFmt) {
+        try {
+          var jObj = JSON.parse(rawText);
+          if (Array.isArray(jObj)) {
+            for (var ji = 0; ji < jObj.length; ji += 800) {
+              chunks.push(JSON.stringify(jObj.slice(ji, ji + 800)));
+            }
+          } else if (jObj && typeof jObj === 'object') {
+            var metaSmall = {};
+            var splitList = [];
+            Object.keys(jObj).forEach(function(k){
+              var v = jObj[k];
+              if (Array.isArray(v) && v.length > 800) {
+                for (var ai = 0; ai < v.length; ai += 800) {
+                  var part = {}; part[k] = v.slice(ai, ai + 800);
+                  splitList.push(JSON.stringify(part));
+                }
+              } else if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 400) {
+                var oKeys = Object.keys(v);
+                for (var oi = 0; oi < oKeys.length; oi += 400) {
+                  var subMap = {};
+                  oKeys.slice(oi, oi + 400).forEach(function(sk){ subMap[sk] = v[sk]; });
+                  var oPart = {}; oPart[k] = subMap;
+                  splitList.push(JSON.stringify(oPart));
+                }
+              } else {
+                metaSmall[k] = v;
+              }
+            });
+            if (Object.keys(metaSmall).length) chunks.push(JSON.stringify(metaSmall));
+            for (var si = 0; si < splitList.length; si++) chunks.push(splitList[si]);
+          }
+        } catch (je) {}
+      } else if (rawText.length > 150000 && isMdFmt) {
+        var secs = rawText.split(/\n(?=# )/);
+        var mCur = '';
+        for (var mi = 0; mi < secs.length; mi++) {
+          if (mCur && (mCur.length + secs[mi].length) > 150000) { chunks.push(mCur); mCur = ''; }
+          mCur += (mCur ? '\n' : '') + secs[mi];
+        }
+        if (mCur) chunks.push(mCur);
+      } else if (rawText.length > 150000 && isLineFmt) {
+        var lines = rawText.replace(/\r\n/g, '\n').split('\n');
+        var isCsvLike = (fmt === 'csv' || fmt === 'tsv' || ext === 'csv' || ext === 'tsv');
+        var header = (isCsvLike && lines.length > 1) ? lines.shift() : null;
+        var cur = [], curBytes = 0;
+        for (var i = 0; i < lines.length; i++) {
+          var ln = lines[i];
+          if (!ln.trim()) continue;
+          cur.push(ln);
+          curBytes += ln.length + 1;
+          if (cur.length >= 800 || curBytes >= 150000) {
+            chunks.push((header ? header + '\n' : '') + cur.join('\n'));
+            cur = []; curBytes = 0;
+          }
+        }
+        if (cur.length) chunks.push((header ? header + '\n' : '') + cur.join('\n'));
+      }
+      if (!chunks.length) chunks = [rawText];
+
+      var total = chunks.length, t0 = Date.now();
+      var tot = { samples: 0, kg_triples: 0, docs: 0, synonyms: 0, lexicon_pairs: 0 };
+      function drawProg(idx, status, isErr){
+        if (!pv) return;
+        var pct = total ? Math.round((idx / total) * 100) : 0;
+        var sec = ((Date.now() - t0) / 1000).toFixed(1);
+        var barClr = isErr ? '#ef4444' : (pct >= 100 ? '#10b981' : '#38bdf8');
+        pv.innerHTML = '<div style="margin-top:8px;padding:10px;border:1px solid var(--border,#334155);border-radius:8px;background:rgba(15,23,42,.55)">'
+          + '<div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px"><b>' + esc(status) + '</b><span>' + pct + '% (' + sec + 's)</span></div>'
+          + '<div style="height:8px;border-radius:999px;background:rgba(148,163,184,.2);overflow:hidden"><div style="height:100%;width:' + pct + '%;background:' + barClr + ';transition:width .2s ease"></div></div>'
+          + '<div class="phai-muted" style="font-size:11px;margin-top:6px">Samples: <b>' + tot.samples + '</b> · KG: <b>' + tot.kg_triples + '</b> · Docs: <b>' + tot.docs + '</b> · Synonyms: <b>' + tot.synonyms + '</b> · Lexicon: <b>' + tot.lexicon_pairs + '</b></div>'
+          + '</div>';
+      }
+
+      drawProg(0, 'Starting Upload & Train (0/' + total + ')...', false);
+      var idx = 0, retries = 0;
+      function nextChunk(){
+        drawProg(idx, 'Uploading & Training chunk ' + (idx + 1) + ' / ' + total + '...', false);
+        var chunkB64 = btoa(unescape(encodeURIComponent(chunks[idx])));
+        post('phai_import_apply', {
+          raw_b64: chunkB64,
+          format: fmt,
+          filename: fname,
+          default_label: defLbl,
+          reset: (idx === 0 && resetChecked) ? '1' : '',
+          defer_fit: total > 1 ? '1' : ''
+        }).then(function(d){
+          if (!d || !d.ok) {
+            var st = (d && d.http_status) || 0;
+            if ((st === 403 || st === 429 || st === 502 || st === 503 || st === 504) && retries < 3) {
+              retries++;
+              var waitMs = 2000 * Math.pow(2, retries - 1);
+              drawProg(idx, 'Server pause HTTP ' + st + ' (' + (waitMs / 1000).toFixed(1) + 's), retrying chunk ' + (idx + 1) + '/' + total + '...', false);
+              setTimeout(nextChunk, waitMs);
+              return;
+            }
+            var err = (d && d.error) || 'Import failed.';
+            drawProg(idx, 'Error: ' + err, true);
+            setBanner(err, true);
+            return;
+          }
+          retries = 0;
+          var s = d.summary || {};
+          tot.samples += Number(s.samples || 0);
+          tot.kg_triples += Number(s.kg_triples || 0);
+          tot.docs += Number(s.docs || 0);
+          tot.synonyms += Number(s.synonyms || 0);
+          tot.lexicon_pairs += Number(s.lexicon_pairs || 0);
+          idx++;
+          if (idx < total) {
+            setTimeout(nextChunk, 1100);
+          } else if (total > 1) {
+            drawProg(total, 'All chunks saved! Re-Fitting 9-Core Model...', false);
+            setTimeout(function(){
+              post('phai_refit', {}).then(function(rf){
+                drawProg(total, 'Completed! All chunks trained & Re-Fitted.', false);
+                if (rf && rf.ok) { renderOverview(rf); }
+                PHAIStudio.loadList();
+                setBanner('Imported & trained ' + (tot.samples + tot.lexicon_pairs + tot.kg_triples + tot.docs) + ' records.');
+              }).catch(function(){
+                drawProg(total, 'Data saved! Click Re-Fit if needed.', false);
+                PHAIStudio.refreshAll();
+              });
+            }, 600);
+          } else {
+            drawProg(total, 'Completed! Trained & Re-Fitted.', false);
+            renderOverview(d);
+            PHAIStudio.loadList();
+            setBanner(d.message || 'Imported & trained successfully.');
+          }
+        }).catch(function(e){
+          drawProg(idx, 'Network/Parse Error: ' + String(e), true);
+          setBanner('Import error: ' + String(e), true);
+        });
+      }
+      nextChunk();
     },
     scheduleConsolidation: function(){
       post('phai_schedule_consolidation', { cron: '0 3 * * *' }).then(function(res){ if (res) setBanner(res.message || 'Scheduled.'); });
@@ -16563,6 +17550,48 @@ var PHAIStudio = (function(){
       post('phai_consolidate', {}).then(function(res){
         if (res && res.ok) { setBanner(res.message || 'Consolidated.'); PHAIStudio.refreshAll(); }
         else setBanner((res && res.error) || 'Failed.', true);
+      });
+    },
+    loadAgiStatus: function(){
+      post('phai_agi_status', {}).then(function(res){
+        var box = document.getElementById('phai-agi-status-box');
+        if (!box || !res || !res.ok) return;
+        var d = res.diagnosis || {};
+        var pol = res.policy || {};
+        var last = (res.rsi_history && res.rsi_history[0]) ? res.rsi_history[0] : null;
+        var histTxt = last ? (' | Last RSI: ' + (last.committed ? 'Committed' : 'Rolled back') + ' (delta ' + last.delta + ')') : '';
+        box.innerHTML = '<b>Health:</b> ' + esc(d.health_score) + '% &middot; <b>Skills:</b> ' + esc(res.skills_count) + ' &middot; <b>Threshold:</b> ' + esc(pol.safety_threshold) + ' &middot; <b>Pending Reviews:</b> ' + esc(d.pending_reviews_count) + histTxt;
+      });
+    },
+    runRsiCycle: function(){
+      setBanner('Running Safe Bounded RSI Cycle...', false);
+      post('phai_rsi_run', { generations: 4 }).then(function(res){
+        if (res && res.ok) {
+          setBanner(res.message || 'RSI cycle complete.');
+          PHAIStudio.loadAgiStatus();
+          PHAIStudio.refreshAll();
+        } else {
+          setBanner((res && res.error) || 'RSI failed.', true);
+        }
+      });
+    },
+    runAgiSolve: function(){
+      var q = val('phai-agi-q');
+      if (!q) { setBanner('Enter a query or goal for AGI Meta-Solve.', true); return; }
+      post('phai_agi_solve', { query: q }).then(function(res){
+        var out = document.getElementById('phai-agi-solve-out');
+        if (!out) return;
+        if (!res || !res.ok) { out.innerHTML = '<span style="color:#f87171">' + esc((res && res.error) || 'Failed') + '</span>'; return; }
+        out.innerHTML = '<div><b>Strategy:</b> ' + esc(res.strategy) + ' (meta_score: ' + esc(res.meta_score) + (res.skill_reused ? ', skill reused' : '') + (res.re_planned ? ', re-planned' : '') + ')</div><div style="margin-top:4px;white-space:pre-wrap">' + esc(res.reply) + '</div>';
+        PHAIStudio.loadAgiStatus();
+      });
+    },
+    runAgiTransfer: function(){
+      var tgt = val('phai-agi-target');
+      if (!tgt) { setBanner('Enter target namespace name.', true); return; }
+      post('phai_agi_transfer', { target: tgt }).then(function(res){
+        if (res && res.ok) { setBanner(res.message || 'Knowledge transferred.'); PHAIStudio.loadList(); }
+        else setBanner((res && res.error) || 'Transfer failed.', true);
       });
     },
     scheduleNightlyConsolidation: function(){
@@ -16659,7 +17688,7 @@ var PHAIStudio = (function(){
     sendBanditFeedback: function(expert, reward){
       post('phai_bandit_feedback', { expert: expert || 'intent', reward: reward }).then(function(d){ if (d && d.ok) setBanner(d.message || 'Saved.'); });
     },
-    clearChatSession: function(){ post('phai_chat_state', { session_id: val('phai-chat-sess') || 'studio_chat', clear_working: '1' }).then(function(){ PHAIStudio.refreshChatState(); }); },
+    clearChatSession: function(){ post('phai_chat_state', { session_id: val('phai-chat-sess') || 'studio_chat', clear_working: '1' }).then(function(d){ var cl = document.getElementById('phai-chat-log'); if (cl) cl.innerHTML = ''; setBanner((d && d.message) || 'Session cleared.'); PHAIStudio.refreshChatState(); PHAIStudio.refreshAll(); }); },
     saveBehavior: function(){ post('phai_behavior_save', { persona: val('phai-beh-persona') || 'default', instructions: val('phai-beh-inst') || '' }).then(function(d){ setBanner((d && (d.message || d.error)) || 'Saved.', !(d && d.ok)); }); },
     refreshChatState: function(){
       post('phai_chat_state', { session_id: val('phai-chat-sess') || 'studio_chat' }).then(function(d){
